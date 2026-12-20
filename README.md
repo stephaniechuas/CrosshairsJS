@@ -15,6 +15,8 @@ CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component to
 | `@crosshairsjs/dev-middleware` | `POST /__crosshairs/flush` and `/__crosshairs/incident`: re-redacts, validates against the schemas, sorts keys, writes `.crosshairs/latest.json`, `incident-latest.json` and `incidents/<id>.json` |
 | `@crosshairsjs/cli` | `crosshairs impact <target> [--depth N]`, `crosshairs incident [latest\|<id>]`, `crosshairs reset --yes`, `--json` (cliSchemaVersion 1) |
 
+For CLI command details and example outputs, see the [CLI README](packages/cli/README.md).
+
 The runtime also exports `crosshairsFederationPlugin()`, a Module Federation 2 runtime plugin (`runtimePlugins`) that attaches to every container the MF runtime initializes, MF1 `remoteEntry.js` and MF2 `mf-manifest.json` remotes alike.
 
 Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 2020-12, `additionalProperties: false`, trail capped at 150, previews at 120 chars) and `schemas/crosshairs.manifest.schema.json`.
