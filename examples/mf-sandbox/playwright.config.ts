@@ -13,6 +13,7 @@ export default defineConfig({
   projects: [
     { name: 'gating', testMatch: /build-gating\.spec\.ts/ },
     { name: 'sit', testMatch: /sit\/.*\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'tools', testMatch: /tools\/.*\.spec\.ts/, use: { ...devices['Desktop Chrome'] } },
   ],
   webServer: {
     command: 'node server.mjs',

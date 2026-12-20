@@ -27,11 +27,11 @@ function loadSchema(name: string): object {
 }
 
 const Ajv2020: any = (Ajv2020Mod as any).default ?? Ajv2020Mod;
-let validators: { latest: any; incident: any } | null = null;
+let validators: { latest: any; incident: any; explain: any } | null = null;
 function getValidators() {
   if (!validators) {
     const ajv = new Ajv2020({ allErrors: true, strict: false });
-    validators = { latest: ajv.compile(loadSchema('latest.schema.json')), incident: ajv.compile(loadSchema('incident.schema.json')) };
+    validators = { latest: ajv.compile(loadSchema('latest.schema.json')), incident: ajv.compile(loadSchema('incident.schema.json')), explain: ajv.compile(loadSchema('explain.schema.json')) };
   }
   return validators;
 }
@@ -47,7 +47,7 @@ export function scrubArtifact<T>(body: T): T {
   return out;
 }
 
-export function validateArtifact(kind: 'latest' | 'incident', body: unknown): { ok: boolean; errors: string[] } {
+export function validateArtifact(kind: 'latest' | 'incident' | 'explain', body: unknown): { ok: boolean; errors: string[] } {
   const v = getValidators()[kind];
   const ok = v(body) as boolean;
   return { ok, errors: ok ? [] : (v.errors ?? []).slice(0, 20).map((e: any) => `${e.instancePath || '/'} ${e.message}`) };

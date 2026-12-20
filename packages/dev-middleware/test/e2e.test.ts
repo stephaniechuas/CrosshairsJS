@@ -81,9 +81,21 @@ describe('agent CLI', () => {
     expect(r.out).toContain('CONFIRMED: remote-react (team-cart, build rr-1) cross-mfe-clobber on storage::local::shared:prefs');
     expect(r.out).toContain('victim remote-angular journey CheckoutComponent');
   });
+  it('explain names the writer and victim, and its JSON is schema-valid', async () => {
+    const r = await run('explain', 'latest');
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('causalityStatus: confirmed');
+    expect(r.out).toContain('remote-react (team-cart) build rr-1 · src/Prefs.save.ts#Prefs.save, function at line 3');
+    expect(r.out).toContain('currency changed from an object with code, symbol to the string "USD"');
+    const j = JSON.parse((await run('explain', '--json')).out);
+    expect(validateArtifact('explain', j)).toEqual({ ok: true, errors: [] });
+    expect(validateArtifact('explain', JSON.parse((await run('explain', '--cards', '--json')).out))).toEqual({ ok: true, errors: [] });
+  });
   it('never prints raw secrets (ring buffer, ledger, latest.json, incident, CLI)', async () => {
     const all = [readFileSync(join(dir, 'latest.json'), 'utf8'), readFileSync(join(dir, 'incident-latest.json'), 'utf8'),
-      (await run('impact', 'storage', '--depth', '3')).out, (await run('incident')).out, (await run('incident', '--json')).out, JSON.stringify(cx.snapshot())].join('\n');
+      (await run('impact', 'storage', '--depth', '3')).out, (await run('incident')).out, (await run('incident', '--json')).out,
+      (await run('explain')).out, (await run('explain', '--json')).out, (await run('explain', '--cards')).out, (await run('explain', '--cards', '--json')).out,
+      JSON.stringify(cx.snapshot())].join('\n');
     for (const s of [SECRET, JWT, JWT.split('.')[1]]) expect(all).not.toContain(s);
   });
   it('reset requires --yes and only removes artifacts', async () => {

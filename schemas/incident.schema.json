@@ -57,6 +57,27 @@
             "recovered",
             "unknown"
           ]
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "t": {
+          "type": "number"
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -144,6 +165,40 @@
                 },
                 "rule": {
                   "type": "string"
+                },
+                "t": {
+                  "type": "number"
+                },
+                "offendingFile": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "offendingLine": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "attributionConfidence": {
+                  "enum": [
+                    "exact",
+                    "inherited",
+                    "recovered",
+                    "unknown"
+                  ]
+                },
+                "before": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "after": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "subKey": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -179,6 +234,12 @@
                   ]
                 },
                 "buildId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ownerTeam": {
                   "type": [
                     "string",
                     "null"
@@ -401,6 +462,18 @@
         },
         "zombie": {
           "type": "boolean"
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

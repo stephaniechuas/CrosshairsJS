@@ -24,7 +24,7 @@
   "bin": {
     "crosshairs": "./bin/crosshairs.js"
   },
-  "description": "CrosshairsJS agent CLI: impact, incident and reset queries over .crosshairs artifacts.",
+  "description": "CrosshairsJS agent CLI: impact, incident, explain and reset queries over .crosshairs artifacts.",
   "keywords": [
     "crosshairs",
     "crosshairsjs",

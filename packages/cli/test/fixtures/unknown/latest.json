@@ -1,0 +1,364 @@
+{
+  "bootPhase": "pre-mount",
+  "cards": {
+    "info": 0,
+    "red": 0,
+    "yellow": 0
+  },
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence \"inherited\").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence \"unknown\".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted."
+    ],
+    "storage": "active",
+    "windowGlobals": "partial"
+  },
+  "env": "sit",
+  "frozen": true,
+  "governanceViolationsByResource": {},
+  "hooks": [
+    {
+      "state": "installed",
+      "target": "Storage.setItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.getItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.removeItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.clear"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.open"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.delete"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.match"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.put"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.add"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.addAll"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.delete"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.match"
+    },
+    {
+      "state": "installed",
+      "target": "EventTarget.dispatchEvent"
+    },
+    {
+      "state": "installed",
+      "target": "setTimeout"
+    },
+    {
+      "state": "installed",
+      "target": "setInterval"
+    },
+    {
+      "state": "installed",
+      "target": "queueMicrotask"
+    },
+    {
+      "state": "installed",
+      "target": "requestAnimationFrame"
+    },
+    {
+      "state": "installed",
+      "target": "Promise.then"
+    },
+    {
+      "state": "installed",
+      "target": "MessagePort.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "BroadcastChannel.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "Worker.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "Node.appendChild"
+    },
+    {
+      "state": "installed",
+      "target": "Node.insertBefore"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleSheet.insertRule"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleSheet.replaceSync"
+    },
+    {
+      "state": "installed",
+      "target": "Document.adoptedStyleSheets"
+    },
+    {
+      "state": "installed",
+      "target": "ShadowRoot.adoptedStyleSheets"
+    },
+    {
+      "state": "installed",
+      "target": "Element.attachShadow"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleDeclaration.getPropertyValue"
+    }
+  ],
+  "incident": {
+    "card": null,
+    "causalityStatus": "unknown",
+    "incidentId": "inc-0008"
+  },
+  "instrumentationErrors": [],
+  "lastWriterByResource": {
+    "win::__SHARED_THEME__": [
+      {
+        "epoch": 1,
+        "mfe": "host",
+        "seq": 7,
+        "subKey": "$"
+      }
+    ]
+  },
+  "mfes": {
+    "host": {
+      "activeEpoch": 1,
+      "buildId": "host-2026.12.20",
+      "lastEpoch": 1,
+      "mfe": "host",
+      "mountCount": 1,
+      "ownerTeam": "team-platform"
+    },
+    "remote-angular": {
+      "activeEpoch": null,
+      "buildId": null,
+      "lastEpoch": null,
+      "mfe": "remote-angular",
+      "mountCount": 0,
+      "ownerTeam": "team-checkout"
+    },
+    "remote-react": {
+      "activeEpoch": null,
+      "buildId": null,
+      "lastEpoch": null,
+      "mfe": "remote-react",
+      "mountCount": 0,
+      "ownerTeam": "team-cart"
+    },
+    "remote-wishlist": {
+      "activeEpoch": null,
+      "buildId": null,
+      "lastEpoch": null,
+      "mfe": "remote-wishlist",
+      "mountCount": 0,
+      "ownerTeam": "team-wishlist"
+    }
+  },
+  "profiler": {
+    "host": {
+      "actualMs": 2.6,
+      "commits": 1,
+      "maxMs": 2.6
+    }
+  },
+  "redCards": [],
+  "remotes": [],
+  "schemaVersion": 1,
+  "seq": 8,
+  "telemetry": {
+    "budgets": {
+      "memoryBytes": 1000000,
+      "p50Ms": 0.5,
+      "p95Ms": 3
+    },
+    "hookCalls": 28,
+    "hookLatencyMs": {
+      "p50": 0,
+      "p95": 0.7,
+      "samples": 28
+    },
+    "memoryBytes": 11654
+  },
+  "trail": [
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "env=sit phase=pre-mount",
+      "offendingSymbol": null,
+      "op": "boot",
+      "resource": null,
+      "seq": 1,
+      "t": 34.2
+    },
+    {
+      "after": "#0057b8",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "host",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--brand-color",
+      "seq": 2,
+      "t": 54.9
+    },
+    {
+      "after": "#f6f8fb",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "host",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--surface",
+      "seq": 3,
+      "t": 55
+    },
+    {
+      "after": "null",
+      "args": [
+        "\"[Node DIV]\""
+      ],
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 5,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": "host",
+      "offendingFile": "src/App.tsx",
+      "offendingLine": 69,
+      "offendingSymbol": "host::src/App.tsx#mountApp",
+      "op": "send",
+      "resource": "message::MessagePort",
+      "ret": "undefined",
+      "seq": 4,
+      "t": 56.5
+    },
+    {
+      "attributionConfidence": "exact",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": 1,
+      "kind": "lifecycle",
+      "mfe": "host",
+      "offendingSymbol": null,
+      "op": "mount",
+      "resource": "mfe::host",
+      "seq": 5,
+      "t": 63.1
+    },
+    {
+      "after": "null",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 6,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": null,
+      "offendingSymbol": null,
+      "op": "send",
+      "resource": "message::MessagePort",
+      "seq": 6,
+      "t": 63.5
+    },
+    {
+      "after": "light",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "before": "undefined",
+      "callingComponent": "Shell",
+      "chainId": 7,
+      "enclosingComponent": "Shell",
+      "epoch": 1,
+      "kind": "win",
+      "mfe": "host",
+      "offendingFile": "src/App.tsx",
+      "offendingLine": 31,
+      "offendingSymbol": "host::src/App.tsx#Shell.useEffect",
+      "op": "write",
+      "resource": "win::__SHARED_THEME__",
+      "ret": "\"[Function anonymous]\"",
+      "seq": 7,
+      "t": 63.9
+    },
+    {
+      "after": "TypeError: host analytics widget failed (unrelated to shared state)",
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "Shell",
+      "chainId": 8,
+      "enclosingComponent": null,
+      "epoch": 1,
+      "kind": "error",
+      "mfe": "host",
+      "offendingSymbol": null,
+      "op": "window.error",
+      "resource": "mfe::host",
+      "seq": 8,
+      "t": 121.7
+    }
+  ],
+  "zoneDetectedAtSeq": null
+}

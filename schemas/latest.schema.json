@@ -396,6 +396,18 @@
         },
         "zombie": {
           "type": "boolean"
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -535,6 +547,18 @@
         },
         "enforceable": {
           "type": "boolean"
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [

@@ -2,7 +2,7 @@
 
 Runtime attribution and governance for Module Federation micro-frontends, compiled into dev and SIT builds only.
 
-Version 0.2.0 (see `CHANGELOG.md`). `crosshairs explain` is planned for 0.3.0; its spec is in `docs/specs/crosshairs-explain.md`.
+Version 0.2.0 (see `CHANGELOG.md`). It includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM. Its spec is in `docs/specs/crosshairs-explain.md`.
 
 CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component touched this shared storage key, CSS variable, cache entry, window global or event, and did that cause the crash?" It runs entirely in the browser and the local dev or test harness. Nothing is sent to an external server.
 
@@ -15,7 +15,7 @@ CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component to
 | `@crosshairsjs/react-adapter` | `MfeProfilerBoundary` (`<Profiler id={mfe}>` + mount epochs), `CrosshairsBoundary` (`componentDidCatch` freeze with componentStack and a per-prop budgeted fiber summary), React 18/19 owner lookup, `__reactFiber$*` DOM walk |
 | `@crosshairsjs/angular-adapter` | Team-owned template: `provideCrosshairs()` ErrorHandler, `crosshairsMount/Unmount` epochs, `runInMfe`, overlay container ownership, DOM-to-component resolution |
 | `@crosshairsjs/dev-middleware` | `POST /__crosshairs/flush` and `/__crosshairs/incident`: re-redacts, validates against the schemas, sorts keys, writes `.crosshairs/latest.json`, `incident-latest.json` and `incidents/<id>.json` |
-| `@crosshairsjs/cli` | `crosshairs impact <target> [--depth N]`, `crosshairs incident [latest\|<id>]`, `crosshairs reset --yes`, `--json` (cliSchemaVersion 1) |
+| `@crosshairsjs/cli` | `crosshairs impact <target> [--depth N] [--no-ownership]`, `crosshairs incident [latest\|<id>]`, `crosshairs explain [latest\|<id>]`, `crosshairs explain --cards`, `crosshairs reset --yes`, `--json` (cliSchemaVersion 1) |
 
 For CLI command details and example outputs, see the [CLI README](packages/cli/README.md).
 
@@ -38,11 +38,11 @@ Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 202
 ```bash
 pnpm install
 pnpm build                       # all six packages
-pnpm test:unit                   # vitest: 79 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
+pnpm test:unit                   # vitest: 101 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
 pnpm sandbox:build               # Rsbuild, three times: dist-on (dev, always on), dist-sit (sit, opt-in; used by the browser tests) and dist-off (stripped)
 cd examples/mf-sandbox
 npx playwright install chromium  # one time
-npx playwright test              # 16 build-gating + 28 SIT tests (starts node server.mjs on :4100-:4105)
+npx playwright test              # 16 build-gating + 30 SIT tests (starts node server.mjs on :4100-:4105)
 npx playwright test -c playwright.off.config.ts   # the disabled build in a browser
 ```
 
@@ -64,15 +64,16 @@ Agent workflow in dev: run the sandbox with `CROSSHAIRS_ENV=dev`, call `window._
 ```bash
 npx crosshairs incident latest
 npx crosshairs impact storage::local::shared:prefs --depth 2
+npx crosshairs explain latest
 ```
 
 ## Results (20 Dec 2026, Chromium 161 headless)
 
 | Suite | Result |
 |---|---|
-| Unit and integration (vitest) | 79 / 79 pass |
+| Unit and integration (vitest) | 101 / 101 pass |
 | Build gating (bundle markers, on vs off) | 16 / 16 pass |
-| Playwright SIT (P0 suite, page.clock, page.route, storageState, CDP, invariants in afterEach) | 28 / 28 pass, three consecutive runs |
+| Playwright SIT (P0 suite, page.clock, page.route, storageState, CDP, invariants in afterEach) | 30 / 30 pass, three consecutive runs |
 | Disabled build in a browser | 1 / 1 pass |
 
 ## Sandbox scenarios
@@ -109,4 +110,4 @@ React 18 host on Rsbuild with Module Federation 2, loading every remote through 
 - Cache reads and writes after an `await` inherit the context of the code that opened that cache (`inherited`).
 - CSS reads are seen only through `getPropertyValue` on custom properties. Class collisions compare property values on the exact same selector.
 - Closed shadow roots are counted, not inspected. Cross-origin stylesheets are counted, not read.
-- MVP 2 items (DevTools panel, overlay HUD, `crosshairs explain`, Vue/Svelte/Lit adapters) are out of scope.
+- MVP 2 items (DevTools panel, overlay HUD, Vue/Svelte/Lit adapters) are out of scope.

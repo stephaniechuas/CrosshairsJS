@@ -310,6 +310,7 @@ export class Crosshairs {
     return {
       mfe, epoch, offendingSymbol: top?.fnId ?? null, enclosingComponent: top?.meta.enclosingComponent ?? null,
       callingComponent, attributionSource: source, attributionConfidence: conf, chainId: this.currentChain(),
+      ...(top ? { offendingFile: top.meta.file, offendingLine: top.meta.line } : {}),
     };
   }
 
@@ -451,7 +452,9 @@ export class Crosshairs {
     const full: Violation = {
       seq: ev.seq, t: ev.t, mfe: ev.mfe, ownerTeam: st?.ownerTeam ?? this.manifestFor(ev.mfe)?.ownerTeam ?? null,
       buildId: st?.buildId ?? null, offendingSymbol: ev.offendingSymbol, enclosingComponent: ev.enclosingComponent,
-      callingComponent: ev.callingComponent, attributionConfidence: ev.attributionConfidence, ...v,
+      callingComponent: ev.callingComponent, attributionConfidence: ev.attributionConfidence,
+      ...(ev.offendingFile != null ? { offendingFile: ev.offendingFile, offendingLine: ev.offendingLine ?? null } : {}),
+      ...v,
     };
     const list = this.violations.get(v.resource) ?? [];
     if (list.length < VIOLATIONS_PER_RESOURCE) list.push(full); // sticky: first N kept for the session
@@ -1137,6 +1140,8 @@ export class Crosshairs {
             name: truncate(String(e?.name ?? 'Error'), 60), message: truncate(scrubString(String(e?.message ?? err))), mfe, source: info.source,
             ...(info.componentStack ? { componentStack: truncate(scrubString(info.componentStack), 600) } : {}),
             offendingSymbol: a.offendingSymbol, callingComponent: a.callingComponent, attributionConfidence: a.attributionConfidence,
+            t: ev.t, ownerTeam: mfe ? this.mfes.get(mfe)?.ownerTeam ?? this.manifestFor(mfe)?.ownerTeam ?? null : null,
+            ...(a.offendingFile != null ? { offendingFile: a.offendingFile, offendingLine: a.offendingLine ?? null } : {}),
           },
           causalityStatus: status,
           card: status === 'unknown' ? null : 'red',
@@ -1161,9 +1166,15 @@ export class Crosshairs {
    * unknown: nothing to relate.
    */
   private evaluateCausality(chainId: number | null, errorSeq: number, victimMfe: string | null, a: Attribution): { status: CausalityStatus; record: CausalRecord | null } {
-    const writerOf = (v: Violation, resource: string): CausalRecord['writer'] => ({
+    const writerOf = (v: Violation, _resource: string): CausalRecord['writer'] => ({
       mfe: v.mfe, ownerTeam: v.ownerTeam, buildId: v.buildId, offendingSymbol: v.offendingSymbol, enclosingComponent: v.enclosingComponent, seq: v.seq, rule: v.rule,
+      t: v.t, attributionConfidence: v.attributionConfidence,
+      ...(v.offendingFile != null ? { offendingFile: v.offendingFile, offendingLine: v.offendingLine ?? null } : {}),
+      ...(v.before !== undefined ? { before: v.before } : {}),
+      ...(v.after !== undefined ? { after: v.after } : {}),
+      ...(v.subKey !== undefined ? { subKey: v.subKey } : {}),
     });
+    const teamOf = (mfe: string | null) => (mfe ? this.mfes.get(mfe)?.ownerTeam ?? this.manifestFor(mfe)?.ownerTeam ?? null : null);
     if (chainId != null) {
       for (const r of this.chainReads.get(chainId) ?? []) {
         if (r.observedWriteSeq == null || r.seq > errorSeq) continue;
@@ -1173,7 +1184,7 @@ export class Crosshairs {
             status: 'confirmed',
             record: {
               resource: r.resource, writer: writerOf(w, r.resource),
-              victim: { mfe: r.mfe, journey: r.component ?? r.symbol, readSeq: r.seq, buildId: this.mfes.get(r.mfe)?.buildId ?? null },
+              victim: { mfe: r.mfe, journey: r.component ?? r.symbol, readSeq: r.seq, buildId: this.mfes.get(r.mfe)?.buildId ?? null, ownerTeam: teamOf(r.mfe) },
               relation: 'consumed',
             },
           };
@@ -1187,7 +1198,7 @@ export class Crosshairs {
         status: 'correlated',
         record: {
           resource: latest.resource, writer: writerOf(latest, latest.resource),
-          victim: { mfe: victimMfe, journey: a.callingComponent ?? a.offendingSymbol, readSeq: null, buildId: victimMfe ? this.mfes.get(victimMfe)?.buildId ?? null : null },
+          victim: { mfe: victimMfe, journey: a.callingComponent ?? a.offendingSymbol, readSeq: null, buildId: victimMfe ? this.mfes.get(victimMfe)?.buildId ?? null : null, ownerTeam: teamOf(victimMfe) },
           relation: 'temporal',
         },
       };

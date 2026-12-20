@@ -50,6 +50,9 @@ export interface Attribution {
   attributionConfidence: AttributionConfidence;
   chainId: number | null;
   fnId?: string | null;
+  /** Source file and start line of the innermost wrapped function (build-time metadata). */
+  offendingFile?: string | null;
+  offendingLine?: number | null;
 }
 
 export interface TrailEvent extends Attribution {
@@ -99,6 +102,8 @@ export interface Violation {
   enclosingComponent: string | null;
   callingComponent: string | null;
   attributionConfidence: AttributionConfidence;
+  offendingFile?: string | null;
+  offendingLine?: number | null;
   before?: string;
   after?: string;
   previousWriter?: string | null;
@@ -148,8 +153,12 @@ export interface Telemetry {
 
 export interface CausalRecord {
   resource: string;
-  writer: { mfe: string | null; ownerTeam: string | null; buildId: string | null; offendingSymbol: string | null; enclosingComponent: string | null; seq: number; rule: string };
-  victim: { mfe: string | null; journey: string | null; readSeq: number | null; buildId: string | null };
+  writer: {
+    mfe: string | null; ownerTeam: string | null; buildId: string | null; offendingSymbol: string | null; enclosingComponent: string | null; seq: number; rule: string;
+    t?: number; offendingFile?: string | null; offendingLine?: number | null; attributionConfidence?: AttributionConfidence;
+    before?: string; after?: string; subKey?: string;
+  };
+  victim: { mfe: string | null; journey: string | null; readSeq: number | null; buildId: string | null; ownerTeam?: string | null };
   relation: 'consumed' | 'temporal';
 }
 
@@ -157,7 +166,10 @@ export interface Incident {
   schemaVersion: 1;
   incidentId: string;
   frozenAtSeq: number;
-  error: { name: string; message: string; mfe: string | null; source: string; componentStack?: string; offendingSymbol: string | null; callingComponent: string | null; attributionConfidence: AttributionConfidence };
+  error: {
+    name: string; message: string; mfe: string | null; source: string; componentStack?: string; offendingSymbol: string | null; callingComponent: string | null; attributionConfidence: AttributionConfidence;
+    t?: number; ownerTeam?: string | null; offendingFile?: string | null; offendingLine?: number | null;
+  };
   causalityStatus: CausalityStatus;
   card: CardTier | null;
   enforceable: boolean;

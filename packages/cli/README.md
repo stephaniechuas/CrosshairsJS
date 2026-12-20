@@ -1,6 +1,6 @@
 # @crosshairsjs/cli
 
-CrosshairsJS agent CLI: impact, incident and reset queries over .crosshairs artifacts.
+CrosshairsJS agent CLI: impact, incident, explain and reset queries over .crosshairs artifacts.
 
 Part of [CrosshairsJS](../../README.md). Dev and SIT builds only; compiled out when `ENABLE_CROSSHAIRS` is not `true`.
 
@@ -10,8 +10,10 @@ Run these commands from the application workspace that contains the `.crosshairs
 
 | Command | Description |
 |---|---|
-| `npx crosshairs impact <target> [--depth N]` | Trace related resources, functions, and MFEs from a resource ID, function ID, or MFE. Depth defaults to `2` and is capped at `6`. |
+| `npx crosshairs impact <target> [--depth N] [--no-ownership]` | Trace related resources, functions, and MFEs from a resource ID, function ID, or MFE. Depth defaults to `2` and is capped at `6`; the output says when it was capped. |
 | `npx crosshairs incident [latest\|<id>]` | Show the latest frozen incident, or a specific incident by ID. `latest` is the default. |
+| `npx crosshairs explain [latest\|<id>]` | Explain an incident in plain language: what happened, who caused it, who broke, and what to change, with file and line. `latest` is the default. |
+| `npx crosshairs explain --cards` | Explain the current Yellow and Info cards in `latest.json`, for when nothing has crashed. |
 | `npx crosshairs reset --yes` | Delete JSON artifacts in `.crosshairs/` and `.crosshairs/incidents/`. The `--yes` flag is required. |
 
 For example, `--depth 10` is accepted but capped at depth 6:
@@ -27,88 +29,161 @@ Impact output includes the related graph, matching governance cards, and coverag
 | Option | Description |
 |---|---|
 | `--dir <path>` | Read or reset artifacts in this directory instead of the default `.crosshairs/`. |
-| `--json` | Print machine-readable JSON output. |
+| `--json` | Print machine-readable JSON output. `explain --json` follows `schemas/explain.schema.json`. |
+| `--no-ownership` | `impact` only: skip the edges from an MFE to everything it owns, so the graph shows only what touches the target. |
+| `--manifests <dir>` | `explain` only: where to look for `crosshairs.manifest.json` files (default: the current directory). They let explain name each team's own keys and CSS prefix in its fixes. |
+| `--no-also-affected` | `explain` only: leave out the list of other readers that haven't failed yet. |
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Done. |
+| `1` | The artifact wasn't found, or `impact` matched nothing. |
+| `2` | Usage error, or `reset` without `--yes`. |
+| `3` | `explain` found an incident whose `causalityStatus` is `unknown`: it is explained, but there is nothing to blame. |
+
+## How explain works
+
+`explain` is deterministic and uses no LLM. Every sentence is a template filled only from the incident, `latest.json` and any `crosshairs.manifest.json` files it finds, so the same incident always gives the same output, offline, and nothing is sent anywhere.
+
+- **What happened:** depends on `causalityStatus`. Confirmed names the write and says the victim read it in the same chain of calls. Correlated says the write came first but was never read, so it may be unrelated. Unknown blames nobody and lists the last events before the error.
+- **Shape change:** when the recorded before and after values are JSON, explain says when a value changed type at the clobbered subkey, for example from an object to a string. It says nothing when the preview was truncated or the compared part was redacted.
+- **Fixes:** each governance rule maps to fixed patterns, such as keeping the previous shape, moving to the writer's own key, or scoping a selector. Diff lines show the recorded write and a filled-in alternative; explain never invents values the artifacts don't contain.
+- **Lines:** the line is where the wrapped function starts, as stamped by the build plugin, not the exact statement.
+
+If you want a written code change, pass `explain --json` to a model of your choice. Crosshairs itself never calls one.
 
 ## Example outputs
+
+All examples below are real output from incidents and cards recorded in the sandbox (`examples/mf-sandbox`) in Chromium.
 
 | Command | Availability | Example output |
 |---|---|---|
 | `npx crosshairs impact storage::local::shared:prefs --depth 10` | Available | [Impact example](#impact-example) |
-| `npx crosshairs explain latest` | Future release | [Explain example](#future-explain-example) |
-
-The impact output is derived from recorded artifacts. Although the example requests depth `10`, the CLI caps impact queries at depth `6`.
+| `npx crosshairs impact storage::local::shared:prefs --depth 10 --no-ownership` | Available since 0.2.0 | [Impact without ownership](#impact-without-ownership) |
+| `npx crosshairs explain latest` | Available since 0.2.0 | [Explain example](#explain-example) |
+| `npx crosshairs explain --cards` | Available since 0.2.0 | [Cards example](#cards-example) |
 
 ### Impact example
 
+From depth 2 down, impact follows MFE ownership, so it also lists what each MFE owns, such as its CSS variables. Use `--no-ownership` to keep to what touches the target.
+
 ```text
-Impact of storage::local::shared:prefs (depth 6)
+Impact of storage::local::shared:prefs (depth 6, capped at 6: asked 10)
 - [resource] storage::local::shared:prefs
+  - [mfe] mfe::remote-angular  <- wrote (reverse) storage::local::shared:prefs
+  - [mfe] mfe::remote-react  <- wrote (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal  <- reads (reverse) storage::local::shared:prefs
   - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit  <- reads (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.resetPrefs  <- writes (reverse) storage::local::shared:prefs
+  - [function] remote-react::src/Cart.tsx#Cart.savePrefsUsd  <- writes (reverse) storage::local::shared:prefs
   - [function] remote-react::src/Cart.tsx#readPrefs  <- reads (reverse) storage::local::shared:prefs
   - [function] remote-wishlist::src/Wishlist.tsx#readJson  <- reads (reverse) storage::local::shared:prefs
-    - [mfe] mfe::remote-angular  <- owns (reverse) remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit
-    - [mfe] mfe::remote-react  <- owns (reverse) remote-react::src/Cart.tsx#readPrefs
+    - [resource] css-rule::remote-angular::button  <- writes mfe::remote-angular
+    - [resource] css-var::--brand-color  <- writes mfe::remote-react
+    - [resource] css-var::--ra-accent  <- writes mfe::remote-angular
+    - [resource] css-var::--rr-accent  <- writes mfe::remote-react
     - [mfe] mfe::remote-wishlist  <- owns (reverse) remote-wishlist::src/Wishlist.tsx#readJson
+    - [function] remote-react::src/mount.tsx#mount  <- owns mfe::remote-react
+    - [resource] remote::remote-angular  <- writes mfe::remote-angular
+    - [resource] remote::remote-react  <- writes mfe::remote-react
     - [resource] storage::local::wl:items  <- reads remote-wishlist::src/Wishlist.tsx#readJson
-      - [resource] css-rule::remote-angular::button  <- writes mfe::remote-angular
-      - [resource] css-var::--brand-color  <- writes mfe::remote-react
-      - [resource] css-var::--ra-accent  <- writes mfe::remote-angular
-      - [resource] css-var::--rr-accent  <- writes mfe::remote-react
-      - [function] remote-react::src/mount.tsx#mount  <- owns mfe::remote-react
+      - [resource] message::MessagePort  <- writes remote-react::src/mount.tsx#mount
+      - [mfe] mfe::host  <- writes (reverse) css-var::--brand-color
       - [function] remote-wishlist::src/mount.tsx#mount  <- owns mfe::remote-wishlist
-      - [resource] remote::remote-angular  <- writes mfe::remote-angular
-      - [resource] remote::remote-react  <- writes mfe::remote-react
       - [resource] remote::remote-wishlist  <- writes mfe::remote-wishlist
-      - [resource] storage::local::rr:lastSeen  <- writes mfe::remote-react
-        - [resource] message::MessagePort  <- writes remote-react::src/mount.tsx#mount
-        - [mfe] mfe::host  <- writes (reverse) css-var::--brand-color
-          - [resource] css-var::--surface  <- writes mfe::host
-          - [function] host::src/App.tsx#mountApp  <- owns mfe::host
-          - [function] host::src/App.tsx#Shell.useEffect  <- owns mfe::host
-          - [resource] win::__SHARED_THEME__  <- wrote mfe::host
+        - [resource] css-var::--surface  <- writes mfe::host
+        - [function] host::src/App.tsx#mountApp  <- owns mfe::host
+        - [function] host::src/App.tsx#Shell.useEffect  <- owns mfe::host
+        - [resource] win::__SHARED_THEME__  <- wrote mfe::host
 
 Governance cards:
-  YELLOW css-selector-bleed   css-rule::remote-angular::button  mfe=remote-angular team=team-checkout fn=? seq=42
-  YELLOW css-var-collision    css-var::--brand-color  mfe=remote-react team=team-cart fn=? seq=16
+  YELLOW css-selector-bleed   css-rule::remote-angular::button  mfe=remote-angular team=team-checkout fn=(stylesheet) seq=40
+  YELLOW css-var-collision    css-var::--brand-color  mfe=remote-react team=team-cart fn=(stylesheet) seq=14
+  YELLOW cross-mfe-clobber    storage::local::shared:prefs  mfe=remote-react team=team-cart fn=remote-react::src/Cart.tsx#Cart.savePrefsUsd seq=43
+  RED    causal-chain         storage::local::shared:prefs  mfe=remote-angular team=team-checkout fn=remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal seq=45
 
 Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
 ```
 
-### Future explain example
+### Impact without ownership
 
-`explain` is planned for a future release. This illustrates how it could explain the same incident; the command is not available yet. LLM could get json of the below with `--json` tag and print out the description and generated suggested fixes.
+A function that reads three or more resources, such as a shared `readJson` helper, is marked `helper` and not expanded.
 
 ```text
-Incident inc_7 · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
+Impact of storage::local::shared:prefs (depth 6, capped at 6: asked 10, ownership edges skipped)
+- [resource] storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal  <- reads (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit  <- reads (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.resetPrefs  <- writes (reverse) storage::local::shared:prefs
+  - [function] remote-react::src/Cart.tsx#Cart.savePrefsUsd  <- writes (reverse) storage::local::shared:prefs
+  - [function] remote-react::src/Cart.tsx#readPrefs  <- reads (reverse) storage::local::shared:prefs
+  - [function] remote-wishlist::src/Wishlist.tsx#readJson  <- reads (reverse) storage::local::shared:prefs
+    - [resource] storage::local::wl:items  <- reads remote-wishlist::src/Wishlist.tsx#readJson
+
+Governance cards:
+  YELLOW cross-mfe-clobber    storage::local::shared:prefs  mfe=remote-react team=team-cart fn=remote-react::src/Cart.tsx#Cart.savePrefsUsd seq=43
+  RED    causal-chain         storage::local::shared:prefs  mfe=remote-angular team=team-checkout fn=remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal seq=45
+
+Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+```
+
+### Explain example
+
+Cart saves the currency as the string "USD" over Checkout's `{ code, symbol }` object, and Checkout then crashes calculating the total.
+
+```text
+Incident inc-0045 · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
 
 What happened
-  Checkout crashed while calculating the total, reading currency.symbol.
-  Cart saved shared:prefs 2 ms earlier with currency as the string "USD",
-  replacing Checkout's { code, symbol } object. Checkout then read that
-  same value in the same chain of calls.
+  remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.
+  remote-react (team-cart) wrote localStorage key "shared:prefs" 188 ms earlier: currency changed from an object with code, symbol to the string "USD".
+  remote-angular then read that value in the same chain of calls.
 
 Who did it
-  remote-react (team-cart) · Cart.tsx#savePrefsUsd, line 31 · confidence exact
+  remote-react (team-cart) · src/Cart.tsx#Cart.savePrefsUsd, function at line 29 · confidence exact
   Card: YELLOW cross-mfe-clobber on storage::local::shared:prefs, subkey currency
 
 Who broke
-  remote-angular (team-checkout) · checkout.component.ts#computeTotal, line 52 · confidence exact
+  remote-angular (team-checkout) · src/checkout.component.ts#CheckoutComponent.computeTotal, function at line 48 · confidence exact
+
+Suggested fix, owner team-cart
+  Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')
+  Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')
+
+Hardening (optional), owner team-checkout
+  Check that currency is an object with code, symbol before using it, and fall back when it isn't.
+
+Also affected (not failed yet)
+  remote-wishlist · readJson also reads localStorage key "shared:prefs"
 
 Coverage
-  storage active · asyncContext partial
-
-LLM inference:
-
-  Suggested fix (owner: team-cart)
-  - localStorage.setItem('shared:prefs', JSON.stringify({ ...p, currency: 'USD' }));
-  + localStorage.setItem('shared:prefs', JSON.stringify({ ...p, currency: { code: 'USD', symbol: '$' } }));
-  Or move Cart's preference to its own rr:prefs key, and stop writing shared:prefs.
-
-Hardening (optional, owner: team-checkout)
-  + const symbol = typeof prefs.currency === 'string' ? prefs.currency : prefs.currency?.symbol ?? '';
-
-Also affected
-  Cart (readPrefs) and Wishlist (readJson) read shared:prefs too, but neither has failed yet.
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+  Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
 ```
 
-The causal chain and coverage in an explanation would come from recorded artifacts. Suggested fixes and hardening are possible LLM-generated recommendations, not recorded facts; review them before applying. Line numbers in this illustration are examples and are not currently stored in the incident schema.
+### Cards example
+
+The first two of the nine cards from the planted live check:
+
+```text
+9 card(s), Yellow first
+
+YELLOW css-var-collision · css-var::--brand-color
+  remote-react (team-cart) redefined CSS variable --brand-color on :root, which host had set (#0057b8 to #e11d48).
+  At (stylesheet, no function on the stack) · confidence unknown
+  Fix (owner: team-cart): Rename remote-react's variable to --rr-brand-color instead of redefining --brand-color on :root.
+    - :root { --brand-color: #e11d48; }
+    + :root { --rr-brand-color: #e11d48; }
+
+YELLOW css-selector-bleed · css-rule::remote-angular::button
+  remote-angular (team-checkout) added the unscoped selector button, which can style other MFEs.
+  At (stylesheet, no function on the stack) · confidence inherited
+  Fix (owner: team-checkout): Prefix the selector button with remote-angular's .ra- scope.
+```

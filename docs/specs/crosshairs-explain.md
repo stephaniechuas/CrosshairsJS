@@ -1,6 +1,13 @@
-# Spec: `crosshairs explain` (planned for 0.3.0)
+# Spec: `crosshairs explain` (shipped in 0.2.0)
 
-Status: planned. Not in 0.2.0. Written 20 Dec 2026 so the work can start from this file alone.
+Status: implemented in 0.2.0 (20 Dec 2026). Usage and real example output are in `packages/cli/README.md`.
+
+Differences from the plan as written:
+
+- Lines are where the wrapped function starts (build-plugin metadata), not the exact statement.
+- Hardening is offered only for confirmed incidents, since in a correlated incident the crashing code never read the value.
+- Error events no longer add edges to the `impact` graph, because they name an MFE, not a shared resource.
+- Golden tests use real incidents captured from the sandbox (`packages/cli/test/fixtures`, regenerated with `CAPTURE_FIXTURES=1 npx playwright test --project=tools`).
 
 ## Goal
 
@@ -9,10 +16,10 @@ Turn one frozen incident into a short, plain-language root-cause explanation tha
 ## Decisions
 
 - **Deterministic, no LLM.** The same incident file always gives byte-identical output. It works offline and sends nothing anywhere. Anyone who wants a written code diff can pass `explain --json` to their own model; Crosshairs never calls one.
-- **Templates fed only by the incident artifact** (plus `latest.json` and `crosshairs.manifest.json` files when present). No source files are read in 0.3.0.
+- **Templates fed only by the incident artifact** (plus `latest.json` and `crosshairs.manifest.json` files when present). No source files are read in 0.2.0.
 - **Fix suggestions are patterns, not generated code.** Each rule maps to fixed fix patterns; the template fills in names, keys, values, files and lines.
 - **Redaction stays on.** Output goes through `scrubArtifact` like `incident` and `impact`. Secret values never appear, including in before/after.
-- **Versioning.** Ships as a minor bump: all packages move to `0.3.0`. `cliSchemaVersion` stays `1`; the new JSON shape is additive.
+- **Versioning.** Ships in `0.2.0`, together with the live-check fixes. `cliSchemaVersion` stays `1`; the new JSON shape is additive.
 
 ## Command
 
@@ -112,7 +119,7 @@ Found while reviewing `impact` output on 20 Dec:
 - Redaction: canary secrets never appear in explain text or JSON.
 - `impact`: depth-cap notice, `--no-ownership`, `fn=(stylesheet)`.
 
-## Out of scope for 0.3.0
+## Out of scope for 0.2.0
 
 - Any LLM call, prompt or API key.
 - Reading source files or producing real code diffs.
