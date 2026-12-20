@@ -2,7 +2,7 @@
 
 Runtime attribution and governance for Module Federation micro-frontends, compiled into dev and SIT builds only.
 
-Version 0.2.0 (see `CHANGELOG.md`). It includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM. Its spec is in `docs/specs/crosshairs-explain.md`.
+Version 0.2.0 (see `CHANGELOG.md`). It includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM.
 
 CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component touched this shared storage key, CSS variable, cache entry, window global or event, and did that cause the crash?" It runs entirely in the browser and the local dev or test harness. Nothing is sent to an external server.
 
