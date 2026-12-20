@@ -18,6 +18,6 @@ export default defineConfig({
     command: 'node server.mjs',
     url: 'http://localhost:4100/',
     reuseExistingServer: !process.env.CI,
-    env: { OUT_DIR: 'dist-on', CROSSHAIRS_DIR: '.crosshairs' },
+    env: { OUT_DIR: 'dist-sit', CROSSHAIRS_DIR: '.crosshairs' },
   },
 });

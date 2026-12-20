@@ -39,7 +39,7 @@ Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 202
 pnpm install
 pnpm build                       # all six packages
 pnpm test:unit                   # vitest: 79 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
-pnpm sandbox:build               # Rsbuild, twice: dist-on (ENABLE_CROSSHAIRS=true, sit) and dist-off (false)
+pnpm sandbox:build               # Rsbuild, three times: dist-on (dev, always on), dist-sit (sit, opt-in; used by the browser tests) and dist-off (stripped)
 cd examples/mf-sandbox
 npx playwright install chromium  # one time
 npx playwright test              # 16 build-gating + 28 SIT tests (starts node server.mjs on :4100-:4105)
