@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/crosshairs.manifest.schema.json",
+  "title": "crosshairs.manifest.json",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "mfe": {
+      "type": "string"
+    },
+    "ownerTeam": {
+      "type": "string"
+    },
+    "buildId": {
+      "type": "string"
+    },
+    "approved": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "read": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "write": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": []
+    },
+    "watchGlobals": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "css": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scopePrefix": {
+          "type": "string"
+        },
+        "tokens": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": []
+    },
+    "multiWriter": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "mfe",
+    "ownerTeam"
+  ]
+}

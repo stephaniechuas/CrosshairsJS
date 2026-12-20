@@ -1,0 +1,20 @@
+{
+  "name": "crosshairs-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "CrosshairsJS 4 MVP 1: runtime attribution and governance for micro-frontends (dev + SIT only)",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build": "pnpm -r --filter './packages/*' run build",
+    "test:unit": "vitest run",
+    "sandbox:build": "pnpm --filter mf-sandbox run build",
+    "sandbox:test": "pnpm --filter mf-sandbox run test",
+    "test": "pnpm build && pnpm test:unit && pnpm sandbox:build && pnpm sandbox:test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "jsdom": "25.0.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

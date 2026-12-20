@@ -1,0 +1,10 @@
+{
+  "$schema": "../../../schemas/crosshairs.manifest.schema.json",
+  "mfe": "remote-wishlist",
+  "ownerTeam": "team-wishlist",
+  "approved": {
+    "read": ["storage::local::shared:*"],
+    "write": ["storage::local::wl:*"]
+  },
+  "css": { "scopePrefix": ".wl-" }
+}

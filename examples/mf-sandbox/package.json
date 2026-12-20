@@ -1,0 +1,41 @@
+{
+  "name": "mf-sandbox",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:on": "ENABLE_CROSSHAIRS=true CROSSHAIRS_ENV=dev OUT_DIR=dist-on node build.mjs",
+    "build:off": "ENABLE_CROSSHAIRS=false OUT_DIR=dist-off node build.mjs",
+    "build": "pnpm build:on && pnpm build:off",
+    "serve": "node server.mjs",
+    "test": "playwright test",
+    "test:off": "playwright test -c playwright.off.config.ts",
+    "test:gating": "playwright test --project=gating"
+  },
+  "dependencies": {
+    "@angular/common": "18.2.14",
+    "@angular/compiler": "18.2.14",
+    "@angular/core": "18.2.14",
+    "@angular/platform-browser": "18.2.14",
+    "@crosshairsjs/angular-adapter": "workspace:*",
+    "@crosshairsjs/build-plugin": "workspace:*",
+    "@crosshairsjs/cli": "workspace:*",
+    "@crosshairsjs/dev-middleware": "workspace:*",
+    "@crosshairsjs/react-adapter": "workspace:*",
+    "@crosshairsjs/runtime": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "rxjs": "7.8.2",
+    "tslib": "^2.8.1",
+    "zone.js": "0.14.10",
+    "@module-federation/enhanced": "2.9.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@rsbuild/core": "1.7.6",
+    "@rsbuild/plugin-react": "1.4.6",
+    "@module-federation/rsbuild-plugin": "2.9.7"
+  }
+}

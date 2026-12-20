@@ -1,0 +1,44 @@
+{
+  "name": "@crosshairsjs/angular-adapter",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./noop": {
+      "types": "./dist/noop.d.ts",
+      "import": "./dist/noop.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@crosshairsjs/runtime": "workspace:*"
+  },
+  "peerDependencies": {
+    "@angular/core": ">=17"
+  },
+  "devDependencies": {
+    "@angular/core": "18.2.14",
+    "rxjs": "7.8.2",
+    "zone.js": "0.14.10"
+  },
+  "description": "CrosshairsJS Angular/Zone.js adapter template: ErrorHandler hook, mount epochs, overlay ownership and component resolution.",
+  "keywords": [
+    "crosshairs",
+    "crosshairsjs",
+    "module federation",
+    "micro-frontends",
+    "tracing"
+  ],
+  "license": "UNLICENSED"
+}

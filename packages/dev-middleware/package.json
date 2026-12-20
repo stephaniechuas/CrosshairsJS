@@ -1,0 +1,33 @@
+{
+  "name": "@crosshairsjs/dev-middleware",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('../../schemas','dist/schemas',{recursive:true})\""
+  },
+  "dependencies": {
+    "@crosshairsjs/runtime": "workspace:*",
+    "ajv": "8.20.0"
+  },
+  "description": "CrosshairsJS dev server middleware: POST /__crosshairs/flush and /__crosshairs/incident write deterministic .crosshairs/*.json.",
+  "keywords": [
+    "crosshairs",
+    "crosshairsjs",
+    "module federation",
+    "micro-frontends",
+    "tracing"
+  ],
+  "license": "UNLICENSED"
+}

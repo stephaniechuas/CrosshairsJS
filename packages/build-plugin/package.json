@@ -1,0 +1,49 @@
+{
+  "name": "@crosshairsjs/build-plugin",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rsbuild": {
+      "types": "./dist/rsbuild.d.ts",
+      "import": "./dist/rsbuild.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@babel/parser": "7.29.21",
+    "magic-string": "0.30.21",
+    "unplugin": "2.3.11"
+  },
+  "peerDependencies": {
+    "webpack": ">=5"
+  },
+  "peerDependenciesMeta": {
+    "webpack": {
+      "optional": true
+    }
+  },
+  "description": "CrosshairsJS build plugin (unplugin): stamps fnMeta provenance and wraps async scheduling; compiles to nothing when ENABLE_CROSSHAIRS is not true.",
+  "keywords": [
+    "crosshairs",
+    "crosshairsjs",
+    "module federation",
+    "micro-frontends",
+    "tracing"
+  ],
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "webpack": "5.114.1"
+  }
+}

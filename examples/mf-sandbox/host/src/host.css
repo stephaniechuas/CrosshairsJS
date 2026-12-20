@@ -1,0 +1,5 @@
+:root { --brand-color: #0057b8; --surface: #f6f8fb; }
+body { font-family: system-ui, sans-serif; margin: 0; background: var(--surface); }
+.host-shell { padding: 16px; }
+.host-nav button { margin-right: 8px; }
+.host-slot { border: 1px dashed #99a; padding: 12px; margin-top: 12px; min-height: 40px; }

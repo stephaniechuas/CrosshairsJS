@@ -1,0 +1,25 @@
+{
+  "$schema": "../../../schemas/crosshairs.manifest.schema.json",
+  "mfe": "host",
+  "ownerTeam": "team-platform",
+  "buildId": "host-2026.12.20",
+  "approved": {
+    "read": [
+      "storage::local::*",
+      "storage::session::*",
+      "win::*",
+      "css-var::*"
+    ],
+    "write": [
+      "win::__SHARED_THEME__",
+      "css-var::--brand-color",
+      "css-var::--surface",
+      "storage::local::host:*"
+    ]
+  },
+  "watchGlobals": [
+    "__SHARED_THEME__",
+    "__AUTH_TOKEN__",
+    "__CART_COUNT__"
+  ]
+}

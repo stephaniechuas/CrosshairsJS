@@ -1,0 +1,868 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/latest.schema.json",
+  "title": "CrosshairsJS latest.json (schemaVersion 1)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "env": {
+      "enum": [
+        "dev",
+        "sit"
+      ]
+    },
+    "bootPhase": {
+      "enum": [
+        "pre-mount",
+        "late"
+      ]
+    },
+    "zoneDetectedAtSeq": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "frozen": {
+      "type": "boolean"
+    },
+    "seq": {
+      "type": "integer"
+    },
+    "mfes": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/mfeState"
+      }
+    },
+    "remotes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/remote"
+      }
+    },
+    "trail": {
+      "type": "array",
+      "maxItems": 150,
+      "items": {
+        "$ref": "#/$defs/trailEvent"
+      }
+    },
+    "lastWriterByResource": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "$ref": "#/$defs/writerEntry"
+        }
+      }
+    },
+    "governanceViolationsByResource": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/violation"
+        }
+      }
+    },
+    "cards": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "info": {
+          "type": "integer"
+        },
+        "yellow": {
+          "type": "integer"
+        },
+        "red": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "info",
+        "yellow",
+        "red"
+      ]
+    },
+    "redCards": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/violation"
+      }
+    },
+    "incident": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "incidentId": {
+              "type": "string"
+            },
+            "causalityStatus": {
+              "enum": [
+                "confirmed",
+                "correlated",
+                "unknown"
+              ]
+            },
+            "card": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "info",
+                    "yellow",
+                    "red"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "incidentId",
+            "causalityStatus",
+            "card"
+          ]
+        }
+      ]
+    },
+    "instrumentationErrors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hook": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hook",
+          "message",
+          "seq"
+        ]
+      }
+    },
+    "hooks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "installed",
+              "rechained",
+              "zone-chained",
+              "restored",
+              "passthrough"
+            ]
+          }
+        },
+        "required": [
+          "target",
+          "state"
+        ]
+      }
+    },
+    "telemetry": {
+      "$ref": "#/$defs/telemetry"
+    },
+    "coverage": {
+      "$ref": "#/$defs/coverage"
+    },
+    "profiler": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "commits": {
+            "type": "integer"
+          },
+          "actualMs": {
+            "type": "number"
+          },
+          "maxMs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "commits",
+          "actualMs",
+          "maxMs"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "env",
+    "bootPhase",
+    "zoneDetectedAtSeq",
+    "frozen",
+    "seq",
+    "mfes",
+    "remotes",
+    "trail",
+    "lastWriterByResource",
+    "governanceViolationsByResource",
+    "cards",
+    "redCards",
+    "incident",
+    "instrumentationErrors",
+    "hooks",
+    "telemetry",
+    "coverage",
+    "profiler"
+  ],
+  "$defs": {
+    "trailEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "t": {
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "storage",
+            "cache",
+            "win",
+            "css",
+            "event",
+            "remote",
+            "error",
+            "lifecycle",
+            "message",
+            "instrumentation"
+          ]
+        },
+        "op": {
+          "type": "string"
+        },
+        "resource": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "epoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offendingSymbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enclosingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "callingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attributionSource": {
+          "enum": [
+            "fn-meta-stack",
+            "fn-meta-enclosing",
+            "async-parent",
+            "react-owner",
+            "dom-fiber",
+            "adapter-dom",
+            "none"
+          ]
+        },
+        "attributionConfidence": {
+          "enum": [
+            "exact",
+            "inherited",
+            "recovered",
+            "unknown"
+          ]
+        },
+        "chainId": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "fnId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "before": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "ret": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "card": {
+          "enum": [
+            "info",
+            "yellow",
+            "red"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "subKey": {
+          "type": "string"
+        },
+        "observedWriteSeq": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "causalDepth": {
+          "type": "integer"
+        },
+        "causalSource": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entryUrl": {
+          "type": "string"
+        },
+        "manifestUrl": {
+          "type": "string"
+        },
+        "isolatedFrame": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "zombie": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "kind",
+        "op",
+        "resource",
+        "mfe",
+        "epoch",
+        "offendingSymbol",
+        "enclosingComponent",
+        "callingComponent",
+        "attributionSource",
+        "attributionConfidence",
+        "chainId"
+      ]
+    },
+    "violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "card": {
+          "enum": [
+            "info",
+            "yellow",
+            "red"
+          ]
+        },
+        "rule": {
+          "enum": [
+            "undeclared-read",
+            "undeclared-write",
+            "cross-mfe-clobber",
+            "zombie-write",
+            "css-var-collision",
+            "css-selector-bleed",
+            "event-cycle",
+            "event-depth-exceeded",
+            "secret-write",
+            "causal-chain"
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "t": {
+          "type": "number"
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingSymbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enclosingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "callingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attributionConfidence": {
+          "enum": [
+            "exact",
+            "inherited",
+            "recovered",
+            "unknown"
+          ]
+        },
+        "before": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "previousWriter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selector": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "subKey": {
+          "type": "string"
+        },
+        "epoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "activeEpoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "causalityStatus": {
+          "enum": [
+            "confirmed",
+            "correlated",
+            "unknown"
+          ]
+        },
+        "enforceable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "card",
+        "rule",
+        "resource",
+        "seq",
+        "t",
+        "mfe",
+        "ownerTeam",
+        "buildId",
+        "offendingSymbol",
+        "enclosingComponent",
+        "callingComponent",
+        "attributionConfidence"
+      ]
+    },
+    "writerEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "subKey": {
+          "type": "string"
+        },
+        "epoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "mfe",
+        "seq",
+        "subKey",
+        "epoch"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "cacheStorage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "windowGlobals": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "css": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "asyncContext": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "crossOriginFrames": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "storage",
+        "cacheStorage",
+        "windowGlobals",
+        "css",
+        "asyncContext",
+        "crossOriginFrames",
+        "limitations"
+      ]
+    },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hookLatencyMs": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "p50": {
+              "type": "number"
+            },
+            "p95": {
+              "type": "number"
+            },
+            "samples": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "p50",
+            "p95",
+            "samples"
+          ]
+        },
+        "memoryBytes": {
+          "type": "integer"
+        },
+        "budgets": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "p50Ms": {
+              "type": "number"
+            },
+            "p95Ms": {
+              "type": "number"
+            },
+            "memoryBytes": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "p50Ms",
+            "p95Ms",
+            "memoryBytes"
+          ]
+        },
+        "hookCalls": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hookLatencyMs",
+        "memoryBytes",
+        "budgets",
+        "hookCalls"
+      ]
+    },
+    "remote": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mfe": {
+          "type": "string"
+        },
+        "entryUrl": {
+          "type": "string"
+        },
+        "manifestUrl": {
+          "type": "string"
+        },
+        "manifestKind": {
+          "enum": [
+            "federation-stats",
+            "federation-json",
+            "asset-manifest",
+            "none"
+          ]
+        },
+        "isolatedFrame": {
+          "type": "boolean"
+        },
+        "buildId": {
+          "type": "string"
+        },
+        "buildIdSource": {
+          "enum": [
+            "fn-meta",
+            "federation-stats",
+            "asset-manifest",
+            "crosshairs-manifest",
+            "entry-url-low-confidence"
+          ]
+        },
+        "ownerTeam": {
+          "type": "string"
+        },
+        "exposes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ]
+          }
+        },
+        "shared": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "packageName": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "requiredVersion": {
+                "type": "string"
+              },
+              "singleton": {
+                "type": "boolean"
+              },
+              "strictVersion": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "packageName"
+            ]
+          }
+        },
+        "remotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entrypoints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "manifestAmbiguous": {
+          "type": "boolean"
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "mfe",
+        "entryUrl",
+        "manifestKind",
+        "buildId",
+        "buildIdSource",
+        "exposes",
+        "shared",
+        "remotes",
+        "entrypoints"
+      ]
+    },
+    "mfeState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mfe": {
+          "type": "string"
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "activeEpoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "mountCount": {
+          "type": "integer"
+        },
+        "lastEpoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "mfe",
+        "ownerTeam",
+        "buildId",
+        "activeEpoch",
+        "mountCount",
+        "lastEpoch"
+      ]
+    }
+  }
+}

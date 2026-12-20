@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>crosshairs:v1 frame</title></head>
+<body>
+<script>
+  // A cross-origin MFE frame speaking the crosshairs:v1 bridge. It deliberately sends one unredacted
+  // sensitive value so the host's defense-in-depth redaction is exercised, plus a replayed envelope.
+  const parentOrigin = new URLSearchParams(location.search).get('parent');
+  const send = (seq, payload) => parent.postMessage({ protocol: 'crosshairs:v1', mfe: 'frame-widget', seq, entryUrl: location.origin + '/remoteEntry.js', payload }, parentOrigin);
+  send(1, { kind: 'seam', op: 'write', resource: 'storage::local::frame:theme', value: 'dark' });
+  send(2, { kind: 'seam', op: 'write', resource: 'storage::local::frame_token', value: 'CANARY-frame-77aa1c' });
+  send(2, { kind: 'seam', op: 'write', resource: 'storage::local::frame:replayed', value: 'replay' });
+  send(3, { kind: 'seam', op: 'write', resource: 'storage::local::frame:big', value: 'x'.repeat(70000) });
+  document.body.dataset.sent = '1';
+</script>
+</body></html>

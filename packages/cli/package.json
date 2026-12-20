@@ -1,0 +1,36 @@
+{
+  "name": "@crosshairsjs/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@crosshairsjs/runtime": "workspace:*"
+  },
+  "bin": {
+    "crosshairs": "./bin/crosshairs.js"
+  },
+  "description": "CrosshairsJS agent CLI: impact, incident and reset queries over .crosshairs artifacts.",
+  "keywords": [
+    "crosshairs",
+    "crosshairsjs",
+    "module federation",
+    "micro-frontends",
+    "tracing"
+  ],
+  "license": "UNLICENSED"
+}
