@@ -56,18 +56,27 @@ If you want a written code change, pass `explain --json` to a model of your choi
 
 ## Example outputs
 
-All examples below are real output from incidents and cards recorded in the sandbox (`examples/mf-sandbox`) in Chromium.
+All examples below are real output. The incidents and cards were recorded in the sandbox (`examples/mf-sandbox`) in Chromium and are committed as test fixtures in `packages/cli/test/fixtures`. Each example shows the exact command, with `--dir` pointing at a fixture, so running it from `examples/mf-sandbox` gives the same output. In your own app, leave `--dir` out to read `.crosshairs/`.
 
 | Command | Availability | Example output |
 |---|---|---|
 | `npx crosshairs impact storage::local::shared:prefs --depth 10` | Available | [Impact example](#impact-example) |
 | `npx crosshairs impact storage::local::shared:prefs --depth 10 --no-ownership` | Available since 0.2.0 | [Impact without ownership](#impact-without-ownership) |
 | `npx crosshairs explain latest` | Available since 0.2.0 | [Explain example](#explain-example) |
+| `npx crosshairs explain latest --json` | Available since 0.2.0 | [Explain JSON example](#explain-json-example) |
 | `npx crosshairs explain --cards` | Available since 0.2.0 | [Cards example](#cards-example) |
 
 ### Impact example
 
 From depth 2 down, impact follows MFE ownership, so it also lists what each MFE owns, such as its CSS variables. Use `--no-ownership` to keep to what touches the target.
+
+Command, run from `examples/mf-sandbox`:
+
+```sh
+npx crosshairs impact storage::local::shared:prefs --depth 10 --dir ../../packages/cli/test/fixtures/confirmed-clobber
+```
+
+Output:
 
 ```text
 Impact of storage::local::shared:prefs (depth 6, capped at 6: asked 10)
@@ -111,6 +120,14 @@ Coverage: storage=active cacheStorage=active windowGlobals=partial css=active as
 
 A function that reads three or more resources, such as a shared `readJson` helper, is marked `helper` and not expanded.
 
+Command, run from `examples/mf-sandbox`:
+
+```sh
+npx crosshairs impact storage::local::shared:prefs --depth 10 --no-ownership --dir ../../packages/cli/test/fixtures/confirmed-clobber
+```
+
+Output:
+
 ```text
 Impact of storage::local::shared:prefs (depth 6, capped at 6: asked 10, ownership edges skipped)
 - [resource] storage::local::shared:prefs
@@ -132,6 +149,14 @@ Coverage: storage=active cacheStorage=active windowGlobals=partial css=active as
 ### Explain example
 
 Cart saves the currency as the string "USD" over Checkout's `{ code, symbol }` object, and Checkout then crashes calculating the total.
+
+Command, run from `examples/mf-sandbox`:
+
+```sh
+npx crosshairs explain latest --dir ../../packages/cli/test/fixtures/confirmed-clobber
+```
+
+Output:
 
 ```text
 Incident inc-0045 · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
@@ -168,9 +193,137 @@ Coverage
   Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
 ```
 
+### Explain JSON example
+
+The same incident with `--json`. Keys are sorted, and the shape is defined by `schemas/explain.schema.json`. `coverage.limitations` lists every limitation; the top-level `limitations` keeps only the ones that apply to this incident.
+
+Command, run from `examples/mf-sandbox`:
+
+```sh
+npx crosshairs explain latest --json --dir ../../packages/cli/test/fixtures/confirmed-clobber
+```
+
+Output:
+
+```json
+{
+  "alsoAffected": [
+    {
+      "mfe": "remote-wishlist",
+      "symbol": "remote-wishlist::src/Wishlist.tsx#readJson"
+    }
+  ],
+  "causalityStatus": "confirmed",
+  "cliSchemaVersion": 1,
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence \"inherited\").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence \"unknown\".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+      "Zone.js present: ZoneAwarePromise reactions run in Zone's own microtask drain and do not inherit context (reported \"unknown\")."
+    ],
+    "storage": "active",
+    "windowGlobals": "partial"
+  },
+  "fixes": [
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{\"currency\":\"USD\",\"locale\":\"en-SG\"}')",
+        "+ localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')"
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "keep-shape",
+      "rule": "cross-mfe-clobber",
+      "text": "Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string \"USD\"."
+    },
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{\"currency\":\"USD\",\"locale\":\"en-SG\"}')",
+        "+ localStorage.setItem('rr:prefs', '{\"currency\":\"USD\",\"locale\":\"en-SG\"}')"
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "own-key",
+      "rule": "cross-mfe-clobber",
+      "text": "Or keep remote-react's value in its own localStorage key \"rr:prefs\" and stop writing localStorage key \"shared:prefs\"."
+    },
+    {
+      "diff": [],
+      "kind": "hardening",
+      "owner": "team-checkout",
+      "pattern": "guard-read",
+      "rule": "cross-mfe-clobber",
+      "text": "Check that currency is an object with code, symbol before using it, and fall back when it isn't."
+    }
+  ],
+  "incidentId": "inc-0045",
+  "kind": "explain",
+  "lastEvents": [],
+  "limitations": [
+    "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+    "Native async/await continuations are not instrumented; writes after an await report attributionConfidence \"unknown\"."
+  ],
+  "shapeChange": {
+    "from": "an object with code, symbol",
+    "subKey": "currency",
+    "to": "the string \"USD\""
+  },
+  "summary": [
+    "remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.",
+    "remote-react (team-cart) wrote localStorage key \"shared:prefs\" 188 ms earlier: currency changed from an object with code, symbol to the string \"USD\".",
+    "remote-angular then read that value in the same chain of calls."
+  ],
+  "victim": {
+    "attributionConfidence": "exact",
+    "error": {
+      "message": "Cannot read properties of undefined (reading 'toUpperCase')",
+      "name": "TypeError",
+      "source": "window.error"
+    },
+    "file": "src/checkout.component.ts",
+    "line": 48,
+    "mfe": "remote-angular",
+    "ownerTeam": "team-checkout",
+    "symbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal"
+  },
+  "writer": {
+    "after": "{\"currency\":\"USD\",\"locale\":\"en-SG\"}",
+    "attributionConfidence": "exact",
+    "before": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+    "buildId": null,
+    "card": "yellow",
+    "file": "src/Cart.tsx",
+    "line": 29,
+    "mfe": "remote-react",
+    "ownerTeam": "team-cart",
+    "resource": "storage::local::shared:prefs",
+    "rule": "cross-mfe-clobber",
+    "subKey": "currency",
+    "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd"
+  }
+}
+```
+
 ### Cards example
 
 The first two of the nine cards from the planted live check:
+
+Command, run from `examples/mf-sandbox`:
+
+```sh
+npx crosshairs explain --cards --dir ../../packages/cli/test/fixtures/cards | head -n 14
+```
+
+Output:
 
 ```text
 9 card(s), Yellow first
