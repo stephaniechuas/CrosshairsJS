@@ -1,10 +1,12 @@
 # CrosshairsJS
 
-Runtime attribution and governance for Module Federation micro-frontends, compiled into dev and SIT builds only.
+CrosshairsJS helps teams debug failures that cross independently deployed Module Federation micro-frontends (MFEs). It traces who changed shared browser state, which MFE consumed it, and whether that change caused a later crash—down to the responsible function and component when attribution is available.
 
-Version 0.2.0 (see `CHANGELOG.md`). It includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM.
+It aims to tag all functions and resources at compile time and collects observations at runtime seams that are hard to trace with repository search alone: Web Storage, Cache Storage, window globals, shared CSS, events, and async handoffs. Developers use its local artifacts and CLI to find root causes; platform teams use its Info, Yellow, and Red governance findings to identify risky cross-team behavior; coding agents can inspect the same redacted, bounded evidence.
 
-CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component touched this shared storage key, CSS variable, cache entry, window global or event, and did that cause the crash?" It runs entirely in the browser and the local dev or test harness. Nothing is sent to an external server.
+**Scope:** Local development and system integration testing (SIT) only. Crosshairs runs in the browser and local test harness; it does not send traces to an external recording service. Instrumentation is compiled out of preprod, UAT, and production. It is not a production monitoring service, and an in-page GUI is out of scope for this version.
+
+Version 0.2.0 (see `CHANGELOG.md`). Includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM.
 
 ## Packages
 
