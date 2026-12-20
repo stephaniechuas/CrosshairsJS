@@ -1,7 +1,7 @@
 {
   "name": "mf-sandbox",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "build:on": "ENABLE_CROSSHAIRS=true CROSSHAIRS_ENV=dev OUT_DIR=dist-on node build.mjs",

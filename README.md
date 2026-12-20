@@ -2,6 +2,8 @@
 
 Runtime attribution and governance for Module Federation micro-frontends, compiled into dev and SIT builds only.
 
+Version 0.2.0 (see `CHANGELOG.md`). `crosshairs explain` is planned for 0.3.0; its spec is in `docs/specs/crosshairs-explain.md`.
+
 CrosshairsJS 4, MVP 1. It answers "which MFE, which function, which component touched this shared storage key, CSS variable, cache entry, window global or event, and did that cause the crash?" It runs entirely in the browser and the local dev or test harness. Nothing is sent to an external server.
 
 ## Packages
@@ -36,11 +38,11 @@ Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 202
 ```bash
 pnpm install
 pnpm build                       # all six packages
-pnpm test:unit                   # vitest: 78 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
+pnpm test:unit                   # vitest: 79 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
 pnpm sandbox:build               # Rsbuild, twice: dist-on (ENABLE_CROSSHAIRS=true, sit) and dist-off (false)
 cd examples/mf-sandbox
 npx playwright install chromium  # one time
-npx playwright test              # 16 build-gating + 24 SIT tests (starts node server.mjs on :4100-:4105)
+npx playwright test              # 16 build-gating + 28 SIT tests (starts node server.mjs on :4100-:4105)
 npx playwright test -c playwright.off.config.ts   # the disabled build in a browser
 ```
 
@@ -68,14 +70,26 @@ npx crosshairs impact storage::local::shared:prefs --depth 2
 
 | Suite | Result |
 |---|---|
-| Unit and integration (vitest) | 78 / 78 pass |
+| Unit and integration (vitest) | 79 / 79 pass |
 | Build gating (bundle markers, on vs off) | 16 / 16 pass |
-| Playwright SIT (P0 suite, page.clock, page.route, storageState, CDP, invariants in afterEach) | 24 / 24 pass, three consecutive runs |
+| Playwright SIT (P0 suite, page.clock, page.route, storageState, CDP, invariants in afterEach) | 28 / 28 pass, three consecutive runs |
 | Disabled build in a browser | 1 / 1 pass |
 
 ## Sandbox scenarios
 
 React 18 host on Rsbuild with Module Federation 2, loading every remote through the MF2 runtime: a React 18 Cart remote built as a classic MF1 container, a React 18 Wishlist remote built with MF2 (`mf-manifest.json`), and one Angular 18 + Zone.js Checkout remote (MF1) kept as the example of a non-React MFE. Buttons trigger each governance case: a currency clobber on `shared:prefs` that later breaks Checkout (confirmed Red), an unrelated host crash (correlated), an uncancelled timer after unmount (zombie), secrets written to storage and `window.__AUTH_TOKEN__` (Red), a `--brand-color` collision and a global `button` rule (CSS), a ping/pong CustomEvent cycle, Cache Storage writes, an `async/await` write (unknown attribution) and a legacy prototype polyfill (re-chaining).
+
+### Live check with planted changes
+
+`tests/sit/planted-cards.spec.ts` clicks harmless buttons in the Wishlist remote with the Cart remote on the same page. On each surface Wishlist changes its own declared data (no card), reads data Cart owns (Info) and overrides a value Cart set (Yellow). Nothing throws, so there is no incident and no Red card. Screenshots and the recorded JSON go to `examples/mf-sandbox/test-results/evidence/`.
+
+| Surface | Own change | Reads Cart's data | Overrides Cart's value | attributionConfidence |
+|---|---|---|---|---|
+| localStorage | `wl:items`, no card | `rr:cart`, Info `undeclared-read` | `rr:cart` 3 to 0, Yellow `undeclared-write` | exact |
+| CacheStorage | `wl-images`, no card | `rr-assets` catalog, Info `undeclared-read` | catalog replaced, Yellow `undeclared-write` | inherited (after `await`) |
+| Window global | `__WISHLIST_COUNT__`, no card | `__CART_COUNT__`, Info `undeclared-read` | `__CART_COUNT__` 3 to 0, Yellow `undeclared-write` | exact |
+| CSS variable | `--wl-accent`, no card | `--rr-accent`, Info `undeclared-read` | `--rr-accent` overridden, Yellow `css-var-collision` | exact |
+| CSS shared class | | | `.promo-badge` colours overridden, Yellow `css-class-collision` | exact |
 
 ## Defaults chosen where the spec is silent
 
@@ -92,5 +106,7 @@ React 18 host on Rsbuild with Module Federation 2, loading every remote through 
 - Property-style Storage access (`localStorage.key = v`) is not observed.
 - MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender's context.
 - With Zone.js present, ZoneAwarePromise reactions report `unknown` rather than an inherited guess.
+- Cache reads and writes after an `await` inherit the context of the code that opened that cache (`inherited`).
+- CSS reads are seen only through `getPropertyValue` on custom properties. Class collisions compare property values on the exact same selector.
 - Closed shadow roots are counted, not inspected. Cross-origin stylesheets are counted, not read.
 - MVP 2 items (DevTools panel, overlay HUD, `crosshairs explain`, Vue/Svelte/Lit adapters) are out of scope.

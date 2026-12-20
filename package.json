@@ -1,7 +1,7 @@
 {
   "name": "crosshairs-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "CrosshairsJS 4 MVP 1: runtime attribution and governance for micro-frontends (dev + SIT only)",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
