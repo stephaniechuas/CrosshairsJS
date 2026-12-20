@@ -6,6 +6,7 @@ export const id = {
   fn: (mfe: string, relPath: string, symbol: string) => `${mfe}::${relPath}#${symbol}`,
   cssVar: (token: string) => `css-var::${token}`,
   cssRule: (mfe: string, selector: string) => `css-rule::${mfe}::${selector}`,
+  cssClass: (selector: string, prop: string) => `css-class::${selector}::${prop}`,
   storage: (area: 'local' | 'session', key: string) => `storage::${area}::${key}`,
   cache: (cacheName: string, requestUrl: string) => `cache::${cacheName}::${requestUrl}`,
   win: (prop: string) => `win::${prop}`,

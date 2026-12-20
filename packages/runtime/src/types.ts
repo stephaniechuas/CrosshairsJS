@@ -83,6 +83,7 @@ export interface Violation {
     | 'cross-mfe-clobber'
     | 'zombie-write'
     | 'css-var-collision'
+    | 'css-class-collision'
     | 'css-selector-bleed'
     | 'event-cycle'
     | 'event-depth-exceeded'

@@ -1,3 +1,4 @@
 :root { --brand-color: #e11d48; --rr-accent: #fb7185; }
 .rr-card { border: 2px solid var(--rr-accent); padding: 8px; }
 .rr-card button { margin: 4px; }
+.promo-badge { background: #fde68a; color: #92400e; padding: 0 6px; border-radius: 4px; }

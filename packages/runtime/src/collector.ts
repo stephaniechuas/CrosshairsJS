@@ -42,6 +42,7 @@ type Natives = {
   local?: Storage;
   session?: Storage;
   NativePromise: PromiseConstructor;
+  getPropertyValue?: (this: CSSStyleDeclaration, prop: string) => string;
 };
 
 const g: any = typeof window !== 'undefined' ? window : globalThis;
@@ -75,6 +76,7 @@ export class Crosshairs {
   private fnBuildIds = new Map<string, string>();
   private adapters: CrosshairsAdapter[] = [];
   private cssVars = new Map<string, { mfe: string | null; value: string; seq: number }>();
+  private classRules = new Map<string, Map<string, { mfe: string; value: string; seq: number }>>();
   private styleOwners = new WeakMap<object, Attribution>();
   private processedSheets = new WeakSet<object>();
   private closedShadowRoots = 0;
@@ -127,13 +129,17 @@ export class Crosshairs {
       getItem: g.Storage?.prototype.getItem,
       then: NativePromise.prototype.then,
       local, session, NativePromise,
+      getPropertyValue: g.CSSStyleDeclaration?.prototype.getPropertyValue,
     };
     for (const m of opts.manifests ?? []) this.registerManifest(m);
   }
 
   // ------------------------------------------------------------------ boot / teardown
 
+  private installed = false;
+
   install(): void {
+    this.installed = true;
     if (this.zonePresent()) {
       this.bootPhase = 'late';
       this.limitations.add('Zone.js was already loaded at boot; Crosshairs booted after the pre-mount phase.');
@@ -177,6 +183,8 @@ export class Crosshairs {
     const st = this.mfeState(m.mfe);
     st.ownerTeam = m.ownerTeam;
     if (m.buildId) st.buildId = m.buildId;
+    // A remote's manifest usually arrives after boot: start watching its declared globals then.
+    if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
   }
 
   registerAdapter(a: CrosshairsAdapter): void {
@@ -244,7 +252,7 @@ export class Crosshairs {
   private captureContext(via: string): AsyncCtx {
     const top = this.fnStack[this.fnStack.length - 1];
     if (top) {
-      return { mfe: top.meta.mfe, epoch: top.epoch, component: this.stackComponent() ?? top.meta.enclosingComponent ?? null, symbol: top.fnId, chainId: this.currentChain(), via };
+      return { mfe: top.meta.mfe, epoch: top.epoch, component: this.stackComponent() ?? this.stackEnclosing() ?? null, symbol: top.fnId, chainId: this.currentChain(), via };
     }
     if (this.asyncParent) return { ...this.asyncParent, via };
     return { mfe: null, epoch: null, component: null, symbol: null, chainId: this.currentChain(), via };
@@ -254,6 +262,19 @@ export class Crosshairs {
     for (let i = this.fnStack.length - 1; i >= 0; i--) {
       const m = this.fnStack[i].meta;
       if (m.kind === 'component') return m.symbol;
+    }
+    return null;
+  }
+
+  /**
+   * Nearest enclosingComponent on the wrapped-call stack. A module-level helper (no enclosing component)
+   * called from a component's handler still belongs to that handler's component: the handler's frame is
+   * build-time metadata, so this stays exact.
+   */
+  private stackEnclosing(): string | null {
+    for (let i = this.fnStack.length - 1; i >= 0; i--) {
+      const c = this.fnStack[i].meta.enclosingComponent;
+      if (c) return c;
     }
     return null;
   }
@@ -268,7 +289,7 @@ export class Crosshairs {
     let epoch: number | null = top ? top.epoch : this.asyncParent?.epoch ?? null;
     const comp = this.stackComponent();
     if (comp) { callingComponent = comp; source = 'fn-meta-stack'; conf = 'exact'; }
-    else if (top?.meta.enclosingComponent) { callingComponent = top.meta.enclosingComponent; source = 'fn-meta-enclosing'; conf = 'exact'; }
+    else if (top && this.stackEnclosing()) { callingComponent = this.stackEnclosing(); source = 'fn-meta-enclosing'; conf = 'exact'; }
     else if (this.asyncParent?.component) { callingComponent = this.asyncParent.component; source = 'async-parent'; conf = 'inherited'; }
     else {
       for (const a of this.adapters) {
@@ -574,6 +595,19 @@ export class Crosshairs {
   // ------------------------------------------------------------------ hooks: Cache Storage
 
   private cacheNames = new WeakMap<object, string>();
+  private cacheOpeners = new WeakMap<object, AsyncCtx>();
+
+  /**
+   * Cache work usually runs after `await caches.open(...)`, where native await bypasses every hook.
+   * Each open() resolves a fresh Cache object, so its later reads and writes inherit the opener's context.
+   */
+  private withCacheOpener<T>(cache: object, fn: () => T): T {
+    const ctx = this.cacheOpeners.get(cache);
+    if (!ctx || ctx.mfe == null || this.fnStack.length || this.asyncParent) return fn();
+    const prev = this.asyncParent;
+    this.asyncParent = { ...ctx, via: 'cache-opener' };
+    try { return fn(); } finally { this.asyncParent = prev; }
+  }
 
   private reqUrl(req: unknown): string {
     try {
@@ -589,8 +623,9 @@ export class Crosshairs {
     const then = this.n.then;
     installMethodHook(this.hooks, CS, 'open', 'CacheStorage.open', (inner) => this.guarded('cache.open', inner, (_self, args, call) => {
       const name = String(args[0]);
+      const opener = this.safeCall('cache.opener', () => this.captureContext('cache.open'));
       const p = call();
-      try { then.call(p, (cache: object) => { if (cache) this.cacheNames.set(cache, name); }, () => undefined); } catch { /* ignore */ }
+      try { then.call(p, (cache: object) => { if (cache) { this.cacheNames.set(cache, name); if (opener?.mfe) this.cacheOpeners.set(cache, opener); } }, () => undefined); } catch { /* ignore */ }
       return p;
     }));
     installMethodHook(this.hooks, CS, 'delete', 'CacheStorage.delete', (inner) => this.guarded('cache.sdelete', inner, (_s, args, call) => {
@@ -605,14 +640,14 @@ export class Crosshairs {
     }));
     const write = (op: string) => (inner: Function) => this.guarded('cache.' + op, inner, (self, args, call) => {
       const r = call();
-      this.safe('cache.' + op, () => {
+      this.safe('cache.' + op, () => this.withCacheOpener(self, () => {
         const name = this.cacheNames.get(self) ?? '?';
         const reqs = op === 'addAll' ? (Array.isArray(args[0]) ? args[0] : []) : [args[0]];
         for (const rq of reqs.slice(0, 10)) {
           const url = this.reqUrl(rq);
           this.onWrite('cache', op === 'delete' ? 'remove' : 'write', id.cache(name, url), null, op === 'delete' ? null : '[Response]', url);
         }
-      });
+      }));
       return r;
     });
     installMethodHook(this.hooks, C, 'put', 'Cache.put', write('put'));
@@ -621,7 +656,7 @@ export class Crosshairs {
     installMethodHook(this.hooks, C, 'delete', 'Cache.delete', write('delete'));
     installMethodHook(this.hooks, C, 'match', 'Cache.match', (inner) => this.guarded('cache.match', inner, (self, args, call) => {
       const r = call();
-      this.safe('cache.cmatch', () => { const url = this.reqUrl(args[0]); this.onRead('cache', id.cache(this.cacheNames.get(self) ?? '?', url), '[Response]', url); });
+      this.safe('cache.cmatch', () => this.withCacheOpener(self, () => { const url = this.reqUrl(args[0]); this.onRead('cache', id.cache(this.cacheNames.get(self) ?? '?', url), '[Response]', url); }));
       return r;
     }));
   }
@@ -819,6 +854,36 @@ export class Crosshairs {
     for (const r of Array.from(rules)) if ((r as CSSStyleRule).cssText === text || (r as CSSStyleRule).selectorText && text.startsWith((r as CSSStyleRule).selectorText)) { this.processRule(r as CSSStyleRule, a); return; }
   }
 
+  /** Reads a declaration with the pristine getter so Crosshairs never records its own reads. */
+  private cssValue(style: CSSStyleDeclaration, prop: string): string {
+    // Some environments (jsdom) give CSSOM rules their own declaration class: use the global getter only on real instances.
+    const native = this.n.getPropertyValue && g.CSSStyleDeclaration && style instanceof g.CSSStyleDeclaration;
+    const get = native ? this.n.getPropertyValue! : style.getPropertyValue;
+    return String(get.call(style, prop)).trim();
+  }
+
+  /** Two MFEs styling the same class selector with different values for the same property. */
+  private processClassCollision(rule: CSSStyleRule, sel: string, a: Attribution): void {
+    const mfe = a.mfe;
+    if (!mfe) return;
+    for (const part of sel.split(',').map((x) => x.trim()).filter((x) => x.includes('.'))) {
+      const owners = this.classRules.get(part) ?? new Map<string, { mfe: string; value: string; seq: number }>();
+      for (let i = 0; i < rule.style.length; i++) {
+        const prop = rule.style[i];
+        if (prop.startsWith('--')) continue;
+        const value = this.cssValue(rule.style, prop);
+        const prev = owners.get(prop);
+        if (prev && prev.mfe !== mfe && prev.value !== value) {
+          const resource = id.cssClass(part, prop);
+          const ev = this.push({ kind: 'css', op: 'define', resource, ...a, before: previewValue(prop, prev.value), after: previewValue(prop, value), note: truncate(part, 60) });
+          this.addViolation(ev, { card: 'yellow', rule: 'css-class-collision', resource, previousWriter: prev.mfe, selector: truncate(part, 120), before: ev.before, after: ev.after });
+        }
+        if (!prev) owners.set(prop, { mfe, value, seq: this.seq });
+      }
+      if (!this.classRules.has(part) && this.classRules.size < 2000) this.classRules.set(part, owners);
+    }
+  }
+
   private processRule(rule: CSSStyleRule, a: Attribution): void {
     const sel = rule.selectorText;
     if (!sel || !rule.style) return;
@@ -827,7 +892,7 @@ export class Crosshairs {
     for (let i = 0; i < rule.style.length; i++) {
       const prop = rule.style[i];
       if (!prop.startsWith('--')) continue;
-      const value = rule.style.getPropertyValue(prop).trim();
+      const value = this.cssValue(rule.style, prop);
       const resource = id.cssVar(prop);
       const prev = this.cssVars.get(prop);
       const ev = this.push({ kind: 'css', op: 'define', resource, ...a, chainId: a.chainId, before: prev ? previewValue(prop, prev.value) : undefined, after: previewValue(prop, value), note: truncate(sel, 60) });
@@ -838,6 +903,7 @@ export class Crosshairs {
       }
       if (!prev || isRootSel) this.cssVars.set(prop, { mfe, value, seq: ev.seq });
     }
+    if (!isRootSel) this.processClassCollision(rule, sel, a);
     // Cross-MFE selector bleed.
     const m = this.manifestFor(mfe);
     const scope = m?.css?.scopePrefix;
@@ -1138,6 +1204,8 @@ export class Crosshairs {
     if (this.crossOriginSheets) lim.add(`${this.crossOriginSheets} cross-origin stylesheet(s) could not be read.`);
     if (!this.bridge) lim.add('Cross-origin frames: no crosshairs:v1 bridge enabled; frames are unobserved.');
     lim.add('Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.');
+    lim.add('Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence "inherited").');
+    lim.add('CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.');
     return {
       storage: has('Storage.setItem') ? 'active' : 'unavailable',
       cacheStorage: has('Cache.put') ? 'active' : 'unavailable',

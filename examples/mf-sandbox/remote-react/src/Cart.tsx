@@ -49,7 +49,7 @@ export function Cart() {
 
   return (
     <div className="rr-card" data-testid="rr-cart">
-      <strong style={{ color: 'var(--brand-color)' }}>Cart</strong> <span data-testid="rr-items">{items}</span> items, currency {String(prefs.currency?.code ?? prefs.currency ?? 'n/a')}
+      <strong style={{ color: 'var(--brand-color)' }}>Cart</strong> <span data-testid="rr-items">{items}</span> items <span className="promo-badge" data-testid="rr-promo">sale</span>, currency {String(prefs.currency?.code ?? prefs.currency ?? 'n/a')}
       <div>
         <button data-testid="rr-add" onClick={addItem}>Add item</button>
         <button data-testid="rr-save-prefs" onClick={savePrefsUsd}>Save prefs (USD)</button>

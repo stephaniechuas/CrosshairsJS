@@ -3,8 +3,20 @@
   "mfe": "remote-wishlist",
   "ownerTeam": "team-wishlist",
   "approved": {
-    "read": ["storage::local::shared:*"],
-    "write": ["storage::local::wl:*"]
+    "read": [
+      "storage::local::shared:*"
+    ],
+    "write": [
+      "storage::local::wl:*",
+      "cache::wl-images::*",
+      "win::__WISHLIST_COUNT__",
+      "css-var::--wl-*"
+    ]
   },
-  "css": { "scopePrefix": ".wl-" }
+  "css": {
+    "scopePrefix": ".wl-"
+  },
+  "watchGlobals": [
+    "__WISHLIST_COUNT__"
+  ]
 }

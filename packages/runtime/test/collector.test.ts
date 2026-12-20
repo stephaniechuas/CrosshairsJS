@@ -146,6 +146,17 @@ describe('governance cards & attribution', () => {
     expect(s.governanceViolationsByResource['css-rule::remote-angular::button'][0].rule).toBe('css-selector-bleed');
     expect(s.governanceViolationsByResource['css-rule::remote-angular::.rr-card .x'][0].rule).toBe('css-selector-bleed');
   });
+
+  it('same class name styled by two MFEs: Yellow only where a value is overridden, and no self-recorded CSS reads', () => {
+    const add = (mfe: string, css: string) => { const st = document.createElement('style'); st.setAttribute('data-crosshairs-mfe', mfe); st.textContent = css; document.head.appendChild(st); };
+    add('remote-react', '.promo-badge { color: red; padding: 2px; }');
+    add('remote-angular', '.promo-badge { color: blue; padding: 2px; }');
+    const s = cx.snapshot();
+    const v = s.governanceViolationsByResource['css-class::.promo-badge::color'][0];
+    expect(v).toMatchObject({ card: 'yellow', rule: 'css-class-collision', mfe: 'remote-angular', previousWriter: 'remote-react' });
+    expect(s.governanceViolationsByResource['css-class::.promo-badge::padding']).toBeUndefined();
+    expect(s.trail.filter((e) => e.kind === 'css' && e.op === 'read')).toEqual([]);
+  });
 });
 
 describe('causality discrimination', () => {
