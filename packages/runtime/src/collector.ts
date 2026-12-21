@@ -1082,7 +1082,21 @@ export class Crosshairs {
         const budget = key.startsWith('F|') ? this.coalescePerSecond * 4 : this.coalescePerSecond;
         const w = this.coalesceWindow.get(key);
         if (w && now - w.start < 1000) {
-          if (w.count >= budget && w.last) { w.last.coalesced = (w.last.coalesced ?? 0) + 1; this.coalescedTotal++; return w.last; }
+          if (w.count >= budget) {
+            // Fold only into an event from the same source (resource, MFE, function). Anything else keeps its own
+            // attribution: violations, ledger and fingerprints are built from the returned event.
+            if (w.last && w.last.resource === ev.resource && w.last.mfe === ev.mfe && (w.last.offendingSymbol ?? null) === (ev.offendingSymbol ?? null) && (w.last.offendingLine ?? null) === (ev.offendingLine ?? null)) {
+              w.last.coalesced = (w.last.coalesced ?? 0) + 1; this.coalescedTotal++; return w.last;
+            }
+            if (key.startsWith('F|')) {
+              // Family budget spent by a storm over other keys: return this event unrecorded (no ring slot) so the
+              // caller still attributes it correctly, and count it as coalesced.
+              const ghost = { seq: ++this.seq, t: Math.round(now * 1000) / 1000, ...ev, coalesced: 1 } as TrailEvent;
+              if (this.routeEpoch) ghost.routeEpoch = this.routeEpoch;
+              this.coalescedTotal++;
+              return ghost;
+            }
+          }
           w.count++;
         } else {
           if (this.coalesceWindow.size > 2000) this.pruneCoalesce(now);

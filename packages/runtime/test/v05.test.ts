@@ -392,7 +392,7 @@ describe('CI gate (§12, §13)', () => {
     const mine = crosshairsGate(s, { mfe: 'remote-react' });
     expect(mine.ok).toBe(false);
     expect(mine.findings.map((f) => f.resource)).toEqual(['storage::local::wl:x']);
-    expect(crosshairsGate(s, { mfe: 'remote-react', allowFingerprints: [mine.findings[0].fingerprint!] }).ok).toBe(true);
+    expect(crosshairsGate(s, { mfe: 'remote-react', allowFingerprints: [mine.findings[0].fingerprint!], tolerate: { budgetExceeded: true } }).ok).toBe(true);
     expect(sha1Hex('abc')).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
   });
 });

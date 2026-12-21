@@ -31,10 +31,22 @@ export const id = {
   event: (name: string) => `custom-event::${scrubKey(name)}`,
 };
 
-/** Glob match for manifest resource patterns: `*` matches any run of characters. */
+/**
+ * Glob match for manifest resource patterns: `*` matches any run of characters.
+ * Linear-time two-pointer matcher (no regex, no backtracking blow-up): manifests
+ * come from remotes, so a pattern like `*a*a*a*b` must not stall every write.
+ */
 export function matchResource(pattern: string, resource: string): boolean {
   if (pattern === resource) return true;
   if (!pattern.includes('*')) return false;
-  const re = new RegExp('^' + pattern.split('*').map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$');
-  return re.test(resource);
+  let p = 0, r = 0, star = -1, mark = 0;
+  const pl = pattern.length, rl = resource.length;
+  while (r < rl) {
+    if (p < pl && pattern.charCodeAt(p) === 42 /* * */) { star = p++; mark = r; }
+    else if (p < pl && pattern.charCodeAt(p) === resource.charCodeAt(r)) { p++; r++; }
+    else if (star >= 0) { p = star + 1; r = ++mark; }
+    else return false;
+  }
+  while (p < pl && pattern.charCodeAt(p) === 42) p++;
+  return p === pl;
 }
