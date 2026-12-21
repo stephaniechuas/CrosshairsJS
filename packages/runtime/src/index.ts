@@ -124,10 +124,17 @@ export function boot(options: BootOptions = {}): Crosshairs | null {
     }
     const bound = g[HOST_KEY] ?? (g[INSTALLED] && !Array.isArray(g.__CROSSHAIRS__) ? g.__CROSSHAIRS__ : null);
     if (bound && typeof bound.registerManifest === 'function') {
-      // Another copy of this runtime bound first (e.g. a split shared chunk): use it, and say so in its health.
-      try { bound.noteRuntimeCopy?.(RUNTIME_VERSION); } catch { /* ignore */ }
+      // Another copy of this runtime bound first (e.g. a split shared chunk). This copy starts nothing and returns
+      // null: the bound collector is reachable only through its page facade, which has no host controls.
+      // A copy told not to run (enabled: false or a kill switch) registers nothing either.
+      if (options.enabled === false || options.activate === false || killSwitchEngaged(options)) return null;
+      const ignored = Object.keys(options).filter((k) => k !== 'manifests' && (options as Record<string, unknown>)[k] !== undefined);
+      try { bound.noteRuntimeCopy?.(RUNTIME_VERSION, ignored); } catch { /* ignore */ }
+      if (ignored.length) {
+        try { g.console?.warn?.(`[crosshairs] another runtime copy is already bound; boot options ignored: ${ignored.join(', ')}`); } catch { /* ignore */ }
+      }
       for (const m of options.manifests ?? []) { try { bound.registerManifest(m); } catch { /* fail-open */ } }
-      return bound as Crosshairs;
+      return null;
     }
   } catch { return null; }
   const env: Env = options.env ?? (g.__CROSSHAIRS_ENV__ as Env) ?? 'dev';

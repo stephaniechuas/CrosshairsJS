@@ -2011,11 +2011,13 @@ export class Crosshairs {
    * mutate it; it is called only at route changes and teardown checks. Only hashes are kept, never values.
    */
   /** A second copy of the runtime (another bundle or a split shared chunk) found this collector already bound. */
-  noteRuntimeCopy(version: unknown): void {
+  noteRuntimeCopy(version: unknown, ignoredOptions?: unknown): void {
     this.safe('runtime.copy', () => {
       const v = typeof version === 'string' ? version.slice(0, 20) : 'unknown';
       if (this.runtimeCopies.length < 20) this.runtimeCopies.push(v);
-      this.lifecycle('runtime-copy', null, { note: `another Crosshairs runtime ${v} found the collector already bound (this collector is ${RUNTIME_VERSION})` });
+      const ign = Array.isArray(ignoredOptions) ? ignoredOptions.filter((x) => typeof x === 'string').slice(0, 12).map((x) => String(x).slice(0, 30)) : [];
+      if (ign.length && this.limitations.size < 50) this.limitations.add(`Boot options ignored: second runtime copy (${v}) found the collector already bound: ${ign.join(', ')}.`);
+      this.lifecycle('runtime-copy', null, { note: `another Crosshairs runtime ${v} found the collector already bound (this collector is ${RUNTIME_VERSION})${ign.length ? `; its boot options were ignored: ${ign.join(', ')}` : ''}` });
     });
   }
 

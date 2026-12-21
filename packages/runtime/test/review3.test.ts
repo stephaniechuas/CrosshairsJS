@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Regression tests for the third review's findings (P0 glob hang, P1s). Each test reproduces the reviewer's probe.
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { boot, getCrosshairs, matchResource } from '../src/index.js';
 
 const remote = (mfe: string, extra: Record<string, unknown> = {}) => ({ mfe, ownerTeam: `team-${mfe}`, approved: { write: [`storage::local::${mfe}:*`] }, ...extra });
@@ -98,5 +98,30 @@ describe('review 3 P1: a runtime registration cannot replace another build or sq
     expect(page().registerManifest({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', approved: { write: ['storage::local::cart:*'] } })).toBe(false);
     expect(cx.health().stage1.manifestContested).toBe(1);
     expect(cx.registries().contracts.errors.join('\n')).toMatch(/manifest contested/);
+  });
+});
+
+describe('review 3 P1: a second runtime copy', () => {
+  const copy = async (tag: string) => { vi.resetModules(); return (await import(/* @vite-ignore */ `../src/index.js?${tag}`)) as typeof import('../src/index.js'); };
+  it('starts nothing, returns null instead of a facade cast as a collector, and records the ignored options', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const c2 = await copy('copy2');
+    expect(c2.boot({ env: 'sit', enabled: true, console: false, hostPolicy: { allow: ['win::x'] } } as any)).toBeNull();
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/boot options ignored: env, enabled, console, hostPolicy/);
+    warn.mockRestore();
+    const h = cx.health();
+    expect(h.stage1.runtimeCopies.length).toBe(1);
+    expect(cx.coverage().limitations.join('\n')).toMatch(/Boot options ignored: second runtime copy/);
+    expect(h.stage1.hostPolicy.configured).toBe(false);
+  });
+  it('honours enabled: false and a kill switch: registers nothing', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const c3 = await copy('copy3');
+    expect(c3.boot({ env: 'sit', enabled: false, manifests: [remote('off')] })).toBeNull();
+    expect(c3.boot({ env: 'sit', enabled: true, killSwitch: { disabled: true }, manifests: [remote('killed')] } as any)).toBeNull();
+    const names = (cx.registries() as any).contracts.manifests.map((m: any) => m.mfe);
+    expect(names).not.toContain('off'); expect(names).not.toContain('killed');
+    expect(cx.health().stage1.runtimeCopies.length).toBe(0);
   });
 });
