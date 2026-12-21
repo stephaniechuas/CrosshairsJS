@@ -1,0 +1,17 @@
+$ npx crosshairs compliance
+Compliance · 3 of 4 remotes reporting stamped evidence
+Scope: 3 session(s) · 2 incident(s)
+
+  remote             stamp             plugin     manifest  tier       findings
+  remote-angular     stamped           0.5.0      present   full       ok
+  remote-legacy      unstamped         -          missing   unobserved loaded without build-plugin stamps (build-plugin mandate); no crosshairs.manifest.json registered
+  remote-react       stamped           0.5.0      present   full       ok
+  remote-wishlist    stamped           0.5.0      present   full       ok
+
+Surfaces not fully active
+  asyncContext=partial in 3 session(s)
+  crossOriginFrames=partial in 3 session(s)
+  windowGlobals=partial in 3 session(s)
+
+Health: unknown attribution 32.7% · dropped events 0 · undelivered sink payloads 0
+# exit code 0

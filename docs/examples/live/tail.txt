@@ -1,0 +1,11 @@
+$ npx crosshairs tail -n 8
+Last 8 of 61 held events (ring capacity 200)
+  #54 remote.loaded remote::remote-legacy mfe=remote-legacy unknown
+  #55 remote.init remote::remote-legacy mfe=remote-legacy unknown
+  #56 remote.get remote::remote-legacy mfe=remote-legacy unknown
+  #57 message.send message::MessagePort mfe=? unknown after=null
+  #58 storage.read storage::local::shared:prefs mfe=? unknown(untagged-mfe) after={"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}
+  #59 storage.write storage::local::legacy:seen mfe=? unknown(untagged-mfe) after=60
+  #60 storage.write storage::local::shared:prefs mfe=? unknown(untagged-mfe) after={"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG","banner":"legacy"}
+  #61 remote.unstamped remote::remote-legacy mfe=remote-legacy exact [yellow:unstamped-remote]
+# exit code 0

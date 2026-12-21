@@ -14,16 +14,27 @@
  */
 import { FN_META, INSTALLED, id, matchResource } from './ids.js';
 import { RingBuffer, percentile } from './ring.js';
-import { previewValue, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED } from './redact.js';
+import {
+  previewValue, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
+  configureRedaction, redactionCounters, redactionPolicySummary, withBoundary,
+} from './redact.js';
 import { HookRecord, installMethodHook, installAccessorHook, verifyHook, restoreHook, isCrosshairsHook } from './hooks.js';
 import { fetchAndNormalize, normalizeRemote } from './normalizer.js';
+import { serializeArtifact } from './serialize.js';
+import { PolicyRegistry, fingerprint, incidentFingerprint } from './policy.js';
+import { Transport, type SinkConfig } from './transport.js';
+import { Detector } from './detect.js';
+import { DEFAULT_THRESHOLDS, evaluateDegradation, logHealth, type HealthReport, type HealthThresholds, type SeamState, type UnknownCause } from './health.js';
+import { cleanCorrelation, instanceInfo, randomId, restoreSession, validJourneyId, writeSession, type Envelope } from './envelope.js';
+import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
-  Attribution, AttributionConfidence, AttributionSource, BootOptions, CardTier, CausalRecord, CausalityStatus, Coverage,
+  Attribution, AttributionConfidence, AttributionEntry, AttributionSource, BootOptions, CardTier, CausalRecord, CausalityStatus, ComplianceRow, Coverage,
   CrosshairsAdapter, CrosshairsManifest, Env, FnMeta, Incident, MfeState, NormalizedRemoteDescriptor, Snapshot,
-  TrailEvent, Violation, WriterEntry,
+  StampInfo, TrailEvent, Violation, WriterEntry,
 } from './types.js';
 
-export const TRAIL_CAPACITY = 150;
+/** In-browser ring buffer size (0.2.0: 150). Older events are only kept by a sink, which a watermark flush feeds before eviction. */
+export const TRAIL_CAPACITY = 200;
 const WRITERS_PER_RESOURCE = 5;
 const VIOLATIONS_PER_RESOURCE = 10;
 
@@ -33,6 +44,11 @@ interface ErrorTag { chainId: number | null; attribution: Attribution }
 
 type Natives = {
   queueMicrotask: (cb: () => void) => void;
+  setTimeout: (cb: () => void, ms: number) => unknown;
+  clearTimeout: (h: unknown) => void;
+  setItem?: (this: Storage, k: string, v: string) => void;
+  sendBeacon?: (url: string, data: Blob | string) => boolean;
+  console: { info: (...a: unknown[]) => void; warn: (...a: unknown[]) => void; table?: (d: unknown) => void; groupCollapsed?: (...a: unknown[]) => void; groupEnd?: () => void };
   now: () => number;
   fetch?: typeof fetch;
   addEventListener: (this: any, type: string, listener: any, opts?: any) => void;
@@ -47,13 +63,69 @@ type Natives = {
 
 const g: any = typeof window !== 'undefined' ? window : globalThis;
 
+/** Seam families: a family whose hooks keep failing is tripped (restored) so a broken seam can't keep costing the app. */
+const SEAM_FAMILIES: Record<string, RegExp> = {
+  storage: /^Storage\./, cache: /^(CacheStorage|Cache)\./, event: /^EventTarget\.dispatchEvent$/,
+  async: /^(setTimeout|setInterval|queueMicrotask|requestAnimationFrame|Promise\.then)$/, message: /\.postMessage$/,
+  css: /^(Node\.|CSSStyleSheet\.|Document\.adopted|ShadowRoot\.adopted|Element\.attachShadow|CSSStyleDeclaration\.)/, route: /^History\./,
+};
+const TRIP_AFTER_FAULTS = 25;
+/** Globals that frameworks and bundlers define (not app state): skipped by the checkpoint diff. */
+const FRAMEWORK_GLOBALS = /^(ng|ngDevMode|ngI18nClosureMode|ngJitMode|ngServerMode|__FEDERATION__|__GLOBAL_LOADING_REMOTE_ENTRY__|__REACT_DEVTOOLS_GLOBAL_HOOK__|__VUE__|__VUE_HMR_RUNTIME__|__svelte|chunk_[A-Za-z0-9_]+|__rspack_.*|__vite.*|regeneratorRuntime)$/;
+const GOVERNANCE_KINDS = new Set<TrailEvent['kind']>(['storage', 'cache', 'win', 'css', 'event', 'error']);
+const MAINTENANCE = /^(checkpoint|error\.report|lifecycle|logout|css\.scan|css\.mutation|css\.linkload|autodetect|stamp|flush)/;
+const UNKNOWN_CLASSIFY_LIMIT = 300;
+
 export class Crosshairs {
-  readonly version = '0.1.0';
+  readonly version = RUNTIME_VERSION;
   readonly env: Env;
   active = true;
   bootPhase: 'pre-mount' | 'late' = 'pre-mount';
   private seq = 0;
   private trail = new RingBuffer<TrailEvent>(TRAIL_CAPACITY);
+  // identity envelope
+  private sessionId = '';
+  private sessionPersisted = false;
+  private journeyId = '';
+  private correlation: Record<string, string> = {};
+  private instance!: Envelope['instance'];
+  // registries
+  readonly policy: PolicyRegistry;
+  readonly transport: Transport;
+  private detector = new Detector();
+  private stamps = new Map<string, AttributionEntry>();
+  private manifestErrors: string[] = [];
+  private seams = new Map<string, SeamState>();
+  private seamTransitions: Array<{ seam: string; to: SeamState; seq: number }> = [];
+  private familyFaults: Record<string, number> = {};
+  private trippedFamilies = new Set<string>();
+  private remoteActivity = new Map<string, { gets: number; loadErrors: number; isolatedFrame: boolean }>();
+  private warnedFingerprints = new Set<string>();
+  // health and flush lifecycle
+  private thresholds: HealthThresholds;
+  private consoleOn: boolean;
+  private healthStart: HealthReport | null = null;
+  private healthEnd: HealthReport | null = null;
+  private loggedBoundaries = new Set<string>();
+  private baselineBytes = 0;
+  private lastExportedSeq = 0;
+  private ringOverflow = 0;
+  private redactionFailures = 0;
+  private stackOverflowSkips = 0;
+  private eventsTotal = 0;
+  private unknownTotal = 0;
+  private unknownByCause: Partial<Record<UnknownCause, number>> = {};
+  private unknownClassified = 0;
+  private flushCount = 0;
+  private flushReasons: Record<string, number> = {};
+  private flushScheduled = false;
+  private watermark: number;
+  private maxStackDepth: number;
+  private ignoredGlobals: string[];
+  private bootStatus: 'installed' | 'already-installed' | 'failed' | 'killed' = 'installed';
+  private killedReason: string | null = null;
+  private bridgeDrops: Record<string, number> = {};
+  private bridgeMixedVersions = 0;
   private mfes = new Map<string, MfeState>();
   private manifests = new Map<string, CrosshairsManifest>();
   private lastWriters = new Map<string, WriterEntry[]>();
@@ -116,6 +188,15 @@ export class Crosshairs {
     this.env = env;
     this.budgets = { p50Ms: 0.5, p95Ms: 3, memoryBytes: 1_000_000, ...(opts.budgets ?? {}) };
     this.maxEventDepth = opts.maxEventDepth ?? 5;
+    this.maxStackDepth = Math.max(16, Math.min(4096, opts.maxStackDepth ?? 256));
+    this.ignoredGlobals = (opts.ignoreGlobals ?? []).filter((x) => typeof x === 'string').slice(0, 100);
+    this.watermark = Math.max(10, Math.min(TRAIL_CAPACITY, opts.flush?.watermark ?? Math.floor(TRAIL_CAPACITY * 0.75)));
+    this.thresholds = { ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? {}) };
+    let consoleParam = false;
+    try { consoleParam = new URLSearchParams(g.location?.search ?? '').get('crosshairs-console') === '1'; } catch { /* ignore */ }
+    this.consoleOn = opts.console ?? (env === 'dev' || consoleParam);
+    if (opts.redaction) configureRedaction(opts.redaction);
+    this.policy = new PolicyRegistry(opts.policy);
     let local: Storage | undefined; let session: Storage | undefined;
     try { local = g.localStorage; } catch { /* sandboxed */ }
     try { session = g.sessionStorage; } catch { /* sandboxed */ }
@@ -130,13 +211,64 @@ export class Crosshairs {
       then: NativePromise.prototype.then,
       local, session, NativePromise,
       getPropertyValue: g.CSSStyleDeclaration?.prototype.getPropertyValue,
+      setTimeout: typeof g.setTimeout === 'function' ? g.setTimeout.bind(g) : (cb: () => void) => { NativePromise.resolve().then(cb); return 0; },
+      clearTimeout: typeof g.clearTimeout === 'function' ? g.clearTimeout.bind(g) : () => undefined,
+      setItem: g.Storage?.prototype.setItem,
+      sendBeacon: typeof g.navigator?.sendBeacon === 'function' ? g.navigator.sendBeacon.bind(g.navigator) : undefined,
+      console: {
+        info: typeof g.console?.info === 'function' ? g.console.info.bind(g.console) : () => undefined,
+        warn: typeof g.console?.warn === 'function' ? g.console.warn.bind(g.console) : () => undefined,
+        table: typeof g.console?.table === 'function' ? g.console.table.bind(g.console) : undefined,
+        groupCollapsed: typeof g.console?.groupCollapsed === 'function' ? g.console.groupCollapsed.bind(g.console) : undefined,
+        groupEnd: typeof g.console?.groupEnd === 'function' ? g.console.groupEnd.bind(g.console) : undefined,
+      },
     };
+    // Identity: per-tab session (sessionStorage, pristine methods so we never record our own bookkeeping).
+    const store = session && this.n.getItem && this.n.setItem
+      ? { getItem: (k: string) => this.n.getItem!.call(session!, k), setItem: (k: string, v: string) => this.n.setItem!.call(session!, k, v) }
+      : null;
+    const sess = restoreSession(store);
+    this.sessionId = sess.sessionId; this.sessionPersisted = sess.persisted;
+    this.instance = instanceInfo(env, sess.loadIndex);
+    let journeyParam: string | null = null;
+    try { journeyParam = new URLSearchParams(g.location?.search ?? '').get('crosshairs-journey'); } catch { /* ignore */ }
+    this.journeyId = validJourneyId(opts.journeyId) ?? validJourneyId(g.__CROSSHAIRS_JOURNEY__) ?? validJourneyId(journeyParam) ?? `auto-${this.sessionId.slice(2)}`;
+    this.correlation = cleanCorrelation(opts.correlation);
+    this.transport = new Transport({
+      fetch: this.n.fetch, setTimeout: this.n.setTimeout, clearTimeout: this.n.clearTimeout, sendBeacon: this.n.sendBeacon,
+      origin: this.instance.origin, env,
+    });
+    // Dev and SIT default to the same-origin dev middleware; UAT never gets a default sink.
+    const devSink = opts.sinkUrl ?? (env === 'dev' ? '/__crosshairs' : undefined);
+    if (devSink) this.transport.register({ name: 'dev', url: devSink, optIn: true, approvedBy: env === 'uat' ? undefined : 'default-dev-sit-profile' });
+    for (const sc of opts.sinks ?? []) this.transport.register(sc as SinkConfig);
     for (const m of opts.manifests ?? []) this.registerManifest(m);
   }
 
   // ------------------------------------------------------------------ boot / teardown
 
   private installed = false;
+
+  /** Installs one method hook and records the seam's state (installed, skipped or unavailable) for hookCoverage. */
+  private hook(owner: object | undefined | null, prop: string, name: string, make: (inner: Function) => Function): HookRecord | null {
+    let rec: HookRecord | null = null;
+    try { rec = installMethodHook(this.hooks, owner, prop, name, make); } catch (e) { this.safeCall('hook.install', () => { throw e; }); }
+    this.seams.set(name, rec ? 'installed' : owner ? 'skipped' : 'unavailable');
+    return rec;
+  }
+
+  private hookAccessor(owner: object | undefined | null, prop: string, name: string, onSet: (self: unknown, v: unknown) => void): HookRecord | null {
+    let rec: HookRecord | null = null;
+    try { rec = installAccessorHook(this.hooks, owner, prop, name, onSet); } catch (e) { this.safeCall('hook.install', () => { throw e; }); }
+    this.seams.set(name, rec ? 'installed' : owner ? 'skipped' : 'unavailable');
+    return rec;
+  }
+
+  private setSeam(name: string, to: SeamState): void {
+    if (this.seams.get(name) === to) return;
+    this.seams.set(name, to);
+    if (this.seamTransitions.length < 50) this.seamTransitions.push({ seam: name, to, seq: this.seq });
+  }
 
   install(): void {
     this.installed = true;
@@ -154,13 +286,240 @@ export class Crosshairs {
     this.installCssHooks();
     for (const m of this.manifests.values()) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
     this.installErrorListeners();
+    this.installLifecycleTriggers();
     if (this.opts.bridgeOrigins?.length) this.enableBridge(this.opts.bridgeOrigins);
-    this.lifecycle('boot', null, { note: `env=${this.env} phase=${this.bootPhase}` });
+    this.drainPendingStamps();
+    if (!this.sessionPersisted) this.limitations.add('sessionStorage unavailable (partitioned, blocked or sandboxed): sessionId is per page load, not per tab.');
+    if (!this.n.sendBeacon) this.limitations.add('navigator.sendBeacon unavailable: the end-of-session drain uses fetch keepalive and may be lost on unload.');
+    this.lifecycle('boot', null, { note: `env=${this.env} phase=${this.bootPhase} runtime=${RUNTIME_VERSION}` });
+    if (this.opts.autodetect !== false) this.detect();
+    this.baselineBytes = estimateBytes(this.trail.toArray());
+    this.healthStart = this.health('start');
+    this.logHealthOnce('start', this.healthStart);
+    if (this.opts.killSwitch?.url) void this.checkRemoteKillSwitch(this.opts.killSwitch.url, this.opts.killSwitch.timeoutMs ?? 3000);
+  }
+
+  // ------------------------------------------------------------------ kill switch
+
+  /**
+   * Platform kill switch: restores every hook, stops all sinks and marks the session `killed`. The collector
+   * object stays reachable so `status()` can say why. Nothing is redeployed; MFE code keeps running unwrapped
+   * because every wrapper passes straight through when the collector is inactive.
+   */
+  kill(reason = 'kill switch'): void {
+    if (this.bootStatus === 'killed') return;
+    this.killedReason = truncate(scrubString(String(reason)), 120);
+    for (const rec of [...this.hooks].reverse()) { try { restoreHook(rec); this.setSeam(rec.name, 'restored'); } catch { /* ignore */ } }
+    this.restoreWatchedGlobals();
+    try { this.mo?.disconnect(); } catch { /* ignore */ }
+    this.transport.disableAll('kill switch');
+    this.bootStatus = 'killed';
+    this.active = false;
+    try { this.n.console.warn(`[crosshairs] disabled by kill switch: ${this.killedReason}`); } catch { /* ignore */ }
+  }
+
+  private async checkRemoteKillSwitch(url: string, timeoutMs: number): Promise<void> {
+    const f = this.n.fetch; if (!f) return;
+    try {
+      const res = await Promise.race([f(url, { cache: 'no-store' } as RequestInit), new Promise<null>((r) => this.n.setTimeout(() => r(null), timeoutMs))]);
+      if (!res || !(res as Response).ok) return;
+      const body = await (res as Response).json();
+      // Untrusted input: only a literal boolean true disables; anything else is ignored.
+      if (body && typeof body === 'object' && body.disabled === true) this.kill(typeof body.reason === 'string' ? `remote flag: ${body.reason}` : 'remote flag');
+    } catch { /* unreachable flag never disables or blocks */ }
+  }
+
+  // ------------------------------------------------------------------ flush lifecycle triggers
+
+  private hiddenEnded = false;
+
+  private installLifecycleTriggers(): void {
+    const add = this.n.winAddEventListener;
+    if (!add) return;
+    const f = this.opts.flush ?? {};
+    if (f.onRouteChange !== false) {
+      const onRoute = (how: string) => this.safe('route.change', () => this.routeChanged(how));
+      add.call(g, 'popstate', () => onRoute('popstate'));
+      add.call(g, 'hashchange', () => onRoute('hashchange'));
+      const H = g.History?.prototype;
+      for (const m of ['pushState', 'replaceState'] as const) {
+        this.hook(H, m, `History.${m}`, (inner) => {
+          const cx = this;
+          return function (this: any, ...args: unknown[]) { const r = inner.apply(this, args); if (cx.active) onRoute(m); return r; };
+        });
+      }
+    }
+    if (f.onHidden !== false) {
+      const doc = g.document;
+      if (doc && this.n.addEventListener) {
+        this.n.addEventListener.call(doc, 'visibilitychange', () => this.safe('lifecycle.visibility', () => {
+          if (doc.visibilityState === 'hidden') this.endSession('visibilitychange');
+          else if (doc.visibilityState === 'visible') this.hiddenEnded = false;
+        }));
+      }
+      add.call(g, 'pagehide', () => this.safe('lifecycle.pagehide', () => this.endSession('pagehide')));
+    }
+  }
+
+  private lastRoute: string | null = null;
+  private routeChanged(how: string): void {
+    let path = '';
+    try { path = truncate(String(g.location?.pathname ?? '') + String(g.location?.hash ?? ''), 120); } catch { /* ignore */ }
+    if (path === this.lastRoute) return;
+    this.lastRoute = path;
+    this.push({ kind: 'lifecycle', op: 'route', resource: null, mfe: null, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null, note: `${how} ${path}` });
+    this.scheduleFlush('route');
+  }
+
+  private exporting = false;
+  /**
+   * Watermark export: runs synchronously inside the recording path (a burst of writes can't evict events
+   * before they are exported) but only queues the payload; delivery stays async. Uses a light snapshot
+   * (no checkpoint, no stylesheet sweep) so it costs one trail copy per `watermark` events.
+   */
+  private flushSync(reason: string): void {
+    this.exporting = true;
+    try {
+      const snap = this.snapshot('snapshot', true);
+      this.flushCount++; this.flushReasons[reason] = (this.flushReasons[reason] ?? 0) + 1;
+      this.transport.enqueue('flush', snap, { id: `${snap.envelope.sessionId}:${snap.envelope.instance.instanceId}:${snap.seq}`, seq: snap.seq, eventCount: snap.trail.length });
+    } finally { this.exporting = false; }
+  }
+
+  private scheduleFlush(reason: string): void {
+    if (this.flushScheduled || !this.active || !this.transport.enabled().length) return;
+    this.flushScheduled = true;
+    this.n.setTimeout(() => { this.flushScheduled = false; void this.flush(reason); }, 0);
+  }
+
+  /**
+   * End of session (pagehide, visibilitychange=hidden or an explicit call): emits the end health report and
+   * makes a best-effort final drain. Never awaits the network, so it can't block unload or logout cleanup.
+   */
+  endSession(reason = 'explicit'): HealthReport | null {
+    if (!this.installed) return null;
+    if (reason === 'visibilitychange' && this.hiddenEnded) return this.healthEnd;
+    this.hiddenEnded = true;
+    let h: HealthReport | null = null;
+    this.safe('lifecycle.end', () => {
+      this.lifecycle('session-end', null, { note: reason });
+      this.flushCount++; this.flushReasons[reason] = (this.flushReasons[reason] ?? 0) + 1;
+      const snap = this.snapshot('end');
+      this.transport.finalDrain('flush', snap);
+      // The beaconed artifact can't know how its own delivery went; the in-memory end report does.
+      h = this.health('end');
+      this.healthEnd = h;
+      this.logHealthOnce('end', h);
+    });
+    return h;
+  }
+
+  /**
+   * Pre-auth-clear logout drain. Call before clearing auth state: flushes everything (bounded wait), then
+   * rotates sessionId and clears user/session context (journey, correlation keys, trail, ledger, cards).
+   * Never throws and never waits longer than `maxWaitMs`, so logout always proceeds.
+   */
+  async logout(opts: { maxWaitMs?: number } = {}): Promise<{ drained: boolean; previousSessionId: string; sessionId: string }> {
+    const previousSessionId = this.sessionId;
+    let drained = false;
+    try {
+      this.lifecycle('logout', null, { note: 'pre-auth-clear drain' });
+      const wait = Math.max(0, Math.min(5000, opts.maxWaitMs ?? 1500));
+      drained = await Promise.race([this.flush('logout').then(() => this.transport.settle(wait)), new Promise<boolean>((r) => this.n.setTimeout(() => r(false), wait))]);
+      this.healthEnd = this.health('end');
+      this.logHealthOnce('end', this.healthEnd);
+    } catch { drained = false; }
+    this.safe('logout.rotate', () => this.rotateSession());
+    return { drained, previousSessionId, sessionId: this.sessionId };
+  }
+
+  private rotateSession(): void {
+    this.sessionId = randomId('s');
+    const store = this.n.session && this.n.setItem ? { getItem: () => null, setItem: (k: string, v: string) => this.n.setItem!.call(this.n.session!, k, v) } : null;
+    this.sessionPersisted = writeSession(store, this.sessionId);
+    this.instance = { ...this.instance, instanceId: randomId('i'), loadIndex: 1, startedAt: new Date().toISOString() };
+    this.journeyId = `auto-${this.sessionId.slice(2)}`;
+    this.correlation = {};
+    this.trail.clear(); this.lastWriters.clear(); this.subKeyWriters.clear(); this.lastWrite.clear(); this.violations.clear();
+    this.cards = { info: 0, yellow: 0, red: 0 }; this.redCards = []; this.flaggedWrites.clear(); this.chainReads.clear();
+    this.incident = null; this.frozen = false; this.warnedFingerprints.clear();
+    this.lastExportedSeq = this.seq; this.ringOverflow = 0; this.redactionFailures = 0; this.eventsTotal = 0; this.unknownTotal = 0; this.unknownByCause = {}; this.pendingCauses = []; this.unknownClassified = 0;
+    this.flushCount = 0; this.flushReasons = {}; this.loggedBoundaries.clear(); this.healthEnd = null; this.hiddenEnded = false;
+    this.lifecycle('session-start', null, { note: 'rotated after logout' });
+    this.healthStart = this.health('start');
+    this.logHealthOnce('start', this.healthStart);
+  }
+
+  // ------------------------------------------------------------------ identity
+
+  envelope(): Envelope {
+    return {
+      sessionId: this.sessionId, journeyId: this.journeyId, seq: this.seq, instance: { ...this.instance },
+      ...(Object.keys(this.correlation).length ? { correlation: { ...this.correlation } } : {}),
+    };
+  }
+
+  /** Sets the journey id shared by the events and incidents that follow (e.g. a business flow or test name). */
+  setJourney(journeyId: string): boolean {
+    const j = validJourneyId(journeyId);
+    if (!j) return false;
+    this.journeyId = j;
+    this.lifecycle('journey', null, { note: j });
+    return true;
+  }
+
+  setCorrelation(keys: Record<string, string>): void { this.correlation = { ...this.correlation, ...cleanCorrelation(keys) }; }
+
+  // ------------------------------------------------------------------ attribution registry (build-time stamps)
+
+  private drainPendingStamps(): void {
+    const pending = g.__CROSSHAIRS_STAMPS__;
+    const cx = this;
+    try {
+      Object.defineProperty(g, '__CROSSHAIRS_STAMPS__', { value: { push: (...xs: unknown[]) => { for (const x of xs) cx.registerStamp(x as StampInfo); return 0; } }, configurable: true, writable: true, enumerable: false });
+    } catch { /* ignore */ }
+    if (Array.isArray(pending)) for (const st of pending.slice(0, 500)) this.registerStamp(st);
+  }
+
+  /** Untrusted input from bundles: validated before use, never throws. */
+  registerStamp(st: StampInfo, fromFnMeta = false): void {
+    this.safe('stamp.register', () => {
+      if (!st || typeof st !== 'object' || typeof st.mfe !== 'string' || !/^[A-Za-z0-9@/._-]{1,80}$/.test(st.mfe)) return;
+      const sv = typeof st.sv === 'number' && Number.isInteger(st.sv) ? st.sv : 0;
+      const pv = typeof st.pv === 'string' && /^\d+\.\d+\.\d+/.test(st.pv) ? st.pv.slice(0, 30) : null;
+      const status: AttributionEntry['status'] = !ACCEPTED_STAMP_VERSIONS.includes(sv) ? 'unsupported' : sv === 0 ? 'legacy'
+        : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
+      const e = this.stamps.get(st.mfe);
+      if (e) { if (!fromFnMeta) e.modules++; return; }
+      this.stamps.set(st.mfe, {
+        mfe: st.mfe, ownerTeam: typeof st.ownerTeam === 'string' ? st.ownerTeam.slice(0, 60) : null, buildId: typeof st.buildId === 'string' ? st.buildId.slice(0, 80) : null,
+        pluginVersion: pv, stampVersion: sv, status, modules: fromFnMeta ? 0 : 1, firstSeenSeq: this.seq,
+      });
+      const ms = this.mfeState(st.mfe);
+      if (!ms.ownerTeam && typeof st.ownerTeam === 'string') ms.ownerTeam = st.ownerTeam.slice(0, 60);
+      if (!ms.buildId && typeof st.buildId === 'string') ms.buildId = st.buildId.slice(0, 80);
+    });
+  }
+
+  private detect(): void {
+    this.safe('autodetect', () => {
+      for (const d of this.detector.scan(g, this.seq)) this.lifecycle('detected', null, { note: `${d.kind} ${d.name}${d.version ? '@' + d.version : ''}` });
+    });
   }
 
   /** Deterministic teardown: restores pristine prototypes where we are still on top. */
   reset(): void {
     for (const rec of [...this.hooks].reverse()) { try { restoreHook(rec); } catch { /* ignore */ } }
+    this.restoreWatchedGlobals();
+    try { this.mo?.disconnect(); } catch { /* ignore */ }
+    this.active = false;
+    delete g.__CROSSHAIRS_WRAP__; delete g.__CROSSHAIRS_WRAP_METHODS__; delete g.__CROSSHAIRS_BIND__; delete g.__CROSSHAIRS_BOOT__;
+    try { delete g.__CROSSHAIRS_STAMPS__; } catch { /* ignore */ }
+    if (g.__CROSSHAIRS__ === this) delete g.__CROSSHAIRS__;
+    try { delete g[INSTALLED]; } catch { g[INSTALLED] = undefined; }
+  }
+
+  private restoreWatchedGlobals(): void {
     for (const [name, desc] of this.watchedGlobals) {
       try {
         const value = this.globalValues.get(name);
@@ -169,26 +528,35 @@ export class Crosshairs {
       } catch { /* ignore */ }
     }
     this.watchedGlobals.clear();
-    try { this.mo?.disconnect(); } catch { /* ignore */ }
-    this.active = false;
-    delete g.__CROSSHAIRS_WRAP__; delete g.__CROSSHAIRS_WRAP_METHODS__; delete g.__CROSSHAIRS_BIND__; delete g.__CROSSHAIRS_BOOT__;
-    if (g.__CROSSHAIRS__ === this) delete g.__CROSSHAIRS__;
-    try { delete g[INSTALLED]; } catch { g[INSTALLED] = undefined; }
   }
 
   // ------------------------------------------------------------------ manifests, adapters, lifecycle
 
-  registerManifest(m: CrosshairsManifest): void {
+  /**
+   * Resource contract registry. Manifests are fetched JSON (untrusted): invalid ones are rejected with a reason
+   * in `registries.contracts.errors`, malformed entries inside a valid one are dropped. Returns false on reject.
+   */
+  registerManifest(input: CrosshairsManifest): boolean {
+    const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
+    if (!m) return false;
     this.manifests.set(m.mfe, m);
     const st = this.mfeState(m.mfe);
     st.ownerTeam = m.ownerTeam;
     if (m.buildId) st.buildId = m.buildId;
     // A remote's manifest usually arrives after boot: start watching its declared globals then.
     if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
+    return true;
   }
 
-  registerAdapter(a: CrosshairsAdapter): void {
-    if (!this.adapters.some((x) => x.name === a.name)) this.adapters.push(a);
+  /** Adapter/resolver registry: same name + higher (or equal-but-new object) version swaps the adapter in. */
+  registerAdapter(a: CrosshairsAdapter): boolean {
+    if (!a || typeof a.name !== 'string' || !/^[A-Za-z0-9._-]{1,40}$/.test(a.name)) return false;
+    for (const k of ['resolveOwner', 'resolveFromDom', 'summarizeFirstError'] as const) if (a[k] !== undefined && typeof a[k] !== 'function') return false;
+    const i = this.adapters.findIndex((x) => x.name === a.name);
+    if (i < 0) { this.adapters.push(a); return true; }
+    const cur = this.adapters[i];
+    if (a.version && (!cur.version || compareVersions(a.version, cur.version) > 0)) { this.adapters[i] = a; return true; }
+    return false;
   }
 
   private mfeState(mfe: string): MfeState {
@@ -349,6 +717,7 @@ export class Crosshairs {
     if ((fn as any)[FN_META] && (fn as any).__crosshairsWrapped) return fn;
     const self = this;
     const fnId = id.fn(meta.mfe, meta.file, meta.symbol);
+    if (!this.stamps.has(meta.mfe)) this.registerStamp({ mfe: meta.mfe, ownerTeam: meta.ownerTeam, buildId: meta.buildId, sv: meta.sv, pv: meta.pv }, true);
     if (meta.buildId) {
       if (!this.fnBuildIds.has(meta.mfe)) this.fnBuildIds.set(meta.mfe, meta.buildId);
       const st = this.mfeState(meta.mfe); if (!st.buildId) st.buildId = meta.buildId; if (meta.ownerTeam && !st.ownerTeam) st.ownerTeam = meta.ownerTeam;
@@ -359,6 +728,8 @@ export class Crosshairs {
       const epoch = top && top.meta.mfe === meta.mfe ? top.epoch
         : self.asyncParent && self.asyncParent.mfe === meta.mfe ? self.asyncParent.epoch
         : self.activeEpoch(meta.mfe);
+      // Recursion budget: past maxStackDepth the call runs untracked (counted, never blocked).
+      if (self.fnStack.length >= self.maxStackDepth) { self.stackOverflowSkips++; return new.target ? Reflect.construct(fn, args, new.target) : fn.apply(this, args); }
       const frame: Frame = { meta, fnId, epoch, args, events: [] };
       self.fnStack.push(frame);
       let ok = false; let ret: unknown;
@@ -407,11 +778,30 @@ export class Crosshairs {
       if (this.instrumentationErrors.length < 50) {
         this.instrumentationErrors.push({ hook, message: truncate(scrubString(String((e as Error)?.message ?? e))), seq: this.seq });
       }
+      this.noteFault(hook);
     } finally {
       this.hookCalls++;
-      this.latencies.push(this.n.now() - t0);
-      if (this.latencies.length > 512) this.latencies.splice(0, this.latencies.length - 512);
+      // Budgets measure what hooks add to the app's own calls; collector maintenance (checkpoints, error
+      // freeze, snapshots, session end) runs off the hot path and is not a hook sample.
+      if (!MAINTENANCE.test(hook)) {
+        this.latencies.push(this.n.now() - t0);
+        if (this.latencies.length > 512) this.latencies.splice(0, this.latencies.length - 512);
+      }
     }
+  }
+
+  /** Per-family circuit breaker: a seam family that keeps faulting is restored (state 'tripped') for the rest of the session. */
+  private noteFault(hook: string): void {
+    const fam = hook.split('.')[0];
+    if (!SEAM_FAMILIES[fam] || this.trippedFamilies.has(fam)) return;
+    this.familyFaults[fam] = (this.familyFaults[fam] ?? 0) + 1;
+    if (this.familyFaults[fam] < TRIP_AFTER_FAULTS) return;
+    this.trippedFamilies.add(fam);
+    for (const rec of this.hooks) {
+      if (!SEAM_FAMILIES[fam].test(rec.name)) continue;
+      try { restoreHook(rec); (rec as { state: string }).state = 'tripped'; this.setSeam(rec.name, 'tripped'); } catch { /* ignore */ }
+    }
+    this.limitations.add(`Seam family "${fam}" tripped after ${TRIP_AFTER_FAULTS} collector faults and was restored for the rest of the session.`);
   }
 
   private safeCall<T>(hook: string, fn: () => T): T | null {
@@ -423,7 +813,24 @@ export class Crosshairs {
 
   private push(ev: Omit<TrailEvent, 'seq' | 't'>): TrailEvent {
     const full = { seq: ++this.seq, t: Math.round(this.n.now() * 1000) / 1000, ...ev } as TrailEvent;
-    this.trail.push(full);
+    // attributionUnknown is measured over the surfaces governance depends on (state writes/reads, CSS,
+    // CustomEvents, errors). Remote handshakes and message sends are bookkeeping, not attribution evidence.
+    if (full.kind !== 'lifecycle' && full.kind !== 'instrumentation') {
+      const counted = GOVERNANCE_KINDS.has(full.kind);
+      if (counted) this.eventsTotal++;
+      if (full.attributionConfidence === 'unknown') {
+        const quick = this.quickCause(full, counted);
+        if (counted) this.unknownTotal++;
+        if (quick) { full.unknownCause = quick; if (counted) this.unknownByCause[quick] = (this.unknownByCause[quick] ?? 0) + 1; }
+        // Capturing an Error is cheap; formatting its stack is not. Classification reads the stack later,
+        // off the hot path (at snapshot or health time).
+        else if (counted) this.pendingCauses.push({ ev: full, err: new Error() });
+      }
+    }
+    const evicted = this.trail.push(full);
+    // An evicted event is only lost if no export (flush, snapshot, download) included it.
+    if (evicted && evicted.seq > this.lastExportedSeq) this.ringOverflow++;
+    if (this.seq - this.lastExportedSeq >= this.watermark && !this.exporting && this.transport.enabled().length) this.flushSync('watermark');
     const top = this.fnStack[this.fnStack.length - 1];
     if (top && ev.kind !== 'lifecycle') {
       top.events.push(full);
@@ -431,6 +838,49 @@ export class Crosshairs {
       full.args = top.argsPreview;
     }
     return full;
+  }
+
+  /**
+   * Why an event is attributed 'unknown'. Only runs on the unknown path and at most UNKNOWN_CLASSIFY_LIMIT times
+   * (an Error stack costs tens of microseconds); later unknowns are 'unclassified'.
+   */
+  private pendingCauses: Array<{ ev: TrailEvent; err: Error }> = [];
+
+  /** Causes known without a stack (synchronous, cheap). null = needs the stack. */
+  private quickCause(ev: TrailEvent, counted = true): UnknownCause | null {
+    if (ev.isolatedFrame) return 'bridge-frame';
+    if (ev.kind === 'css') return 'unattributed-stylesheet';
+    if (ev.note?.startsWith('detected at checkpoint')) return 'checkpoint-diff';
+    try { const Z = g.Zone; if (Z && Z.currentTask && Z.current && Z.current.name !== '<root>') return 'zone'; } catch { /* ignore */ }
+    if (!counted) return null;
+    if (this.unknownClassified >= UNKNOWN_CLASSIFY_LIMIT) return 'unclassified';
+    this.unknownClassified++;
+    return null;
+  }
+
+  private resolvePendingCauses(): void {
+    const pending = this.pendingCauses; this.pendingCauses = [];
+    for (const { ev, err } of pending) {
+      const cause = this.classifyUnknown(err);
+      ev.unknownCause = cause;
+      this.unknownByCause[cause] = (this.unknownByCause[cause] ?? 0) + 1;
+    }
+  }
+
+  private classifyUnknown(err: Error): UnknownCause {
+    try {
+      const stack = String(err.stack ?? '');
+      const urls = [...stack.matchAll(/(https?:\/\/[^\s)'"]+?)(?::\d+){1,2}\)?$/gm)].map((m) => m[1]).slice(0, 30);
+      const here = String(g.location?.origin ?? '');
+      for (const u of urls) {
+        for (const [mfe, d] of this.remotes) {
+          let base = ''; try { base = new URL('.', d.entryUrl).href; } catch { continue; }
+          if (u.startsWith(base) && base !== here + '/') return this.stamps.has(mfe) ? 'async-boundary' : 'untagged-mfe';
+        }
+      }
+      if (urls.some((u) => { try { return new URL(u).origin !== here; } catch { return false; } })) return 'third-party-script';
+      return 'async-boundary';
+    } catch { return 'unclassified'; }
   }
 
   private manifestFor(mfe: string | null): CrosshairsManifest | undefined { return mfe ? this.manifests.get(mfe) : undefined; }
@@ -447,7 +897,8 @@ export class Crosshairs {
     return false;
   }
 
-  private addViolation(ev: TrailEvent, v: Omit<Violation, 'seq' | 't' | 'mfe' | 'ownerTeam' | 'buildId' | 'offendingSymbol' | 'enclosingComponent' | 'callingComponent' | 'attributionConfidence'>): Violation {
+  private addViolation(ev: TrailEvent, v0: Omit<Violation, 'seq' | 't' | 'mfe' | 'ownerTeam' | 'buildId' | 'offendingSymbol' | 'enclosingComponent' | 'callingComponent' | 'attributionConfidence'>): Violation {
+    let v = v0;
     const st = ev.mfe ? this.mfes.get(ev.mfe) : undefined;
     const full: Violation = {
       seq: ev.seq, t: ev.t, mfe: ev.mfe, ownerTeam: st?.ownerTeam ?? this.manifestFor(ev.mfe)?.ownerTeam ?? null,
@@ -456,6 +907,20 @@ export class Crosshairs {
       ...(ev.offendingFile != null ? { offendingFile: ev.offendingFile, offendingLine: ev.offendingLine ?? null } : {}),
       ...v,
     };
+    full.card = this.policy.card(v.rule, v.card);
+    // A causal-chain record sits on the victim's error, but the finding belongs to the writer that caused it.
+    const writer = v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : ev.mfe;
+    full.fingerprint = fingerprint({ rule: v.rule, resource: v.resource, writer, subKey: v.subKey ?? null });
+    full.policyMode = this.policy.mode(v.rule, this.env);
+    const writerTeam = writer === ev.mfe ? full.ownerTeam : this.mfes.get(writer ?? '')?.ownerTeam ?? this.manifestFor(writer)?.ownerTeam ?? null;
+    const esc = this.manifestFor(writer)?.escalation?.owner;
+    full.escalationOwner = this.policy.escalationOwner(v.rule, esc ?? writerTeam);
+    v = { ...v, card: full.card };
+    if (full.policyMode !== 'observe' && !this.warnedFingerprints.has(full.fingerprint) && this.consoleOn && this.warnedFingerprints.size < 100) {
+      this.warnedFingerprints.add(full.fingerprint);
+      const by = writer !== ev.mfe ? `${writer} (${full.escalationOwner ?? '?'}), crashing ${ev.mfe ?? 'unattributed'}` : `${ev.mfe ?? 'unattributed'}${full.ownerTeam ? ` (${full.ownerTeam})` : ''}`;
+      try { this.n.console.warn(`[crosshairs] ${full.card.toUpperCase()} ${v.rule} on ${truncate(v.resource, 80)} by ${by} · ${full.fingerprint}`); } catch { /* ignore */ }
+    }
     const list = this.violations.get(v.resource) ?? [];
     if (list.length < VIOLATIONS_PER_RESOURCE) list.push(full); // sticky: first N kept for the session
     this.violations.set(v.resource, list);
@@ -475,11 +940,10 @@ export class Crosshairs {
   /** Shared classification for every mutation on a shared-space resource. */
   private onWrite(kind: TrailEvent['kind'], op: string, resource: string, beforeRaw: unknown, afterRaw: unknown, keyForSecrets: string): TrailEvent {
     const a = this.resolve();
-    const ev = this.push({
-      kind, op, resource, ...a,
-      before: previewValue(keyForSecrets, beforeRaw),
-      after: previewValue(keyForSecrets, afterRaw),
-    });
+    let before: string; let after: string;
+    try { before = previewValue(keyForSecrets, beforeRaw); after = previewValue(keyForSecrets, afterRaw); }
+    catch (e) { this.redactionFailures++; throw e; }
+    const ev = this.push({ kind, op, resource, ...a, before, after });
     const subKeys = changedSubKeys(beforeRaw, afterRaw);
     const mfe = a.mfe;
     // Red: sensitive key written into shared window / Web Storage (value never logged).
@@ -525,7 +989,9 @@ export class Crosshairs {
   private onRead(kind: TrailEvent['kind'], resource: string, valueRaw: unknown, keyForSecrets: string, op = 'read'): TrailEvent {
     const a = this.resolve();
     const observedWriteSeq = this.lastWrite.get(resource)?.seq ?? null;
-    const ev = this.push({ kind, op, resource, ...a, after: previewValue(keyForSecrets, valueRaw), observedWriteSeq });
+    let after: string;
+    try { after = previewValue(keyForSecrets, valueRaw); } catch (e) { this.redactionFailures++; throw e; }
+    const ev = this.push({ kind, op, resource, ...a, after, observedWriteSeq });
     if (a.chainId != null) {
       const list = this.chainReads.get(a.chainId) ?? [];
       if (list.length < 50) list.push({ seq: ev.seq, resource, mfe: a.mfe, observedWriteSeq, symbol: a.offendingSymbol, component: a.callingComponent });
@@ -562,7 +1028,7 @@ export class Crosshairs {
     const proto = g.Storage?.prototype;
     if (!proto) { this.limitations.add('Web Storage is unavailable in this context.'); return; }
     const getRaw = (s: Storage, k: string) => { try { return this.n.getItem!.call(s, k); } catch { return null; } };
-    installMethodHook(this.hooks, proto, 'setItem', 'Storage.setItem', (inner) => this.guarded('storage.set', inner, (self, args, call) => {
+    this.hook(proto, 'setItem', 'Storage.setItem', (inner) => this.guarded('storage.set', inner, (self, args, call) => {
       const area = this.storageArea(self);
       if (!area) return call();
       const key = String(args[0]);
@@ -571,13 +1037,13 @@ export class Crosshairs {
       this.safe('storage.setItem', () => { this.onWrite('storage', 'write', id.storage(area, key), before, String(args[1]), key); });
       return r;
     }));
-    installMethodHook(this.hooks, proto, 'getItem', 'Storage.getItem', (inner) => this.guarded('storage.get', inner, (self, args, call) => {
+    this.hook(proto, 'getItem', 'Storage.getItem', (inner) => this.guarded('storage.get', inner, (self, args, call) => {
       const r = call();
       const area = this.storageArea(self);
       if (area && String(args[0]) !== 'crosshairs') this.safe('storage.getItem', () => { this.onRead('storage', id.storage(area, String(args[0])), r, String(args[0])); });
       return r;
     }));
-    installMethodHook(this.hooks, proto, 'removeItem', 'Storage.removeItem', (inner) => this.guarded('storage.remove', inner, (self, args, call) => {
+    this.hook(proto, 'removeItem', 'Storage.removeItem', (inner) => this.guarded('storage.remove', inner, (self, args, call) => {
       const area = this.storageArea(self);
       if (!area) return call();
       const key = String(args[0]);
@@ -586,7 +1052,7 @@ export class Crosshairs {
       this.safe('storage.removeItem', () => { this.onWrite('storage', 'remove', id.storage(area, key), before, null, key); });
       return r;
     }));
-    installMethodHook(this.hooks, proto, 'clear', 'Storage.clear', (inner) => this.guarded('storage.clear', inner, (self, _args, call) => {
+    this.hook(proto, 'clear', 'Storage.clear', (inner) => this.guarded('storage.clear', inner, (self, _args, call) => {
       const area = this.storageArea(self);
       const r = call();
       if (area) this.safe('storage.clear', () => { this.onWrite('storage', 'clear', id.storage(area, '*'), null, null, '*'); });
@@ -624,19 +1090,19 @@ export class Crosshairs {
     const CS = g.CacheStorage?.prototype; const C = g.Cache?.prototype;
     if (!CS || !C || !g.caches) { this.limitations.add('CacheStorage is unavailable (non-secure context or unsupported).'); return; }
     const then = this.n.then;
-    installMethodHook(this.hooks, CS, 'open', 'CacheStorage.open', (inner) => this.guarded('cache.open', inner, (_self, args, call) => {
+    this.hook(CS, 'open', 'CacheStorage.open', (inner) => this.guarded('cache.open', inner, (_self, args, call) => {
       const name = String(args[0]);
       const opener = this.safeCall('cache.opener', () => this.captureContext('cache.open'));
       const p = call();
       try { then.call(p, (cache: object) => { if (cache) { this.cacheNames.set(cache, name); if (opener?.mfe) this.cacheOpeners.set(cache, opener); } }, () => undefined); } catch { /* ignore */ }
       return p;
     }));
-    installMethodHook(this.hooks, CS, 'delete', 'CacheStorage.delete', (inner) => this.guarded('cache.sdelete', inner, (_s, args, call) => {
+    this.hook(CS, 'delete', 'CacheStorage.delete', (inner) => this.guarded('cache.sdelete', inner, (_s, args, call) => {
       const r = call();
       this.safe('cache.delete', () => { this.onWrite('cache', 'remove', id.cache(String(args[0]), '*'), null, null, String(args[0])); });
       return r;
     }));
-    installMethodHook(this.hooks, CS, 'match', 'CacheStorage.match', (inner) => this.guarded('cache.smatch', inner, (_s, args, call) => {
+    this.hook(CS, 'match', 'CacheStorage.match', (inner) => this.guarded('cache.smatch', inner, (_s, args, call) => {
       const r = call();
       this.safe('cache.match', () => { this.onRead('cache', id.cache('*', this.reqUrl(args[0])), '[Response]', this.reqUrl(args[0])); });
       return r;
@@ -653,11 +1119,11 @@ export class Crosshairs {
       }));
       return r;
     });
-    installMethodHook(this.hooks, C, 'put', 'Cache.put', write('put'));
-    installMethodHook(this.hooks, C, 'add', 'Cache.add', write('add'));
-    installMethodHook(this.hooks, C, 'addAll', 'Cache.addAll', write('addAll'));
-    installMethodHook(this.hooks, C, 'delete', 'Cache.delete', write('delete'));
-    installMethodHook(this.hooks, C, 'match', 'Cache.match', (inner) => this.guarded('cache.match', inner, (self, args, call) => {
+    this.hook(C, 'put', 'Cache.put', write('put'));
+    this.hook(C, 'add', 'Cache.add', write('add'));
+    this.hook(C, 'addAll', 'Cache.addAll', write('addAll'));
+    this.hook(C, 'delete', 'Cache.delete', write('delete'));
+    this.hook(C, 'match', 'Cache.match', (inner) => this.guarded('cache.match', inner, (self, args, call) => {
       const r = call();
       this.safe('cache.cmatch', () => this.withCacheOpener(self, () => { const url = this.reqUrl(args[0]); this.onRead('cache', id.cache(this.cacheNames.get(self) ?? '?', url), '[Response]', url); }));
       return r;
@@ -668,7 +1134,7 @@ export class Crosshairs {
 
   private installEventHooks(): void {
     const proto = g.EventTarget?.prototype;
-    installMethodHook(this.hooks, proto, 'dispatchEvent', 'EventTarget.dispatchEvent', (inner) => {
+    this.hook(proto, 'dispatchEvent', 'EventTarget.dispatchEvent', (inner) => {
       const cx = this;
       return function (this: any, event: Event) {
         if (!cx.active || !(g.CustomEvent && event instanceof g.CustomEvent)) return inner.call(this, event);
@@ -700,8 +1166,8 @@ export class Crosshairs {
         try { return inner.call(this, wrapped, ...rest); } finally { cx.inside[name]--; }
       };
     };
-    installMethodHook(this.hooks, g, 'setTimeout', 'setTimeout', timer('setTimeout'));
-    installMethodHook(this.hooks, g, 'setInterval', 'setInterval', timer('setInterval'));
+    this.hook(g, 'setTimeout', 'setTimeout', timer('setTimeout'));
+    this.hook(g, 'setInterval', 'setInterval', timer('setInterval'));
     const single = (name: string) => (inner: Function) => {
       const cx = this;
       return function (this: any, cb: unknown) {
@@ -712,9 +1178,9 @@ export class Crosshairs {
         try { return inner.call(this, wrapped); } finally { cx.inside[name]--; }
       };
     };
-    installMethodHook(this.hooks, g, 'queueMicrotask', 'queueMicrotask', single('queueMicrotask'));
-    installMethodHook(this.hooks, g, 'requestAnimationFrame', 'requestAnimationFrame', single('requestAnimationFrame'));
-    installMethodHook(this.hooks, this.n.NativePromise.prototype, 'then', 'Promise.then', (inner) => {
+    this.hook(g, 'queueMicrotask', 'queueMicrotask', single('queueMicrotask'));
+    this.hook(g, 'requestAnimationFrame', 'requestAnimationFrame', single('requestAnimationFrame'));
+    this.hook(this.n.NativePromise.prototype, 'then', 'Promise.then', (inner) => {
       const cx = this;
       return function (this: any, onF?: unknown, onR?: unknown) {
         if (!cx.active || cx.inside.then > 0) return inner.call(this, onF, onR);
@@ -744,9 +1210,9 @@ export class Crosshairs {
         return inner.call(this, message, ...rest);
       };
     };
-    installMethodHook(this.hooks, g.MessagePort?.prototype, 'postMessage', 'MessagePort.postMessage', send('MessagePort'));
-    installMethodHook(this.hooks, g.BroadcastChannel?.prototype, 'postMessage', 'BroadcastChannel.postMessage', send('BroadcastChannel'));
-    installMethodHook(this.hooks, g.Worker?.prototype, 'postMessage', 'Worker.postMessage', send('Worker'));
+    this.hook(g.MessagePort?.prototype, 'postMessage', 'MessagePort.postMessage', send('MessagePort'));
+    this.hook(g.BroadcastChannel?.prototype, 'postMessage', 'BroadcastChannel.postMessage', send('BroadcastChannel'));
+    this.hook(g.Worker?.prototype, 'postMessage', 'Worker.postMessage', send('Worker'));
     this.limitations.add('MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.');
   }
 
@@ -767,14 +1233,14 @@ export class Crosshairs {
         return inner.call(this, node, ...rest);
       };
     };
-    installMethodHook(this.hooks, g.Node?.prototype, 'appendChild', 'Node.appendChild', insert('appendChild'));
-    installMethodHook(this.hooks, g.Node?.prototype, 'insertBefore', 'Node.insertBefore', insert('insertBefore'));
-    installMethodHook(this.hooks, g.CSSStyleSheet?.prototype, 'insertRule', 'CSSStyleSheet.insertRule', (inner) => this.guarded('css.insertRule', inner, (self, args, call) => {
+    this.hook(g.Node?.prototype, 'appendChild', 'Node.appendChild', insert('appendChild'));
+    this.hook(g.Node?.prototype, 'insertBefore', 'Node.insertBefore', insert('insertBefore'));
+    this.hook(g.CSSStyleSheet?.prototype, 'insertRule', 'CSSStyleSheet.insertRule', (inner) => this.guarded('css.insertRule', inner, (self, args, call) => {
       const r = call();
       this.safe('css.insertRule', () => { this.processRuleText(String(args[0]), this.resolve(), self); });
       return r;
     }));
-    installMethodHook(this.hooks, g.CSSStyleSheet?.prototype, 'replaceSync', 'CSSStyleSheet.replaceSync', (inner) => this.guarded('css.replaceSync', inner, (self, _args, call) => {
+    this.hook(g.CSSStyleSheet?.prototype, 'replaceSync', 'CSSStyleSheet.replaceSync', (inner) => this.guarded('css.replaceSync', inner, (self, _args, call) => {
       const r = call();
       this.safe('css.replaceSync', () => { this.processedSheets.delete(self); this.processSheet(self, this.resolve()); });
       return r;
@@ -783,9 +1249,9 @@ export class Crosshairs {
       const a = this.resolve();
       for (const sh of (sheets as CSSStyleSheet[]) ?? []) this.processSheet(sh, a);
     });
-    installAccessorHook(this.hooks, g.Document?.prototype, 'adoptedStyleSheets', 'Document.adoptedStyleSheets', adopt);
-    installAccessorHook(this.hooks, g.ShadowRoot?.prototype, 'adoptedStyleSheets', 'ShadowRoot.adoptedStyleSheets', adopt);
-    installMethodHook(this.hooks, g.Element?.prototype, 'attachShadow', 'Element.attachShadow', (inner) => this.guarded('css.attachShadow', inner, (_self, args, call) => {
+    this.hookAccessor(g.Document?.prototype, 'adoptedStyleSheets', 'Document.adoptedStyleSheets', adopt);
+    this.hookAccessor(g.ShadowRoot?.prototype, 'adoptedStyleSheets', 'ShadowRoot.adoptedStyleSheets', adopt);
+    this.hook(g.Element?.prototype, 'attachShadow', 'Element.attachShadow', (inner) => this.guarded('css.attachShadow', inner, (_self, args, call) => {
       const root = call();
       this.safe('css.attachShadow', () => {
         if (args[0]?.mode === 'open') { this.openShadowRoots++; this.observe(root); }
@@ -793,7 +1259,7 @@ export class Crosshairs {
       });
       return root;
     }));
-    installMethodHook(this.hooks, g.CSSStyleDeclaration?.prototype, 'getPropertyValue', 'CSSStyleDeclaration.getPropertyValue', (inner) => this.guarded('css.getPropertyValue', inner, (_self, args, call) => {
+    this.hook(g.CSSStyleDeclaration?.prototype, 'getPropertyValue', 'CSSStyleDeclaration.getPropertyValue', (inner) => this.guarded('css.getPropertyValue', inner, (_self, args, call) => {
       const r = call();
       const prop = String(args[0]);
       if (prop.startsWith('--')) this.safe('css.read', () => { this.onRead('css', id.cssVar(prop), r, prop); });
@@ -955,8 +1421,11 @@ export class Crosshairs {
     for (const k of keys) {
       if (this.baselineGlobals.has(k) || this.watchedGlobals.has(k) || k.startsWith('__CROSSHAIRS') || k.startsWith('__zone_symbol__') || k === 'Zone' || /^webpackChunk|^__webpack/.test(k)) continue;
       this.baselineGlobals.add(k);
+      if (FRAMEWORK_GLOBALS.test(k) || this.ignoredGlobals.some((p) => matchResource(p, k))) continue;
       let v: unknown; try { v = g[k]; } catch { v = undefined; }
       if (typeof v === 'function') continue;
+      // Module Federation containers (remoteEntry globals) are loader plumbing, not shared app state.
+      try { if (v && typeof (v as any).get === 'function' && typeof (v as any).init === 'function') continue; } catch { /* ignore */ }
       const ev = this.push({ kind: 'win', op: 'define', resource: id.win(k), ...this.unknownAttribution(), after: previewValue(k, v), note: 'detected at checkpoint (write site unobserved)' });
       if (isSensitiveKey(k)) this.addViolation(ev, { card: 'red', rule: 'secret-write', resource: id.win(k), enforceable: true, causalityStatus: 'confirmed', before: REDACTED, after: REDACTED });
     }
@@ -970,8 +1439,13 @@ export class Crosshairs {
     if (!this.active) return;
     this.safe('checkpoint', () => {
       for (const rec of this.hooks) {
+        if ((rec.state as string) === 'tripped') continue;
+        const was = this.seams.get(rec.name);
         const r = verifyHook(rec);
-        if (r === 'rechained') this.lifecycle('hook-rechained', null, { note: rec.name });
+        if (r === 'rechained') { this.lifecycle('hook-rechained', null, { note: rec.name }); this.setSeam(rec.name, 'rechained'); }
+        else if (r === 'zone-chained') this.setSeam(rec.name, 'zone-chained');
+        else if (r === 'gone' && was !== 'lost') { this.lifecycle('hook-lost', null, { note: rec.name }); this.setSeam(rec.name, 'lost'); }
+        else if (r === 'ok' && was === 'lost') this.setSeam(rec.name, 'restored');
       }
       if (!this.zoneDetected && this.zonePresent()) {
         this.zoneDetected = true;
@@ -984,6 +1458,9 @@ export class Crosshairs {
         if (thenRec && P.__zone_symbol__then === thenRec.wrapper) P.__zone_symbol__then = thenRec.original;
       }
       this.scanGlobals();
+      if (this.opts.autodetect !== false && /^(remote|mount|snapshot|error)/.test(reason)) this.detect();
+      // Size watermark: flush when the retained trail approaches the memory budget.
+      if (/^(mount|unmount|remote)/.test(reason) && estimateBytes(this.trail.toArray()) > this.budgets.memoryBytes * 0.5) this.scheduleFlush('size');
     });
   }
 
@@ -995,6 +1472,7 @@ export class Crosshairs {
   attachRemote(opts: { mfe: string; entryUrl: string; container: any; manifestUrl?: string; targetWindow?: Window; initialized?: unknown }): any {
     const { mfe, entryUrl, container } = opts;
     const isolatedFrame = opts.targetWindow ? opts.targetWindow !== g : undefined;
+    this.activity(mfe).isolatedFrame = !!isolatedFrame;
     const rec = (op: string, note?: string, card?: CardTier) => this.safe('remote.' + op, () => {
       const ev = this.push({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
       if (card) ev.card = card;
@@ -1015,6 +1493,7 @@ export class Crosshairs {
     }
     if (typeof origGet === 'function' && !isCrosshairsHook(origGet)) {
       const get = (key: string) => {
+        this.activity(mfe).gets++;
         rec('get', `exposed ${key}`);
         let p: any;
         try { p = origGet.call(container, key); } catch (e) { rec('load-error', String((e as Error)?.message), 'yellow'); throw e; }
@@ -1031,13 +1510,21 @@ export class Crosshairs {
   }
 
   /** Records a container handshake step reported by a loader (e.g. the MF2 runtime's onLoad). */
+  private activity(mfe: string) {
+    let a = this.remoteActivity.get(mfe);
+    if (!a) { a = { gets: 0, loadErrors: 0, isolatedFrame: false }; this.remoteActivity.set(mfe, a); }
+    return a;
+  }
+
   recordRemote(mfe: string, entryUrl: string, op: string, note?: string): void {
+    if (op === 'get') this.activity(mfe).gets++;
     this.safe('remote.' + op, () => {
       this.push({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(note ? { note: truncate(scrubString(note)) } : {}) });
     });
   }
 
   remoteLoadFailed(mfe: string, entryUrl: string, message: string): void {
+    this.activity(mfe).loadErrors++;
     this.safe('remote.fail', () => {
       const ev = this.push({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
       ev.card = 'yellow';
@@ -1059,7 +1546,44 @@ export class Crosshairs {
     return d;
   }
 
-  registerRemote(d: NormalizedRemoteDescriptor): void { this.remotes.set(d.mfe, d); }
+  registerRemote(d: NormalizedRemoteDescriptor): void { this.remotes.set(d.mfe, d); this.activity(d.mfe); }
+
+  /**
+   * Compliance board rows: every remote seen, with its stamp status, plugin version, manifest presence and
+   * load errors. "Present but unstamped" (a compliance finding) is distinct from a surface Crosshairs can't
+   * instrument (a coverage limitation). A remote counts as unstamped only once its code was requested.
+   */
+  compliance(): ComplianceRow[] {
+    const rows: ComplianceRow[] = [];
+    const names = new Set<string>([...this.remoteActivity.keys(), ...this.remotes.keys()]);
+    for (const mfe of [...names].sort()) {
+      const act = this.remoteActivity.get(mfe) ?? { gets: 0, loadErrors: 0, isolatedFrame: false };
+      const d = this.remotes.get(mfe);
+      const st = this.stamps.get(mfe);
+      const stamp: ComplianceRow['stamp'] = st ? (st.status === 'legacy' ? 'legacy-stamp' : st.status === 'unsupported' ? 'unsupported-stamp' : 'stamped')
+        : act.gets > 0 ? 'unstamped' : 'not-loaded-yet';
+      rows.push({
+        mfe, loaded: act.gets > 0 || !!d, isolatedFrame: act.isolatedFrame, stamp,
+        pluginVersion: st?.pluginVersion ?? null, stalePlugin: !!st && (st.status === 'stale' || st.status === 'legacy'),
+        manifest: this.manifests.has(mfe) ? 'present' : 'missing', manifestKind: d?.manifestKind ?? null,
+        buildId: this.fnBuildIds.get(mfe) ?? d?.buildId ?? st?.buildId ?? null,
+        ownerTeam: this.mfes.get(mfe)?.ownerTeam ?? this.manifests.get(mfe)?.ownerTeam ?? st?.ownerTeam ?? null,
+        loadErrors: act.loadErrors,
+      });
+    }
+    return rows;
+  }
+
+  private unstampedCarded = new Set<string>();
+  /** Raises one 'unstamped-remote' finding per remote whose code ran without build-plugin stamps. */
+  private cardUnstamped(): void {
+    for (const r of this.compliance()) {
+      if (r.stamp !== 'unstamped' || r.isolatedFrame || this.unstampedCarded.has(r.mfe)) continue;
+      this.unstampedCarded.add(r.mfe);
+      const ev = this.push({ kind: 'remote', op: 'unstamped', resource: `remote::${r.mfe}`, mfe: r.mfe, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'exact', chainId: null, note: 'remote code ran without build-plugin stamps' });
+      this.addViolation(ev, { card: 'yellow', rule: 'unstamped-remote', resource: `remote::${r.mfe}` });
+    }
+  }
 
   // ------------------------------------------------------------------ cross-origin bridge (crosshairs:v1)
 
@@ -1071,27 +1595,37 @@ export class Crosshairs {
   private onBridgeMessage(e: MessageEvent): void {
     const b = this.bridge; if (!b) return;
     const data: any = e.data;
-    if (!data || typeof data !== 'object' || data.protocol !== 'crosshairs:v1') return;
-    const drop = (why: string) => { b.dropped++; this.lifecycle('bridge-drop', null, { note: why }); };
-    if (!b.origins.has(e.origin)) return drop(`origin not allowlisted: ${truncate(e.origin, 60)}`);
+    if (!data || typeof data !== 'object' || data.protocol !== BRIDGE_PROTOCOL) return;
+    const drop = (cause: string, why: string) => { b.dropped++; this.bridgeDrops[cause] = (this.bridgeDrops[cause] ?? 0) + 1; this.lifecycle('bridge-drop', null, { note: why }); };
+    // Non-allowlisted frames are counted and ignored (no trail entry per message, so a noisy frame can't flood the ring).
+    if (!b.origins.has(e.origin)) { b.dropped++; this.bridgeDrops.origin = (this.bridgeDrops.origin ?? 0) + 1; if (this.bridgeDrops.origin <= 3) this.lifecycle('bridge-drop', null, { note: `origin not allowlisted: ${truncate(e.origin, 60)}` }); return; }
+    // Wire version: absent = 1 (0.2.0 frames). Known versions are read fully; a newer one is read for the fields
+    // this version knows and counted as mixed-version; anything that isn't a positive integer is rejected.
+    const v = data.v === undefined ? 1 : data.v;
+    if (!Number.isInteger(v) || v < 1) return drop('schema', 'bad wire version');
+    if (!ACCEPTED_BRIDGE_WIRE_VERSIONS.includes(v)) { this.bridgeMixedVersions++; if (this.bridgeMixedVersions === 1) this.lifecycle('bridge-mixed-version', null, { note: `peer wire v${v}, reading known fields only` }); }
+    if (typeof data.mfe !== 'string' || !/^[A-Za-z0-9@/._-]{1,80}$/.test(data.mfe)) return drop('schema', 'missing or invalid mfe');
+    if (data.payload !== undefined && (typeof data.payload !== 'object' || data.payload === null || Array.isArray(data.payload)) && typeof data.payload !== 'string') return drop('schema', 'payload is not an object');
     // event.source must be one of our frames (a child window), never ourselves or an unrelated window.
     const frames = Array.from(g.document?.querySelectorAll?.('iframe') ?? []) as HTMLIFrameElement[];
-    if (!e.source || e.source === g || !frames.some((f) => f.contentWindow === e.source)) return drop('event.source is not a registered frame');
-    if (rawSize(data.payload) >= 64 * 1024) return drop('payload >= 64KB');
+    if (!e.source || e.source === g || !frames.some((f) => f.contentWindow === e.source)) return drop('source', 'event.source is not a registered frame');
+    if (rawSize(data.payload) >= 64 * 1024) return drop('size', 'payload >= 64KB');
     const key = `${e.origin}|${data.mfe}`;
     const last = b.lastSeq.get(key) ?? 0;
-    if (typeof data.seq !== 'number' || data.seq <= last) return drop('replayed or non-monotonic seq');
-    b.lastSeq.set(key, data.seq);
-    b.accepted++;
+    if (typeof data.seq !== 'number' || data.seq <= last) return drop('seq', 'replayed or non-monotonic seq');
     let payload: any = data.payload;
     if (typeof payload === 'string') { try { payload = JSON.parse(payload); } catch { payload = {}; } }
+    if (payload && payload.resource !== undefined && (typeof payload.resource !== 'string' || payload.resource.length > 300)) return drop('schema', 'invalid resource');
+    if (payload && payload.kind !== undefined && !['seam', 'violation', 'error'].includes(payload.kind)) return drop('schema', 'invalid kind');
+    b.lastSeq.set(key, data.seq);
+    b.accepted++;
     const mfe = typeof data.mfe === 'string' ? data.mfe : null;
     const resource = typeof payload?.resource === 'string' ? payload.resource : `frame::${mfe}`;
     const key2 = resource.split('::').pop() ?? '';
     const ev = this.push({
       kind: payload?.kind === 'error' ? 'error' : 'message', op: `bridge:${String(payload?.op ?? 'event').slice(0, 20)}`, resource,
       mfe, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null,
-      isolatedFrame: true, after: previewValue(key2, payload?.value), entryUrl: typeof data.entryUrl === 'string' ? truncate(data.entryUrl, 200) : undefined,
+      isolatedFrame: true, frameSeq: data.seq, after: withBoundary('bridge', () => previewValue(key2, payload?.value)), entryUrl: typeof data.entryUrl === 'string' ? truncate(data.entryUrl, 200) : undefined,
     });
     if (ev.entryUrl === undefined) delete ev.entryUrl;
     if (isSensitiveKey(key2) && /^(storage|win)::/.test(resource)) this.addViolation(ev, { card: 'red', rule: 'secret-write', resource, enforceable: true, causalityStatus: 'confirmed', before: REDACTED, after: REDACTED });
@@ -1133,8 +1667,11 @@ export class Crosshairs {
       if (!this.incident) {
         this.frozen = true;
         const inc: Incident = {
-          schemaVersion: 1,
-          incidentId: `inc-${String(ev.seq).padStart(4, '0')}`,
+          schemaVersion: ARTIFACT_SCHEMA_VERSION,
+          envelope: this.envelope(),
+          // Session-qualified so incidents from different sessions never collide in a shared store.
+          incidentId: `inc-${String(ev.seq).padStart(4, '0')}-${this.sessionId.slice(2, 10)}`,
+          fingerprint: '',
           frozenAtSeq: ev.seq,
           error: {
             name: truncate(String(e?.name ?? 'Error'), 60), message: truncate(scrubString(String(e?.message ?? err))), mfe, source: info.source,
@@ -1151,8 +1688,13 @@ export class Crosshairs {
           trail: this.trail.toArray().map((t) => ({ ...t })),
           coverage: this.coverage(),
         };
-        this.incident = redactArtifact(inc);
-        if (this.env === 'dev' && (this.opts.autoFlush ?? true)) void this.postSink('incident', this.incident);
+        inc.fingerprint = incidentFingerprint(inc);
+        this.incident = withBoundary('export', () => redactArtifact(inc));
+        // Immediate crash capture: the first error posts itself (and a snapshot) to every enabled sink.
+        if (this.opts.autoFlush ?? true) {
+          this.transport.enqueue('incident', this.incident, { id: this.incident.incidentId, seq: ev.seq, eventCount: this.incident.trail.length });
+          this.scheduleFlush('crash');
+        }
       }
       result = this.incident;
     });
@@ -1237,9 +1779,90 @@ export class Crosshairs {
     };
   }
 
-  snapshot(): Snapshot {
-    this.checkpoint('snapshot');
-    this.scanStyles();
+  /** Hook coverage per seam, as the health report shows it. */
+  private hookCoverage(): Record<string, SeamState> {
+    const out: Record<string, SeamState> = {};
+    for (const [k, v] of [...this.seams.entries()].sort(([a], [b]) => a.localeCompare(b))) out[k] = v;
+    return out;
+  }
+
+  /** Builds a health report (start, snapshot or end). Pure read of collector state; never throws. */
+  health(phase: 'start' | 'snapshot' | 'end' = 'snapshot', memoryBytes?: number): HealthReport {
+    this.resolvePendingCauses();
+    const sorted = [...this.latencies].sort((x, y) => x - y);
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    const p50 = r3(percentile(sorted, 50)); const p95 = r3(percentile(sorted, 95));
+    const bytes = memoryBytes ?? estimateBytes(this.trail.toArray());
+    const ts = this.transport.summary();
+    const lostOrTripped = (st: SeamState) => Object.entries(this.hookCoverage()).filter(([, v]) => v === st).map(([k]) => k);
+    const base = {
+      healthSchemaVersion: HEALTH_SCHEMA_VERSION,
+      phase: phase === 'snapshot' ? 'snapshot' : phase,
+      envelope: this.envelope(),
+      bootStatus: {
+        status: this.bootStatus, bootPhase: this.bootPhase, zoneDetectedAtSeq: this.zoneDetectedAtSeq,
+        instrumentationErrors: this.instrumentationErrors.length, transitions: this.seamTransitions.map((t) => ({ ...t })),
+        ...(this.killedReason ? { killedReason: this.killedReason } : {}),
+      },
+      hookCoverage: this.hookCoverage(),
+      hookCoverageChanges: { lost: lostOrTripped('lost'), restored: this.seamTransitions.filter((t) => t.to === 'restored' && this.bootStatus !== 'killed').map((t) => t.seam), tripped: lostOrTripped('tripped') },
+      droppedEvents: {
+        total: this.ringOverflow + this.transport.queueOverflowEvents + this.redactionFailures,
+        ringOverflow: this.ringOverflow, queueOverflow: this.transport.queueOverflowEvents, redactionFailure: this.redactionFailures,
+        truncated: this.trail.evicted > 0,
+      },
+      queueDepth: {
+        depth: ts.queueDepth, capacity: ts.queueCapacity,
+        emptied: phase === 'end' ? (this.transport.lastDrain?.emptied ?? ts.queueDepth === 0) : null,
+        drainMethod: phase === 'end' ? this.transport.lastDrain?.method ?? null : null,
+        drainConfirmed: phase === 'end' ? this.transport.lastDrain?.confirmed ?? null : null,
+      },
+      sinkFailures: ts.sinks.map((x) => ({ sink: x.name, state: x.state, failures: x.failures, undelivered: x.undelivered, lastErrorClass: x.lastErrorClass })),
+      redactionRemovals: redactionCounters(),
+      attributionUnknown: {
+        count: this.unknownTotal, total: this.eventsTotal,
+        pct: this.eventsTotal ? Math.round((this.unknownTotal / this.eventsTotal) * 1000) / 10 : 0,
+        byCause: { ...this.unknownByCause },
+      },
+      memory: { bytes, baselineBytes: this.baselineBytes, budgetBytes: this.budgets.memoryBytes, budgetExceeded: bytes > this.budgets.memoryBytes },
+      hookLatency: { p50, p95, samples: sorted.length, budgetP50: this.budgets.p50Ms, budgetP95: this.budgets.p95Ms, budgetExceeded: p50 > this.budgets.p50Ms || p95 > this.budgets.p95Ms },
+      thresholds: { ...this.thresholds },
+    } as Omit<HealthReport, 'degraded' | 'degradedReasons'>;
+    const d = evaluateDegradation(base);
+    return { ...base, degraded: d.degraded, degradedReasons: d.reasons } as HealthReport;
+  }
+
+  private logHealthOnce(boundary: 'start' | 'end', h: HealthReport): void {
+    if (!this.consoleOn || this.loggedBoundaries.has(boundary)) return;
+    this.loggedBoundaries.add(boundary);
+    logHealth(this.n.console, h);
+  }
+
+  /** All registries, versioned, for `status` and the snapshot. */
+  registries(): Record<string, unknown> {
+    return {
+      version: REGISTRY_VERSION,
+      attribution: { stampFormatVersion: STAMP_FORMAT_VERSION, acceptedStampVersions: [...ACCEPTED_STAMP_VERSIONS], entries: [...this.stamps.values()].map((x) => ({ ...x })).sort((a, b) => a.mfe.localeCompare(b.mfe)) },
+      contracts: {
+        manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
+        errors: [...this.manifestErrors],
+      },
+      eventSources: this.hookCoverage(),
+      sinks: this.transport.summary(),
+      policy: this.policy.summary(),
+      adapters: this.adapters.map((a) => ({ name: a.name, version: a.version ?? null, resolveOwner: typeof a.resolveOwner === 'function', resolveFromDom: typeof a.resolveFromDom === 'function', summarizeFirstError: typeof a.summarizeFirstError === 'function' })),
+      redaction: redactionPolicySummary(),
+      bridge: this.bridge ? { protocol: BRIDGE_PROTOCOL, acceptedWireVersions: [...ACCEPTED_BRIDGE_WIRE_VERSIONS], origins: [...this.bridge.origins].sort(), accepted: this.bridge.accepted, dropped: this.bridge.dropped, droppedBy: { ...this.bridgeDrops }, mixedVersion: this.bridgeMixedVersions } : null,
+      budgets: { ...this.budgets, maxEventDepth: this.maxEventDepth, maxStackDepth: this.maxStackDepth, stackOverflowSkips: this.stackOverflowSkips, watermark: this.watermark },
+    };
+  }
+
+  snapshot(phase: 'snapshot' | 'end' = 'snapshot', light = false): Snapshot {
+    if (!light) {
+      const was = this.exporting; this.exporting = true;
+      try { this.checkpoint('snapshot'); this.scanStyles(); this.cardUnstamped(); } finally { this.exporting = was; }
+    }
+    this.resolvePendingCauses();
     const trail = this.trail.toArray().map((t) => ({ ...t }));
     const lastWriterByResource: Record<string, WriterEntry[]> = {};
     for (const [k, v] of this.lastWriters) lastWriterByResource[k] = v.map((x) => ({ ...x }));
@@ -1248,7 +1871,8 @@ export class Crosshairs {
     const mfes: Record<string, MfeState> = {};
     for (const [k, v] of this.mfes) mfes[k] = { ...v };
     const body = {
-      schemaVersion: 1 as const, env: this.env, bootPhase: this.bootPhase, zoneDetectedAtSeq: this.zoneDetectedAtSeq, frozen: this.frozen, seq: this.seq,
+      schemaVersion: ARTIFACT_SCHEMA_VERSION, envelope: this.envelope(), env: this.env, bootPhase: this.bootPhase, zoneDetectedAtSeq: this.zoneDetectedAtSeq, frozen: this.frozen, seq: this.seq,
+      trailCapacity: TRAIL_CAPACITY, trailDropped: this.trail.evicted, trailTruncated: this.trail.evicted > 0,
       mfes, remotes: [...this.remotes.values()].map((d) => (this.fnBuildIds.has(d.mfe) ? { ...d, buildId: this.fnBuildIds.get(d.mfe)!, buildIdSource: 'fn-meta' as const } : { ...d })), trail, lastWriterByResource, governanceViolationsByResource,
       cards: { ...this.cards }, redCards: this.redCards.map((x) => ({ ...x })),
       incident: this.incident ? { incidentId: this.incident.incidentId, causalityStatus: this.incident.causalityStatus, card: this.incident.card } : null,
@@ -1256,28 +1880,47 @@ export class Crosshairs {
       hooks: this.hooks.map((h) => ({ target: h.name, state: h.state })),
       coverage: this.coverage(),
       profiler: JSON.parse(boundedProfiler(this.profiler)),
+      registries: this.registries(),
+      compliance: this.compliance(),
+      detected: this.detector.list(),
+      flushes: { count: this.flushCount, byReason: { ...this.flushReasons }, lastExportedSeq: this.lastExportedSeq },
     };
     const memoryBytes = estimateBytes(body);
-    return redactArtifact({ ...body, telemetry: this.telemetry(memoryBytes) }) as Snapshot;
+    // Everything in this snapshot is now exported: evicting it later is not a loss.
+    this.lastExportedSeq = this.seq;
+    const latest = this.health(phase, memoryBytes);
+    return withBoundary('export', () => redactArtifact({ ...body, telemetry: this.telemetry(memoryBytes), health: { start: this.healthStart ?? latest, latest } })) as Snapshot;
   }
 
-  incidentArtifact(): Incident | null { return this.incident ? redactArtifact(this.incident) : null; }
+  incidentArtifact(): Incident | null { return this.incident ? withBoundary('export', () => redactArtifact(this.incident!)) : null; }
 
-  private async postSink(kind: 'flush' | 'incident', body: unknown): Promise<boolean> {
-    const f = this.n.fetch;
-    if (!f) return false;
-    const base = this.opts.sinkUrl ?? '/__crosshairs';
+  /** Compact status for `window.__CROSSHAIRS__.status()` (developer in-browser inspection). */
+  status() {
+    const h = this.health('snapshot');
+    return withBoundary('console', () => redactArtifact({
+      envelope: this.envelope(), active: this.active, bootStatus: h.bootStatus.status, degraded: h.degraded, degradedReasons: h.degradedReasons,
+      cards: { ...this.cards }, incident: this.incident?.incidentId ?? null, hookCoverage: h.hookCoverage, droppedEvents: h.droppedEvents,
+      sinks: this.transport.summary().sinks.map((x) => ({ name: x.name, state: x.state, sent: x.sent, failures: x.failures })),
+      compliance: this.compliance(),
+    }));
+  }
+
+  /**
+   * Flush to every enabled sink (route change, watermark, size, crash, hidden, logout or manual).
+   * Resolves true when the snapshot was delivered to every sink (bounded wait), false otherwise. Never rejects.
+   */
+  async flush(reason = 'manual'): Promise<boolean> {
+    if (!this.active && this.bootStatus === 'killed') return false;
     try {
-      const res = await f(`${base}/${kind}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: serializeArtifact(redactArtifact(body)) });
-      return res.ok;
+      const snap = this.snapshot();
+      this.flushCount++; this.flushReasons[reason] = (this.flushReasons[reason] ?? 0) + 1;
+      const queued = this.transport.enqueue('flush', snap, { id: `${snap.envelope.sessionId}:${snap.envelope.instance.instanceId}:${snap.seq}`, seq: snap.seq, eventCount: snap.trail.length });
+      if (this.incident && reason === 'manual') this.transport.enqueue('incident', this.incident, { id: this.incident.incidentId, seq: this.seq, eventCount: this.incident.trail.length });
+      if (!queued) return false;
+      const before = this.transport.sinks.reduce((n, x) => n + x.undelivered, 0);
+      const settled = await this.transport.settle(5000);
+      return settled && this.transport.sinks.reduce((n, x) => n + x.undelivered, 0) === before;
     } catch { return false; }
-  }
-
-  /** Dev sink: POST /__crosshairs/flush (and the frozen incident, if any). */
-  async flush(): Promise<boolean> {
-    const ok = await this.postSink('flush', this.snapshot());
-    if (this.incident) await this.postSink('incident', this.incident);
-    return ok;
   }
 
   /** SIT sink: browser download of the snapshot. */
@@ -1290,6 +1933,37 @@ export class Crosshairs {
     } catch { /* non-DOM */ }
     return text;
   }
+}
+
+/** Validates an untrusted crosshairs.manifest.json. Returns a cleaned copy, or null with a reason. */
+export function validateManifest(input: unknown, err: (e: string) => void): CrosshairsManifest | null {
+  const m = input as Record<string, any>;
+  if (!m || typeof m !== 'object' || Array.isArray(m)) { err('manifest is not an object'); return null; }
+  if (typeof m.mfe !== 'string' || !/^[A-Za-z0-9@/._-]{1,80}$/.test(m.mfe)) { err('manifest has no valid mfe'); return null; }
+  if (typeof m.ownerTeam !== 'string' || !m.ownerTeam.trim()) { err(`${m.mfe}: manifest has no ownerTeam`); return null; }
+  const mv = m.manifestVersion === undefined ? 1 : m.manifestVersion;
+  if (!Number.isInteger(mv) || mv < 1) { err(`${m.mfe}: invalid manifestVersion`); return null; }
+  if (mv > 1) err(`${m.mfe}: manifestVersion ${mv} is newer than this runtime reads (1); unknown fields ignored`);
+  const strs = (xs: unknown, what: string) => {
+    if (xs === undefined) return undefined;
+    if (!Array.isArray(xs)) { err(`${m.mfe}: ${what} is not an array`); return []; }
+    const ok = xs.filter((x) => typeof x === 'string' && x.length <= 300).slice(0, 500);
+    if (ok.length !== xs.length) err(`${m.mfe}: ${xs.length - ok.length} invalid ${what} entr${xs.length - ok.length === 1 ? 'y' : 'ies'} dropped`);
+    return ok as string[];
+  };
+  const out: CrosshairsManifest = { mfe: m.mfe, ownerTeam: m.ownerTeam.slice(0, 60) };
+  if (typeof m.buildId === 'string') out.buildId = m.buildId.slice(0, 80);
+  if (m.approved && typeof m.approved === 'object') out.approved = { read: strs(m.approved.read, 'approved.read'), write: strs(m.approved.write, 'approved.write') };
+  const wg = strs(m.watchGlobals, 'watchGlobals'); if (wg) out.watchGlobals = wg.filter((x) => /^[A-Za-z_$][A-Za-z0-9_$]{0,80}$/.test(x));
+  if (m.css && typeof m.css === 'object') out.css = { ...(typeof m.css.scopePrefix === 'string' ? { scopePrefix: m.css.scopePrefix.slice(0, 40) } : {}), ...(Array.isArray(m.css.tokens) ? { tokens: strs(m.css.tokens, 'css.tokens') } : {}) };
+  const mw = strs(m.multiWriter, 'multiWriter'); if (mw) out.multiWriter = mw;
+  if (mv !== 1) out.manifestVersion = mv;
+  if (m.escalation && typeof m.escalation === 'object') out.escalation = { ...(typeof m.escalation.owner === 'string' ? { owner: m.escalation.owner.slice(0, 60) } : {}), ...(typeof m.escalation.channel === 'string' ? { channel: m.escalation.channel.slice(0, 80) } : {}) };
+  if (m.fixTemplates && typeof m.fixTemplates === 'object') {
+    out.fixTemplates = {};
+    for (const [k, v] of Object.entries(m.fixTemplates).slice(0, 20)) if (typeof v === 'string') out.fixTemplates[k] = v.slice(0, 300);
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ helpers
@@ -1348,20 +2022,4 @@ function estimateBytes(v: unknown, depth = 0): number {
   return n;
 }
 
-/** Deterministic serialization of collector artifacts (sorted keys). Input is collector-owned, already redacted. */
-export function serializeArtifact(v: unknown): string {
-  return JSON.stringify(sortKeys(v), null, 2);
-}
-
-export function sortKeys(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(sortKeys);
-  if (v && typeof v === 'object') {
-    const o: Record<string, unknown> = {};
-    for (const k of Object.keys(v as object).sort()) {
-      const x = (v as Record<string, unknown>)[k];
-      if (x !== undefined) o[k] = sortKeys(x);
-    }
-    return o;
-  }
-  return v;
-}
+export { serializeArtifact, sortKeys } from './serialize.js';

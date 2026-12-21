@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 (21 Dec 2026)
+
+A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.
+
+- Identity envelope on every snapshot, incident, health report and CLI output: per-tab `sessionId`, per-load `instanceId`, `journeyId`, monotonic `seq`, environment, runtime version and up to 8 correlation keys. Session-qualified incident ids.
+- Collector health report at session start and end (`status()`, `crosshairs status`): boot status, hook coverage per seam (`installed`, `zone-chained`, `rechained`, `lost`, `tripped`), dropped events, queue depth, sink failures, redaction removals per boundary, unknown attribution by cause, memory and hook latency against budgets. Degraded evidence is said out loud in the console and fails the invariants unless a test tolerates it.
+- Flush lifecycle: watermark export before ring eviction, SPA route changes, `visibilitychange`/`pagehide` with a `sendBeacon` drain, crash flush, `logout()` that drains before auth is cleared and then rotates the session.
+- Ring buffer raised to 200 events with `trailTruncated`/`trailDropped`; bounded retry queue (8 payloads, 3 retries with backoff, error classes, undelivered counter).
+- Registries for attribution stamps, manifests, sinks, policy, adapters and redaction. Sinks are named; external and UAT sinks stay blocked until `optIn` and `approvedBy` are set; `dataClass: 'metadata'` strips values.
+- Policy modes `observe`, `warn`, `report` per rule and environment (no enforce mode). Every violation has a stable fingerprint, a policy mode and an escalation owner. Causal-chain findings belong to the writer.
+- Compile-time coverage: versioned stamps (`sv`, `pv`) from the build plugin; remotes loaded without stamps become a Yellow `unstamped-remote` finding for the platform team; unknown attribution is classified (untagged MFE, async boundary, Zone, third-party script, stylesheet, checkpoint diff, bridge frame).
+- Kill switch: config, `window.__CROSSHAIRS_KILL__`, `localStorage['crosshairs:kill']`, or a remote flag polled once. Seam families that keep throwing are restored (`tripped`). `boot()` can no longer break the host.
+- Bridge wire version 2 with origin, source, size, sequence and schema checks, and drop counters; version 1 frames are still read.
+- Passive detection of frameworks, the Module Federation runtime and common analytics and APM scripts.
+- Dev middleware: per-session, per-instance store with append-only event history, gap accounting, dedupe of older flushes, migration on receipt, index, CORS allowlist and an opt-in read-only artifacts endpoint.
+- CLI: new `report`, `compliance`, `coverage`, `incidents`, `journey`, `diff`, `map`, `tail`, `status`, `dashboard`, `manifest --check`, `init`, `doctor`, `collector`, `request`, `--ticket` and `--strict`; documented exit codes 0 to 5; `schemas/cli.schema.json`.
+- Runtime helpers `crosshairsGate()` and `migrateArtifact()`.
+- React adapter: stricter DOM resolution so writes from a non-React remote aren't blamed on the React host.
+- Sandbox: a fourth remote built without the plugin (`remote-legacy`, port 4106), a kill-switch flag, a logout button, 0.5.0 browser tests, and a live-examples recorder that feeds every package README.
+
 ## 0.2.0 (20 Dec 2026)
 
 First full release of CrosshairsJS (MVP 1). This tag replaces an earlier v0.2.0 tag that had no `crosshairs explain`.

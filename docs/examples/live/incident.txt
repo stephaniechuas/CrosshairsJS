@@ -1,0 +1,25 @@
+$ npx crosshairs incident inc-0045-1be9d91e
+inc-0045-1be9d91e  TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+  session s-1be9d91ee17f8119 · journey checkout · fingerprint fp-018818cd33ee
+  source=window.error mfe=remote-angular fn=remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal component=CheckoutComponent (exact)
+  causalityStatus=confirmed card=red enforceable=true
+  CONFIRMED: remote-react (team-cart, build unknown) cross-mfe-clobber on storage::local::shared:prefs
+    writer fn remote-react::src/Cart.tsx#Cart.savePrefsUsd in Cart at seq 43
+    victim remote-angular journey CheckoutComponent read at seq 44
+
+  Last events before freeze:
+    #34 lifecycle.detected  mfe=?
+    #35 lifecycle.detected  mfe=?
+    #36 lifecycle.mount mfe::remote-angular mfe=remote-angular
+    #37 storage.read storage::local::shared:prefs mfe=remote-angular after=null
+    #38 storage.write storage::local::shared:prefs mfe=remote-angular after={"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}
+    #39 css.define css-var::--ra-accent mfe=remote-angular after=#0a7d32
+    #40 css.rule css-rule::remote-angular::button mfe=remote-angular [yellow:css-selector-bleed] after=button
+    #41 message.send message::MessagePort mfe=host after=null
+    #42 storage.read storage::local::shared:prefs mfe=remote-react after={"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}
+    #43 storage.write storage::local::shared:prefs mfe=remote-react [yellow:cross-mfe-clobber] after={"currency":"USD","locale":"en-SG"}
+    #44 storage.read storage::local::shared:prefs mfe=remote-angular after={"currency":"USD","locale":"en-SG"}
+    #45 error.window.error mfe::remote-angular mfe=remote-angular [red:causal-chain] after=TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+
+  Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+# exit code 0

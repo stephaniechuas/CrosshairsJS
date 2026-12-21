@@ -15,6 +15,10 @@ export interface TransformOptions {
 
 type Node = any;
 
+/** Build-plugin release and the stamp format it writes (see @crosshairsjs/runtime version contract). */
+export const PLUGIN_VERSION = '0.5.0';
+export const STAMP_FORMAT_VERSION = 1;
+
 const SCHEDULERS = new Set(['setTimeout', 'setInterval', 'queueMicrotask', 'requestAnimationFrame']);
 /** Inline callbacks handed to these React hooks run outside the component's own frame (commit phase). */
 const HOOKS = new Set(['useEffect', 'useLayoutEffect', 'useInsertionEffect', 'useCallback', 'useMemo']);
@@ -175,9 +179,12 @@ export function transformSource(code: string, opts: TransformOptions): { code: s
 
   visitBody(ast.program, []);
   if (!count) return null;
-  const base = JSON.stringify({ mfe: opts.mfe, ownerTeam: opts.ownerTeam, buildId: opts.buildId });
+  // Stamp format 1: `sv` (stamp format) and `pv` (plugin version) ride on the shared base object (no per-function
+  // cost), and every instrumented module registers itself once, which seeds the runtime attribution registry.
+  const base = JSON.stringify({ mfe: opts.mfe, ownerTeam: opts.ownerTeam, buildId: opts.buildId, sv: STAMP_FORMAT_VERSION, pv: PLUGIN_VERSION });
   const prelude =
     `const __cxBase = ${base};\n` +
+    `try { ((globalThis as any).__CROSSHAIRS_STAMPS__ = (globalThis as any).__CROSSHAIRS_STAMPS__ || []).push(__cxBase); } catch (e) {}\n` +
     `const __cxW = (f${any}, m${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP__; if (w) return w(f, m); try { Object.defineProperty(f, Symbol.for('crosshairs.fnMeta'), { value: m, configurable: true }); } catch (e) {} return f; };\n` +
     `const __cxM = (C${any}, ms${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP_METHODS__; if (w) w(C, ms); };\n` +
     `const __cxB = (f${any}) => { const b = (globalThis as any).__CROSSHAIRS_BIND__; return b ? b(f) : f; };\n`;

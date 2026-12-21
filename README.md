@@ -4,26 +4,34 @@ CrosshairsJS helps teams debug failures that cross independently deployed Module
 
 It aims to tag all functions and resources at compile time and collects observations at runtime seams that are hard to trace with repository search alone: Web Storage, Cache Storage, window globals, shared CSS, events, and async handoffs. Developers use its local artifacts and CLI to find root causes; platform teams use its Info, Yellow, and Red governance findings to identify risky cross-team behavior; coding agents can inspect the same redacted, bounded evidence.
 
-**Scope:** Local development and system integration testing (SIT) only. Crosshairs runs in the browser and local test harness; it does not send traces to an external recording service. Instrumentation is compiled out of preprod, UAT, and production. It is not a production monitoring service, and an in-page GUI is out of scope for this version.
+**Scope:** Local development, system integration testing (SIT) and, with an approved sink, UAT. Instrumentation is compiled out of preprod and production builds. Data stays in the browser and your own dev server or collector; an external sink is blocked until someone approves it by name. It is not a production monitoring service, and an in-page GUI is out of scope.
 
-Version 0.2.0 (see `CHANGELOG.md`). Includes `crosshairs explain`, which turns an incident into a plain-language explanation with a suggested fix, without an LLM.
+Version 0.5.0 (see `CHANGELOG.md`). The decisions, assumptions, error handling and spec mapping behind this release are in [docs/0.5.0-decisions.md](docs/0.5.0-decisions.md).
+
+## What's new in 0.5.0
+
+- **It tells you how good its evidence is.** Every session has a health report: which hooks are installed or chained through Zone.js, how many events were dropped, how much attribution is unknown and why. Degraded evidence is said out loud instead of looking like a clean run.
+- **Findings across sessions, not one tab.** Each record carries an identity envelope (session, page load, journey, sequence). The dev middleware keeps every session, and `crosshairs report`, `compliance` and `dashboard` group findings by team and fingerprint with a status: new, recurring, resolved or quiet.
+- **Remotes that skipped the build plugin are visible.** They become an `unstamped-remote` finding for the platform team, and `crosshairs doctor` checks a team's build before it ships.
+- **Safer to run anywhere near real users.** A kill switch, seam circuit breakers, a `boot()` that can't break the host, named sinks with egress approval, and redaction counted at every boundary.
+- **Tickets, not just traces.** `explain --ticket` and `report --ticket` print a paste-ready ticket with the owning team, fix location, evidence and a dedupe key.
 
 ## Packages
 
 | Package | What it does |
 |---|---|
-| `@crosshairsjs/runtime` | `window.__CROSSHAIRS__` collector: pre-mount `boot()`, seam hooks (Web Storage, Cache Storage, window globals, CSS incl. `adoptedStyleSheets`/`insertRule`/open shadow roots, CustomEvent dispatch, timers/microtasks/rAF/`then`, MessagePort/BroadcastChannel/Worker sends), 150-event ring buffer, 5-entry `lastWriterByResource`, sticky `governanceViolationsByResource`, Info/Yellow/Red cards, first-error freeze, `causalityStatus`, `attributionConfidence`, coverage block, overhead telemetry, manifest normalizer, `crosshairs:v1` bridge, `assertCrosshairsInvariants` |
+| `@crosshairsjs/runtime` | `window.__CROSSHAIRS__` collector (0.5.0 adds the identity envelope, health report, flush lifecycle, sinks with egress approval, policy modes, fingerprints, registries, kill switch, `crosshairsGate` and `migrateArtifact`): pre-mount `boot()`, seam hooks (Web Storage, Cache Storage, window globals, CSS incl. `adoptedStyleSheets`/`insertRule`/open shadow roots, CustomEvent dispatch, timers/microtasks/rAF/`then`, MessagePort/BroadcastChannel/Worker sends), 200-event ring buffer, 5-entry `lastWriterByResource`, sticky `governanceViolationsByResource`, Info/Yellow/Red cards, first-error freeze, `causalityStatus`, `attributionConfidence`, coverage block, overhead telemetry, manifest normalizer, `crosshairs:v1` bridge, `assertCrosshairsInvariants` |
 | `@crosshairsjs/build-plugin` | unplugin AST transform (Rsbuild/Rspack, webpack, esbuild/Angular CLI). Stamps `mfe, ownerTeam, buildId, file, line, symbol, enclosingComponent` (+ optional 8-char SHA-1 `bodyHash`), wraps functions, Angular methods, inline React hook callbacks and JSX event handlers, and scheduling callbacks. Defines `__CROSSHAIRS_ENABLED__` and swaps adapters for no-ops when disabled. Rsbuild: `pluginCrosshairs()` from `@crosshairsjs/build-plugin/rsbuild` |
 | `@crosshairsjs/react-adapter` | `MfeProfilerBoundary` (`<Profiler id={mfe}>` + mount epochs), `CrosshairsBoundary` (`componentDidCatch` freeze with componentStack and a per-prop budgeted fiber summary), React 18/19 owner lookup, `__reactFiber$*` DOM walk |
 | `@crosshairsjs/angular-adapter` | Team-owned template: `provideCrosshairs()` ErrorHandler, `crosshairsMount/Unmount` epochs, `runInMfe`, overlay container ownership, DOM-to-component resolution |
-| `@crosshairsjs/dev-middleware` | `POST /__crosshairs/flush` and `/__crosshairs/incident`: re-redacts, validates against the schemas, sorts keys, writes `.crosshairs/latest.json`, `incident-latest.json` and `incidents/<id>.json` |
-| `@crosshairsjs/cli` | `crosshairs impact <target> [--depth N] [--no-ownership]`, `crosshairs incident [latest\|<id>]`, `crosshairs explain [latest\|<id>]`, `crosshairs explain --cards`, `crosshairs reset --yes`, `--json` (cliSchemaVersion 1) |
+| `@crosshairsjs/dev-middleware` | `POST /__crosshairs/flush` and `/__crosshairs/incident`: re-redacts, migrates 0.2.0 artifacts, validates, dedupes, and keeps `latest.json`, `incidents/<id>.json`, one snapshot per page load under `sessions/`, append-only event history and `index.json` |
+| `@crosshairsjs/cli` | Per incident: `incident`, `explain [--ticket]`, `coverage`, `tail`, `impact`, `map`. Fleet: `report`, `compliance`, `incidents`, `journey`, `diff`, `status`, `dashboard`. Teams: `manifest --check`, `init`, `doctor`. Hosted: `collector`, `request`. `--json` (cliSchemaVersion 2), `--strict` |
 
-For CLI command details and example outputs, see the [CLI README](packages/cli/README.md).
+Each package README has real `npx` commands with output recorded live in Chromium from the sandbox. For every CLI command and example output, see the [CLI README](packages/cli/README.md).
 
 The runtime also exports `crosshairsFederationPlugin()`, a Module Federation 2 runtime plugin (`runtimePlugins`) that attaches to every container the MF runtime initializes, MF1 `remoteEntry.js` and MF2 `mf-manifest.json` remotes alike.
 
-Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 2020-12, `additionalProperties: false`, trail capped at 150, previews at 120 chars) and `schemas/crosshairs.manifest.schema.json`.
+Schemas: `schemas/latest.schema.json` and `schemas/incident.schema.json` (schemaVersion 2: Draft 2020-12, `additionalProperties: false`, trail capped at 200, previews at 120 chars), `schemas/explain.schema.json` and `schemas/cli.schema.json` (cliSchemaVersion 2), and `schemas/crosshairs.manifest.schema.json`. The 0.2.0 schemas are kept in `schemas/v1/`.
 
 ## How each invariant is enforced
 
@@ -40,15 +48,17 @@ Schemas: `schemas/latest.schema.json`, `schemas/incident.schema.json` (Draft 202
 ```bash
 pnpm install
 pnpm build                       # all six packages
-pnpm test:unit                   # vitest: 101 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
+pnpm test:unit                   # vitest: 145 unit and integration tests (jsdom, incl. Zone.js loaded after boot)
 pnpm sandbox:build               # Rsbuild, three times: dist-on (dev, always on), dist-sit (sit, opt-in; used by the browser tests) and dist-off (stripped)
 cd examples/mf-sandbox
 npx playwright install chromium  # one time
-npx playwright test              # 16 build-gating + 30 SIT tests (starts node server.mjs on :4100-:4105)
+npx playwright test              # 19 build-gating + 40 SIT tests (starts node server.mjs on :4100-:4106)
 npx playwright test -c playwright.off.config.ts   # the disabled build in a browser
+LIVE_EXAMPLES=1 npx playwright test --project=tools tests/tools/live-examples.spec.ts   # re-record the README examples
+node ../../scripts/update-readme-live.mjs
 ```
 
-Ports: host 4100, Cart remote (React, MF1) 4101, Checkout remote (Angular, MF1) 4102, bridge frames 4103 (allowlisted) and 4104 (not allowlisted), Wishlist remote (React, MF2) 4105.
+Ports: host 4100, Cart remote (React, MF1) 4101, Checkout remote (Angular, MF1) 4102, bridge frames 4103 (allowlisted) and 4104 (not allowlisted), Wishlist remote (React, MF2) 4105, Legacy remote (plain DOM, MF1, built without the plugin) 4106.
 
 Rsbuild setup for one MFE:
 
@@ -69,14 +79,17 @@ npx crosshairs impact storage::local::shared:prefs --depth 2
 npx crosshairs explain latest
 ```
 
-## Results (20 Dec 2026, Chromium 161 headless)
+## Results (21 Dec 2026, 0.5.0, Chromium 161 headless)
 
 | Suite | Result |
 |---|---|
-| Unit and integration (vitest) | 101 / 101 pass |
-| Build gating (bundle markers, on vs off) | 16 / 16 pass |
-| Playwright SIT (P0 suite, page.clock, page.route, storageState, CDP, invariants in afterEach) | 30 / 30 pass, three consecutive runs |
+| Unit and integration (vitest) | 145 / 145 pass |
+| Build gating (bundle markers, on vs off, stamps, kill flag, legacy opt-out) | 19 / 19 pass |
+| Playwright SIT (P0 suite plus the 0.5.0 specs; invariants and collector health asserted in `afterEach`) | 40 / 40 pass, three consecutive runs |
 | Disabled build in a browser | 1 / 1 pass |
+| Live examples recorder (opt-in) | 1 / 1 pass |
+
+Only Chromium is tested. Firefox and WebKit are expected to work with the degradations listed in [docs/0.5.0-decisions.md](docs/0.5.0-decisions.md#browser-matrix).
 
 ## Sandbox scenarios
 
@@ -112,4 +125,7 @@ React 18 host on Rsbuild with Module Federation 2, loading every remote through 
 - Cache reads and writes after an `await` inherit the context of the code that opened that cache (`inherited`).
 - CSS reads are seen only through `getPropertyValue` on custom properties. Class collisions compare property values on the exact same selector.
 - Closed shadow roots are counted, not inspected. Cross-origin stylesheets are counted, not read.
-- MVP 2 items (DevTools panel, overlay HUD, Vue/Svelte/Lit adapters) are out of scope.
+- Each tab is its own session; two tabs racing on the same `localStorage` key are two sessions in the fleet views, not one merged trail.
+- `sendBeacon` at `pagehide` can't confirm delivery; the end-of-session health says `drainConfirmed: false`.
+- `resolved` in `crosshairs report` needs the writer's `buildId` to change. Remotes built without a `buildId` stay `quiet` instead.
+- MVP 2 items (DevTools panel, overlay HUD, Vue/Svelte/Lit adapters) are out of scope. Vue and Svelte are detected, not instrumented.

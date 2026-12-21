@@ -1,0 +1,14 @@
+$ npx crosshairs explain inc-0045-1be9d91e --ticket --manifests .
+[Crosshairs] Confirmed cause of TypeError in remote-angular: remote-react cross-mfe-clobber on localStorage key "shared:prefs"
+
+Team: team-cart
+What happened: remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal. remote-react (team-cart) wrote localStorage key "shared:prefs" 55 ms earlier: currency changed from an object with code, symbol to the string "USD". remote-angular then read that value in the same chain of calls.
+Violated contract: crosshairs.manifest.json of remote-react: cross-mfe-clobber on storage::local::shared:prefs (sub-key currency)
+Suggested fix location: src/Cart.tsx:29 (Cart.savePrefsUsd). How to fix is the owning team's call.
+Option: Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+Option: Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+Evidence:
+- incidents/inc-0045-1be9d91e.json (session s-1be9d91ee17f8119, journey checkout)
+Dedupe key: fp-018818cd33ee
+Reproduce offline: npx crosshairs explain inc-0045-1be9d91e
+# exit code 0

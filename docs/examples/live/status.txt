@@ -1,0 +1,19 @@
+$ npx crosshairs status
+Session s-97b687f2fc3b3898 · journey browse · instance i-1deedb6089ba7a6d (load 1) · sit · runtime 0.5.0 · seq 61
+Start: boot installed (pre-mount)
+  hooks: 31 installed
+  dropped 0 (ring 0, queue 0, redaction 0) · queue 0/8
+  unknown attribution 0/0 (0%)
+  hook p50 0ms / p95 0ms (budget 0.5/3) · memory 1086B of 1000000B
+  sink dev (enabled): 0 failed attempt(s), 0 undelivered
+Latest: boot installed (pre-mount)
+  hooks: 26 installed, 5 zone-chained
+    zone-chained: Promise.then, queueMicrotask, requestAnimationFrame, setInterval, setTimeout
+  dropped 0 (ring 0, queue 0, redaction 0) · queue 0/8
+  unknown attribution 8/21 (38.1%): async-boundary 1, unattributed-stylesheet 4, untagged-mfe 3
+  hook p50 0ms / p95 0.5ms (budget 0.5/3) · memory 74164B of 1000000B
+  sink dev (enabled): 0 failed attempt(s), 0 undelivered
+  redaction removed/truncated: record 0/2
+
+Registries v1: 4 stamped MFE(s), 4 manifest(s), 1 sink(s), 2 adapter(s), policy builtin, redaction builtin
+# exit code 0

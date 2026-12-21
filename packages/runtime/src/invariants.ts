@@ -1,6 +1,7 @@
 import type { Snapshot, Incident } from './types.js';
 import { MAX_PREVIEW, isSensitiveKey } from './redact.js';
 import { TRAIL_CAPACITY } from './collector.js';
+import { ARTIFACT_SCHEMA_VERSION } from './version.js';
 
 export interface InvariantOptions {
   /** Raw secret values planted by a test; none may appear anywhere in the artifacts. */
@@ -8,6 +9,11 @@ export interface InvariantOptions {
   maxEventDepth?: number;
   /** Set when the test intentionally triggers violations of a given rule (they must then be recorded). */
   incident?: Incident | null;
+  /**
+   * Health conditions that fail the invariants unless tolerated: droppedEvents > 0, a budget exceeded,
+   * or the session marked degraded. A test that provokes one on purpose says so here.
+   */
+  tolerate?: { droppedEvents?: boolean; budgetExceeded?: boolean; degraded?: boolean };
 }
 
 export interface InvariantResult { ok: boolean; failures: string[] }
@@ -19,7 +25,13 @@ export interface InvariantResult { ok: boolean; failures: string[] }
  */
 export function checkCrosshairsInvariants(s: Snapshot, opts: InvariantOptions = {}): InvariantResult {
   const f: string[] = [];
-  if (s.schemaVersion !== 1) f.push(`schemaVersion must be 1, got ${s.schemaVersion}`);
+  if (s.schemaVersion !== ARTIFACT_SCHEMA_VERSION) f.push(`schemaVersion must be ${ARTIFACT_SCHEMA_VERSION}, got ${s.schemaVersion}`);
+  // Identity envelope.
+  const env = s.envelope;
+  if (!env || typeof env.sessionId !== 'string' || typeof env.journeyId !== 'string' || typeof env.instance?.instanceId !== 'string') f.push('identity envelope missing or incomplete');
+  else if (env.seq !== s.seq) f.push(`envelope.seq ${env.seq} != snapshot seq ${s.seq}`);
+  if (opts.incident && opts.incident.envelope?.sessionId !== env?.sessionId) f.push('incident envelope sessionId differs from the snapshot');
+  if (s.trailTruncated !== (s.trailDropped > 0)) f.push('trailTruncated disagrees with trailDropped');
   if (s.trail.length > TRAIL_CAPACITY) f.push(`trail exceeds ${TRAIL_CAPACITY} entries (${s.trail.length})`);
 
   // Monotonic sequence ids.
@@ -67,11 +79,29 @@ export function checkCrosshairsInvariants(s: Snapshot, opts: InvariantOptions = 
   for (const k of surfaces) if (!['active', 'partial', 'unavailable'].includes(s.coverage?.[k] as string)) f.push(`coverage.${k} missing`);
   if (!Array.isArray(s.coverage?.limitations)) f.push('coverage.limitations missing');
 
+  // Every violation is attributable, durable and deduplicable.
+  for (const v of Object.values(s.governanceViolationsByResource).flat()) {
+    if (!v.fingerprint) f.push(`violation ${v.rule} at seq ${v.seq} has no fingerprint`);
+    if (!v.policyMode) f.push(`violation ${v.rule} at seq ${v.seq} has no policy mode`);
+  }
+
+  // Collector health (the report must exist; drops, budgets and degradation fail unless tolerated).
+  const h = s.health?.latest;
+  if (!h || !s.health?.start) f.push('health report missing');
+  else {
+    if (h.envelope.sessionId !== env?.sessionId) f.push('health report envelope differs from the snapshot');
+    if (!opts.tolerate?.droppedEvents && h.droppedEvents.total > 0) f.push(`collector dropped ${h.droppedEvents.total} event(s) (ring ${h.droppedEvents.ringOverflow}, queue ${h.droppedEvents.queueOverflow}, redaction ${h.droppedEvents.redactionFailure})`);
+    if (!opts.tolerate?.budgetExceeded && (h.hookLatency.budgetExceeded || h.memory.budgetExceeded)) f.push('health budgetExceeded');
+    if (!opts.tolerate?.degraded && h.degraded) f.push(`evidence degraded: ${h.degradedReasons.join('; ')}`);
+  }
+
   // Overhead telemetry budgets.
   const t = s.telemetry;
-  if (t.hookLatencyMs.p50 > t.budgets.p50Ms) f.push(`hook p50 ${t.hookLatencyMs.p50}ms > budget ${t.budgets.p50Ms}ms`);
-  if (t.hookLatencyMs.p95 > t.budgets.p95Ms) f.push(`hook p95 ${t.hookLatencyMs.p95}ms > budget ${t.budgets.p95Ms}ms`);
-  if (t.memoryBytes > t.budgets.memoryBytes) f.push(`collector memory ${t.memoryBytes}B > budget ${t.budgets.memoryBytes}B`);
+  if (!opts.tolerate?.budgetExceeded) {
+    if (t.hookLatencyMs.p50 > t.budgets.p50Ms) f.push(`hook p50 ${t.hookLatencyMs.p50}ms > budget ${t.budgets.p50Ms}ms`);
+    if (t.hookLatencyMs.p95 > t.budgets.p95Ms) f.push(`hook p95 ${t.hookLatencyMs.p95}ms > budget ${t.budgets.p95Ms}ms`);
+    if (t.memoryBytes > t.budgets.memoryBytes) f.push(`collector memory ${t.memoryBytes}B > budget ${t.budgets.memoryBytes}B`);
+  }
 
   // Collector containment: errors are recorded, never thrown (presence is allowed; shape is checked).
   for (const ie of s.instrumentationErrors) if (typeof ie.hook !== 'string') f.push('malformed instrumentationErrors entry');

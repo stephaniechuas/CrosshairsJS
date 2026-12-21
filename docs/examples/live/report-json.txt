@@ -1,0 +1,512 @@
+$ npx crosshairs report --json
+{
+  "byTeam": [
+    {
+      "findings": 3,
+      "info": 0,
+      "mfes": [
+        "remote-react"
+      ],
+      "red": 1,
+      "team": "team-cart",
+      "yellow": 2
+    },
+    {
+      "findings": 4,
+      "info": 1,
+      "mfes": [
+        "remote-wishlist"
+      ],
+      "red": 0,
+      "team": "team-wishlist",
+      "yellow": 3
+    },
+    {
+      "findings": 1,
+      "info": 0,
+      "mfes": [
+        "remote-angular"
+      ],
+      "red": 0,
+      "team": "team-checkout",
+      "yellow": 1
+    },
+    {
+      "findings": 1,
+      "info": 0,
+      "mfes": [
+        "remote-legacy"
+      ],
+      "red": 0,
+      "team": "team-platform",
+      "yellow": 1
+    }
+  ],
+  "cliSchemaVersion": 2,
+  "filters": {
+    "all": false,
+    "rule": null,
+    "team": null,
+    "writer": null
+  },
+  "kind": "report",
+  "omittedByMode": 0,
+  "rows": [
+    {
+      "card": "red",
+      "confirmedIncidents": 2,
+      "escalationOwner": "team-cart",
+      "evidence": [
+        {
+          "file": "sessions/s-1be9d91ee17f8119/i-ae0c04c25569b8d7.json",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "journeyId": "checkout",
+          "seq": 45,
+          "sessionId": "s-1be9d91ee17f8119"
+        },
+        {
+          "file": "sessions/s-9f39686fda56cabb/i-be2ed8d3d2d3bba8.json",
+          "instanceId": "i-be2ed8d3d2d3bba8",
+          "journeyId": "checkout",
+          "seq": 45,
+          "sessionId": "s-9f39686fda56cabb"
+        }
+      ],
+      "fingerprint": "fp-aecfe453115a",
+      "firstSeen": {
+        "seq": 45,
+        "sessionId": "s-1be9d91ee17f8119",
+        "startedAt": "2026-12-21T08:54:04.668Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Cart.tsx",
+        "line": 29,
+        "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd"
+      },
+      "incidents": [
+        "inc-0045-1be9d91e",
+        "inc-0045-9f39686f"
+      ],
+      "lastSeen": {
+        "seq": 45,
+        "sessionId": "s-9f39686fda56cabb",
+        "startedAt": "2026-12-21T08:54:06.150Z"
+      },
+      "mfe": "remote-react",
+      "occurrences": 2,
+      "ownerTeam": "team-cart",
+      "policyMode": "report",
+      "previousWriter": "remote-react",
+      "resource": "storage::local::shared:prefs",
+      "rule": "causal-chain",
+      "sessions": 2,
+      "status": "quiet",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 2,
+      "escalationOwner": "team-cart",
+      "evidence": [
+        {
+          "file": "sessions/s-1be9d91ee17f8119/i-ae0c04c25569b8d7.json",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "journeyId": "checkout",
+          "seq": 43,
+          "sessionId": "s-1be9d91ee17f8119"
+        },
+        {
+          "file": "sessions/s-9f39686fda56cabb/i-be2ed8d3d2d3bba8.json",
+          "instanceId": "i-be2ed8d3d2d3bba8",
+          "journeyId": "checkout",
+          "seq": 43,
+          "sessionId": "s-9f39686fda56cabb"
+        }
+      ],
+      "fingerprint": "fp-e72c0f7bc229",
+      "firstSeen": {
+        "seq": 43,
+        "sessionId": "s-1be9d91ee17f8119",
+        "startedAt": "2026-12-21T08:54:04.668Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Cart.tsx",
+        "line": 29,
+        "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd"
+      },
+      "incidents": [
+        "inc-0045-1be9d91e",
+        "inc-0045-9f39686f"
+      ],
+      "lastSeen": {
+        "seq": 43,
+        "sessionId": "s-9f39686fda56cabb",
+        "startedAt": "2026-12-21T08:54:06.150Z"
+      },
+      "mfe": "remote-react",
+      "occurrences": 2,
+      "ownerTeam": "team-cart",
+      "policyMode": "report",
+      "previousWriter": "remote-angular",
+      "resource": "storage::local::shared:prefs",
+      "rule": "cross-mfe-clobber",
+      "sessions": 2,
+      "status": "quiet",
+      "subKey": "currency"
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-cart",
+      "evidence": [
+        {
+          "file": "sessions/s-1be9d91ee17f8119/i-ae0c04c25569b8d7.json",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "journeyId": "checkout",
+          "seq": 17,
+          "sessionId": "s-1be9d91ee17f8119"
+        },
+        {
+          "file": "sessions/s-9f39686fda56cabb/i-be2ed8d3d2d3bba8.json",
+          "instanceId": "i-be2ed8d3d2d3bba8",
+          "journeyId": "checkout",
+          "seq": 21,
+          "sessionId": "s-9f39686fda56cabb"
+        },
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 17,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-15f2fef416a6",
+      "firstSeen": {
+        "seq": 17,
+        "sessionId": "s-1be9d91ee17f8119",
+        "startedAt": "2026-12-21T08:54:04.668Z"
+      },
+      "fixLocation": {
+        "confidence": "unknown",
+        "file": null,
+        "line": null,
+        "symbol": null
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 17,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-react",
+      "occurrences": 3,
+      "ownerTeam": "team-cart",
+      "policyMode": "report",
+      "previousWriter": "host",
+      "resource": "css-var::--brand-color",
+      "rule": "css-var-collision",
+      "sessions": 3,
+      "status": "recurring",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-checkout",
+      "evidence": [
+        {
+          "file": "sessions/s-1be9d91ee17f8119/i-ae0c04c25569b8d7.json",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "journeyId": "checkout",
+          "seq": 40,
+          "sessionId": "s-1be9d91ee17f8119"
+        },
+        {
+          "file": "sessions/s-9f39686fda56cabb/i-be2ed8d3d2d3bba8.json",
+          "instanceId": "i-be2ed8d3d2d3bba8",
+          "journeyId": "checkout",
+          "seq": 40,
+          "sessionId": "s-9f39686fda56cabb"
+        },
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 40,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-f6fcfb97153a",
+      "firstSeen": {
+        "seq": 40,
+        "sessionId": "s-1be9d91ee17f8119",
+        "startedAt": "2026-12-21T08:54:04.668Z"
+      },
+      "fixLocation": {
+        "confidence": "inherited",
+        "file": null,
+        "line": null,
+        "symbol": null
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 40,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-angular",
+      "occurrences": 3,
+      "ownerTeam": "team-checkout",
+      "policyMode": "report",
+      "previousWriter": null,
+      "resource": "css-rule::remote-angular::button",
+      "rule": "css-selector-bleed",
+      "sessions": 3,
+      "status": "recurring",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-wishlist",
+      "evidence": [
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 46,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-0c3d1e931c37",
+      "firstSeen": {
+        "seq": 46,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Wishlist.tsx",
+        "line": 62,
+        "symbol": "remote-wishlist::src/Wishlist.tsx#Wishlist.globalOverride"
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 46,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-wishlist",
+      "occurrences": 1,
+      "ownerTeam": "team-wishlist",
+      "policyMode": "report",
+      "previousWriter": null,
+      "resource": "win::__CART_COUNT__",
+      "rule": "undeclared-write",
+      "sessions": 1,
+      "status": "new",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-wishlist",
+      "evidence": [
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 47,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-1666bd17ca12",
+      "firstSeen": {
+        "seq": 47,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Wishlist.tsx",
+        "line": 8,
+        "symbol": "remote-wishlist::src/Wishlist.tsx#addStyle"
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 47,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-wishlist",
+      "occurrences": 1,
+      "ownerTeam": "team-wishlist",
+      "policyMode": "report",
+      "previousWriter": "remote-react",
+      "resource": "css-var::--rr-accent",
+      "rule": "css-var-collision",
+      "sessions": 1,
+      "status": "new",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-wishlist",
+      "evidence": [
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 45,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-347122b0ddf8",
+      "firstSeen": {
+        "seq": 45,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Wishlist.tsx",
+        "line": 38,
+        "symbol": "remote-wishlist::src/Wishlist.tsx#Wishlist.resetCartCount"
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 45,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-wishlist",
+      "occurrences": 1,
+      "ownerTeam": "team-wishlist",
+      "policyMode": "report",
+      "previousWriter": null,
+      "resource": "storage::local::rr:cart",
+      "rule": "undeclared-write",
+      "sessions": 1,
+      "status": "new",
+      "subKey": null
+    },
+    {
+      "card": "yellow",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-platform",
+      "evidence": [
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 61,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-b075bd3e6f03",
+      "firstSeen": {
+        "seq": 61,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": null,
+        "line": null,
+        "symbol": null
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 61,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-legacy",
+      "occurrences": 1,
+      "ownerTeam": null,
+      "policyMode": "report",
+      "previousWriter": null,
+      "resource": "remote::remote-legacy",
+      "rule": "unstamped-remote",
+      "sessions": 1,
+      "status": "new",
+      "subKey": null
+    },
+    {
+      "card": "info",
+      "confirmedIncidents": 0,
+      "escalationOwner": "team-wishlist",
+      "evidence": [
+        {
+          "file": "sessions/s-97b687f2fc3b3898/i-1deedb6089ba7a6d.json",
+          "instanceId": "i-1deedb6089ba7a6d",
+          "journeyId": "browse",
+          "seq": 42,
+          "sessionId": "s-97b687f2fc3b3898"
+        }
+      ],
+      "fingerprint": "fp-dc82ec0c8e2e",
+      "firstSeen": {
+        "seq": 42,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "fixLocation": {
+        "confidence": "exact",
+        "file": "src/Wishlist.tsx",
+        "line": 4,
+        "symbol": "remote-wishlist::src/Wishlist.tsx#readJson"
+      },
+      "incidents": [],
+      "lastSeen": {
+        "seq": 42,
+        "sessionId": "s-97b687f2fc3b3898",
+        "startedAt": "2026-12-21T08:54:07.264Z"
+      },
+      "mfe": "remote-wishlist",
+      "occurrences": 1,
+      "ownerTeam": "team-wishlist",
+      "policyMode": "report",
+      "previousWriter": null,
+      "resource": "storage::local::rr:cart",
+      "rule": "undeclared-read",
+      "sessions": 1,
+      "status": "new",
+      "subKey": null
+    }
+  ],
+  "scope": {
+    "currentSessionOnly": false,
+    "degradedSessions": 0,
+    "incidents": 2,
+    "problems": [],
+    "sessions": [
+      {
+        "degraded": false,
+        "instanceId": "i-ae0c04c25569b8d7",
+        "journeyId": "checkout",
+        "seq": 46,
+        "sessionId": "s-1be9d91ee17f8119"
+      },
+      {
+        "degraded": false,
+        "instanceId": "i-be2ed8d3d2d3bba8",
+        "journeyId": "checkout",
+        "seq": 46,
+        "sessionId": "s-9f39686fda56cabb"
+      },
+      {
+        "degraded": false,
+        "instanceId": "i-1deedb6089ba7a6d",
+        "journeyId": "browse",
+        "seq": 61,
+        "sessionId": "s-97b687f2fc3b3898"
+      }
+    ]
+  }
+}
+# exit code 0

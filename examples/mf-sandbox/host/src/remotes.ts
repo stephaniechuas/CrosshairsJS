@@ -11,6 +11,7 @@ const REMOTES = {
   'remote-react': { name: 'remote_react', entry: `${__SANDBOX_URLS__.remoteReact}/remoteEntry.js`, type: 'var', entryGlobalName: 'remote_react' },
   'remote-angular': { name: 'remote_angular', entry: `${__SANDBOX_URLS__.remoteAngular}/remoteEntry.js`, type: 'var', entryGlobalName: 'remote_angular' },
   'remote-wishlist': { name: 'remote_wishlist', entry: `${__SANDBOX_URLS__.remoteWishlist}/mf-manifest.json` },
+  'remote-legacy': { name: 'remote_legacy', entry: `${__SANDBOX_URLS__.remoteLegacy}/remoteEntry.js`, type: 'var', entryGlobalName: 'remote_legacy' },
 } as const;
 
 export type RemoteKey = keyof typeof REMOTES;

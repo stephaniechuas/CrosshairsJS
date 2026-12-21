@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://crosshairsjs.dev/schemas/explain.schema.json",
-  "title": "crosshairs explain --json (cliSchemaVersion 1)",
+  "title": "crosshairs explain --json (cliSchemaVersion 2)",
   "oneOf": [
     {
       "$ref": "#/$defs/explain"
@@ -27,11 +27,13 @@
         "alsoAffected",
         "lastEvents",
         "coverage",
-        "limitations"
+        "limitations",
+        "envelope",
+        "fingerprint"
       ],
       "properties": {
         "cliSchemaVersion": {
-          "const": 1
+          "const": 2
         },
         "kind": {
           "const": "explain"
@@ -140,6 +142,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "fingerprint": {
+          "type": "string"
         }
       }
     },
@@ -151,11 +159,12 @@
         "kind",
         "cards",
         "omitted",
-        "coverage"
+        "coverage",
+        "envelope"
       ],
       "properties": {
         "cliSchemaVersion": {
-          "const": 1
+          "const": 2
         },
         "kind": {
           "const": "explain-cards"
@@ -173,6 +182,9 @@
         },
         "coverage": {
           "$ref": "#/$defs/coverage"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
         }
       }
     },
@@ -397,7 +409,8 @@
         "line",
         "attributionConfidence",
         "summary",
-        "fixes"
+        "fixes",
+        "fingerprint"
       ],
       "properties": {
         "card": {
@@ -453,6 +466,12 @@
           "items": {
             "$ref": "#/$defs/fix"
           }
+        },
+        "fingerprint": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
@@ -518,6 +537,88 @@
         }
       },
       "additionalProperties": false
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "journeyId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "instance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "loadIndex": {
+              "type": "integer"
+            },
+            "env": {
+              "enum": [
+                "dev",
+                "sit",
+                "uat"
+              ]
+            },
+            "runtimeVersion": {
+              "type": "string"
+            },
+            "origin": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "userAgentClass": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "instanceId",
+            "loadIndex",
+            "env",
+            "runtimeVersion",
+            "origin",
+            "path",
+            "startedAt",
+            "userAgentClass"
+          ]
+        },
+        "correlation": {
+          "type": "object",
+          "maxProperties": 8,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "required": [
+        "sessionId",
+        "journeyId",
+        "seq",
+        "instance"
+      ]
     }
   }
 }

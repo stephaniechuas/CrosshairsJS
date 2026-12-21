@@ -1,0 +1,22 @@
+$ npx crosshairs map
+Ownership map · s-97b687f2fc3b3898
+
+host (team-platform, build host-2026.12.20)
+  writes:     css-var::--brand-color, css-var::--surface, message::MessagePort, win::__SHARED_THEME__
+
+remote-angular (team-checkout, build unknown)
+  writes:     css-rule::remote-angular::button, css-var::--ra-accent, storage::local::shared:prefs
+  reads:      storage::local::shared:prefs
+
+remote-react (team-cart, build unknown)
+  writes:     css-var::--brand-color, css-var::--rr-accent, message::MessagePort
+  reads:      storage::local::shared:prefs
+
+remote-wishlist (team-wishlist, build wl-2026.12.20)
+  writes:     css-var::--rr-accent, message::MessagePort, storage::local::rr:cart, win::__CART_COUNT__
+  reads:      storage::local::rr:cart, storage::local::shared:prefs, storage::local::wl:items
+
+Contested (several writers)
+  css-var::--brand-color: host, remote-react
+  css-var::--rr-accent: remote-react, remote-wishlist
+# exit code 0

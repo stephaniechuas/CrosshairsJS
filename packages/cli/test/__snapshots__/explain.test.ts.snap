@@ -65,7 +65,7 @@ exports[`crosshairs explain: golden output from real sandbox incidents > confirm
     },
   ],
   "causalityStatus": "confirmed",
-  "cliSchemaVersion": 1,
+  "cliSchemaVersion": 2,
   "coverage": {
     "asyncContext": "partial",
     "cacheStorage": "active",
@@ -84,6 +84,22 @@ exports[`crosshairs explain: golden output from real sandbox incidents > confirm
     "storage": "active",
     "windowGlobals": "partial",
   },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacyaf51e2c2",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 45,
+    "sessionId": "s-af51e2c25b21bae3",
+  },
+  "fingerprint": "fp-018818cd33ee",
   "fixes": [
     {
       "diff": [
@@ -209,7 +225,7 @@ exports[`crosshairs explain: golden output from real sandbox incidents > confirm
     },
   ],
   "causalityStatus": "confirmed",
-  "cliSchemaVersion": 1,
+  "cliSchemaVersion": 2,
   "coverage": {
     "asyncContext": "partial",
     "cacheStorage": "active",
@@ -228,6 +244,22 @@ exports[`crosshairs explain: golden output from real sandbox incidents > confirm
     "storage": "active",
     "windowGlobals": "partial",
   },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacy451f62e8",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 43,
+    "sessionId": "s-451f62e8c04ded2b",
+  },
+  "fingerprint": "fp-018818cd33ee",
   "fixes": [
     {
       "diff": [
@@ -357,7 +389,7 @@ exports[`crosshairs explain: golden output from real sandbox incidents > correla
     },
   ],
   "causalityStatus": "correlated",
-  "cliSchemaVersion": 1,
+  "cliSchemaVersion": 2,
   "coverage": {
     "asyncContext": "partial",
     "cacheStorage": "active",
@@ -376,6 +408,22 @@ exports[`crosshairs explain: golden output from real sandbox incidents > correla
     "storage": "active",
     "windowGlobals": "partial",
   },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacyb461b2da",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 43,
+    "sessionId": "s-b461b2da69a0b84f",
+  },
+  "fingerprint": "fp-2d822730221a",
   "fixes": [
     {
       "diff": [
@@ -484,7 +532,7 @@ exports[`crosshairs explain: golden output from real sandbox incidents > unknown
 {
   "alsoAffected": [],
   "causalityStatus": "unknown",
-  "cliSchemaVersion": 1,
+  "cliSchemaVersion": 2,
   "coverage": {
     "asyncContext": "partial",
     "cacheStorage": "active",
@@ -502,6 +550,22 @@ exports[`crosshairs explain: golden output from real sandbox incidents > unknown
     "storage": "active",
     "windowGlobals": "partial",
   },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacye026073c",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 8,
+    "sessionId": "s-e026073c6e9371fb",
+  },
+  "fingerprint": "fp-26c9d1c3ee3f",
   "fixes": [],
   "incidentId": "inc-0008",
   "kind": "explain",

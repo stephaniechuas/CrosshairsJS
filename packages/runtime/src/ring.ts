@@ -2,13 +2,17 @@
 export class RingBuffer<T> {
   private buf: T[] = [];
   constructor(readonly capacity: number) {}
-  push(v: T): void {
+  /** Total items evicted since creation (or the last clear). */
+  evicted = 0;
+  /** Pushes `v`; returns the evicted item when the buffer was full. */
+  push(v: T): T | undefined {
     this.buf.push(v);
-    if (this.buf.length > this.capacity) this.buf.splice(0, this.buf.length - this.capacity);
+    if (this.buf.length > this.capacity) { this.evicted++; return this.buf.shift(); }
+    return undefined;
   }
   toArray(): T[] { return this.buf.slice(); }
   get length(): number { return this.buf.length; }
-  clear(): void { this.buf = []; }
+  clear(): void { this.buf = []; this.evicted = 0; }
   find(pred: (v: T) => boolean): T | undefined { for (let i = this.buf.length - 1; i >= 0; i--) if (pred(this.buf[i])) return this.buf[i]; return undefined; }
 }
 

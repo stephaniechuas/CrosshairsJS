@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Snapshot, Incident, Violation, CrosshairsManifest, Coverage, TrailEvent } from '@crosshairsjs/runtime';
+import { CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type CrosshairsManifest, type Coverage, type TrailEvent, type Envelope } from '@crosshairsjs/runtime';
 
 /**
  * `crosshairs explain`: a deterministic, template-based root-cause explanation of one frozen incident,
@@ -31,9 +31,11 @@ export interface ExplainVictim extends ExplainParty {
 export interface ShapeChange { subKey: string | null; from: string; to: string }
 export interface ExplainFix { owner: string | null; kind: 'primary' | 'hardening'; rule: string; pattern: string; text: string; diff: string[] }
 export interface ExplainResult {
-  cliSchemaVersion: 1;
+  cliSchemaVersion: typeof CLI_SCHEMA_VERSION;
   kind: 'explain';
+  envelope: Envelope;
   incidentId: string;
+  fingerprint: string;
   causalityStatus: 'confirmed' | 'correlated' | 'unknown';
   summary: string[];
   writer: ExplainWriter | null;
@@ -56,11 +58,13 @@ export interface CardExplanation {
   line: number | null;
   attributionConfidence: string;
   summary: string;
+  fingerprint: string | null;
   fixes: ExplainFix[];
 }
 export interface ExplainCardsResult {
-  cliSchemaVersion: 1;
+  cliSchemaVersion: typeof CLI_SCHEMA_VERSION;
   kind: 'explain-cards';
+  envelope: Envelope;
   cards: CardExplanation[];
   omitted: number;
   coverage: Coverage;
@@ -256,6 +260,9 @@ function fixesFor(rule: string, x: {
         ? `Prefix the selector ${x.selector ?? ''} with ${x.mfe}'s ${x.scopePrefix} scope.`.replace('  ', ' ')
         : `Scope the selector ${x.selector ?? ''} to ${x.mfe}'s own container.`.replace('  ', ' '));
       break;
+    case 'unstamped-remote':
+      add('primary', x.team, 'adopt-plugin', `Add pluginCrosshairs() from @crosshairsjs/build-plugin to ${x.mfe}'s build and ship crosshairs.manifest.json (run npx crosshairs init, then npx crosshairs doctor).`);
+      break;
     case 'event-cycle':
     case 'event-depth-exceeded':
       add('primary', x.team, 'break-cycle', `Stop dispatching ${res} again from its own handler chain.`);
@@ -264,6 +271,13 @@ function fixesFor(rule: string, x: {
       break;
   }
   return out;
+}
+
+/** A team-owned fix-pattern template from the writer's manifest (fixTemplates[rule]) comes first, as a location hint only. */
+function withTemplate(m: CrosshairsManifest | undefined, rule: string, team: string | null, fixes: ExplainFix[]): ExplainFix[] {
+  const t = m?.fixTemplates?.[rule];
+  if (typeof t !== 'string' || !t.trim()) return fixes;
+  return [{ owner: team, kind: 'primary', rule, pattern: 'team-template', text: t.trim().slice(0, 300), diff: [] }, ...fixes];
 }
 
 // ------------------------------------------------------------------ incident explanation
@@ -330,12 +344,12 @@ export function explainIncident(inc: Incident, ctx: ExplainContext = {}): Explai
       summary.push(`${wrote}${shapeText ? ` (${shapeText})` : ''}, but ${victimMfe ?? 'the failing code'} never read it in the same chain of calls, so this may be unrelated.`);
     }
     const m = manifestOf(ctx, w.mfe);
-    fixes = fixesFor(w.rule, {
+    fixes = withTemplate(m, w.rule, wTeam, fixesFor(w.rule, {
       resource: rec.resource, mfe: w.mfe, team: wTeam, victimTeam, previousWriter: flagged?.previousWriter ?? victimMfe, subKey: w.subKey ?? null,
       before: w.before, after: w.after, shape, selector: flagged?.selector ?? null, manifest: m, scopePrefix: m?.css?.scopePrefix ?? null,
       enclosingComponent: w.enclosingComponent, previousScopePrefix: manifestOf(ctx, flagged?.previousWriter ?? null)?.css?.scopePrefix ?? null,
       hardening: status === 'confirmed',
-    });
+    }));
   } else {
     summary.push('No earlier Yellow write is linked to it.');
   }
@@ -354,7 +368,7 @@ export function explainIncident(inc: Incident, ctx: ExplainContext = {}): Explai
   }
   const lastEvents = status === 'unknown' ? inc.trail.filter((e) => e.kind !== 'lifecycle').slice(-6, -1).map(eventLine) : [];
   return {
-    cliSchemaVersion: 1, kind: 'explain', incidentId: inc.incidentId, causalityStatus: status, summary, writer, victim,
+    cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'explain', envelope: inc.envelope, incidentId: inc.incidentId, fingerprint: inc.fingerprint, causalityStatus: status, summary, writer, victim,
     shapeChange: shape, fixes, alsoAffected, lastEvents, coverage: inc.coverage, limitations: relevantLimitations(inc.coverage, rec?.resource ?? null),
   };
 }
@@ -413,6 +427,7 @@ function cardSummary(v: Violation, team: string | null): string {
     case 'event-cycle': return `${by} dispatched ${res} again from inside its own handler chain.`;
     case 'event-depth-exceeded': return `${by} dispatched ${res} past the CustomEvent depth limit.`;
     case 'secret-write': return `${by} wrote a sensitive key, ${res}. The value isn't recorded.`;
+    case 'unstamped-remote': return `${by} loaded and ran without build-plugin stamps, so its writes can't be attributed to a function.`;
     default: return `${by} triggered ${v.rule} on ${res}.`;
   }
 }
@@ -437,15 +452,16 @@ export function explainCards(snap: Snapshot, ctx: ExplainContext = {}, limit = 2
       card: v.card as 'yellow' | 'info', rule: v.rule, resource: v.resource, mfe: v.mfe, ownerTeam: team, symbol: v.offendingSymbol,
       file: v.offendingFile ?? null, line: v.offendingLine ?? null, attributionConfidence: v.attributionConfidence,
       summary: cardSummary(v, team),
-      fixes: fixesFor(v.rule, {
+      fingerprint: v.fingerprint ?? null,
+      fixes: withTemplate(m, v.rule, team, fixesFor(v.rule, {
         resource: v.resource, mfe: v.mfe, team, victimTeam, previousWriter: v.previousWriter ?? null, subKey: v.subKey ?? null,
         before: v.before ?? null, after: v.after ?? null, shape: detectShapeChange(v.before, v.after, v.subKey), selector: v.selector ?? null,
         manifest: m, scopePrefix: m?.css?.scopePrefix ?? null, enclosingComponent: v.enclosingComponent,
         previousScopePrefix: manifestOf(c, v.previousWriter ?? null)?.css?.scopePrefix ?? null,
-      }),
+      })),
     });
   }
-  return { cliSchemaVersion: 1, kind: 'explain-cards', cards, omitted, coverage: snap.coverage };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'explain-cards', envelope: snap.envelope, cards, omitted, coverage: snap.coverage };
 }
 
 export function formatCards(r: ExplainCardsResult): string {

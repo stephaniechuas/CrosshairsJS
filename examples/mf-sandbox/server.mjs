@@ -20,7 +20,7 @@ async function serveFile(res, root, urlPath) {
     res.setHeader('access-control-allow-origin', '*');
     res.setHeader('cache-control', 'no-store');
     res.end(await readFile(p));
-  } catch { res.statusCode = 404; res.end('not found'); }
+  } catch { res.setHeader('access-control-allow-origin', '*'); res.statusCode = 404; res.end('not found'); }
 }
 
 const sites = [
@@ -30,6 +30,7 @@ const sites = [
   { port: 4103, root: join(here, 'frame') },
   { port: 4104, root: join(here, 'frame') },
   { port: 4105, root: join(outDir, 'remote-wishlist') },
+  { port: 4106, root: join(outDir, 'remote-legacy') },
 ];
 
 export async function start() {
@@ -40,6 +41,8 @@ export async function start() {
       if (s.extra) {
         if (url.startsWith('/__crosshairs/')) return middleware(req, res, () => { res.statusCode = 404; res.end(); });
         if (url === '/api/prefs') { res.setHeader('content-type', 'application/json'); return res.end('{"currency":"SGD"}'); }
+        // Remote kill-switch flag polled once after boot. CROSSHAIRS_KILL=1 flips it without rebuilding anything.
+        if (url === '/crosshairs-flag.json') { res.setHeader('content-type', 'application/json'); res.setHeader('cache-control', 'no-store'); return res.end(JSON.stringify(process.env.CROSSHAIRS_KILL === '1' ? { disabled: true, reason: 'CROSSHAIRS_KILL=1 on the sandbox server' } : { disabled: false })); }
       }
       return serveFile(res, s.root, url);
     });
@@ -50,5 +53,5 @@ export async function start() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  start().then(() => console.log(`sandbox serving ${outDir} on :4100-:4105`));
+  start().then(() => console.log(`sandbox serving ${outDir} on :4100-:4106`));
 }

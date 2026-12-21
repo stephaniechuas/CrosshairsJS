@@ -1,0 +1,12 @@
+$ npx crosshairs manifest --check --mfe remote-wishlist --manifests .
+Manifest check · MISMATCH · Scope: 3 session(s) · 2 incident(s)
+
+remote-wishlist (team-wishlist): does not match · observed 3 read(s), 3 write(s)
+  undeclared write: css-var::--rr-accent  -> add to approved.write or stop writing CSS variable --rr-accent
+  undeclared write: storage::local::rr:cart  -> add to approved.write or stop writing localStorage key "rr:cart"
+  undeclared write: win::__CART_COUNT__  -> add to approved.write or stop writing window.__CART_COUNT__
+  undeclared read:  storage::local::rr:cart  -> add to approved.read
+  not observed:     cache::wl-images::* (approved but unused in these artifacts)
+  not observed:     css-var::--wl-* (approved but unused in these artifacts)
+  not observed:     win::__WISHLIST_COUNT__ (approved but unused in these artifacts)
+# exit code 4

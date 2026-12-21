@@ -1,10 +1,10 @@
-import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, writeFile, rename, readFile, readdir, stat, rm, appendFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Ajv2020Mod from 'ajv/dist/2020.js';
-import { redactArtifact, serializeArtifact, isSensitiveKey } from '@crosshairsjs/runtime';
+import { redactArtifact, serializeArtifact, isSensitiveKey, migrateArtifact, withBoundary } from '@crosshairsjs/runtime';
 
 export interface MiddlewareOptions {
   /** Output directory (default: <cwd>/.crosshairs). */
@@ -16,6 +16,15 @@ export interface MiddlewareOptions {
   /** Path prefix (default /__crosshairs). */
   base?: string;
   onWrite?: (file: string) => void;
+  /**
+   * Serve persisted artifacts read-only at GET <base>/artifacts (for `crosshairs request` and the dashboard).
+   * Off by default: serving artifacts is egress, so a hosted collector opts in explicitly.
+   */
+  serveArtifacts?: boolean;
+  /** Origins allowed to POST cross-origin (CORS). Default: none (same-origin only). */
+  allowOrigins?: string[];
+  /** Keep at most this many per-instance session files; the oldest are pruned (default 500). */
+  retain?: number;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -27,18 +36,22 @@ function loadSchema(name: string): object {
 }
 
 const Ajv2020: any = (Ajv2020Mod as any).default ?? Ajv2020Mod;
-let validators: { latest: any; incident: any; explain: any } | null = null;
+export type SchemaKind = 'latest' | 'incident' | 'explain' | 'cli';
+let validators: Record<SchemaKind, any> | null = null;
 function getValidators() {
   if (!validators) {
     const ajv = new Ajv2020({ allErrors: true, strict: false });
-    validators = { latest: ajv.compile(loadSchema('latest.schema.json')), incident: ajv.compile(loadSchema('incident.schema.json')), explain: ajv.compile(loadSchema('explain.schema.json')) };
+    validators = {
+      latest: ajv.compile(loadSchema('latest.schema.json')), incident: ajv.compile(loadSchema('incident.schema.json')),
+      explain: ajv.compile(loadSchema('explain.schema.json')), cli: ajv.compile(loadSchema('cli.schema.json')),
+    };
   }
   return validators;
 }
 
 /** Defense in depth: re-redact, force sensitive resources' previews to [REDACTED]. */
 export function scrubArtifact<T>(body: T): T {
-  const out = redactArtifact(body) as any;
+  const out = withBoundary('middleware', () => redactArtifact(body)) as any;
   const fix = (e: any) => {
     if (e && typeof e.resource === 'string' && isSensitiveKey(e.resource)) { if ('before' in e) e.before = '[REDACTED]'; if ('after' in e) e.after = '[REDACTED]'; }
   };
@@ -47,7 +60,7 @@ export function scrubArtifact<T>(body: T): T {
   return out;
 }
 
-export function validateArtifact(kind: 'latest' | 'incident' | 'explain', body: unknown): { ok: boolean; errors: string[] } {
+export function validateArtifact(kind: SchemaKind, body: unknown): { ok: boolean; errors: string[] } {
   const v = getValidators()[kind];
   const ok = v(body) as boolean;
   return { ok, errors: ok ? [] : (v.errors ?? []).slice(0, 20).map((e: any) => `${e.instancePath || '/'} ${e.message}`) };
@@ -55,7 +68,7 @@ export function validateArtifact(kind: 'latest' | 'incident' | 'explain', body: 
 
 async function atomicWrite(file: string, text: string) {
   await mkdir(dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  const tmp = `${file}.${process.pid}.${Math.random().toString(16).slice(2, 8)}.tmp`;
   await writeFile(tmp, text);
   await rename(tmp, file);
 }
@@ -69,47 +82,155 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
   });
 }
 
+const SAFE = /^[A-Za-z0-9._-]{1,80}$/;
+/** Paths a collector may serve (and `crosshairs request` may write). Nothing else under the directory. */
+export const ARTIFACT_PATH = /^(index\.json|latest\.json|incident-latest\.json|incidents\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.json|sessions\/[A-Za-z0-9_-][A-Za-z0-9._-]*\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(json|events\.jsonl))$/;
+const safeName = (s: unknown, fallback: string) => (typeof s === 'string' && SAFE.test(s) ? s : fallback);
+
+export interface IndexEntry {
+  sessionId: string; instanceId: string; journeyId: string; env: string; seq: number; startedAt: string; runtimeVersion: string;
+  file: string; degraded: boolean; cards: { info: number; yellow: number; red: number }; incident: string | null; migratedFrom: number | null;
+  /** Trail events appended to <file>.events.jsonl, and events that never reached this store (gaps between flushes). */
+  eventsPersisted: number; eventsLost: number; eventsFile: string;
+}
+export interface ArtifactIndex { indexVersion: 1; sessions: IndexEntry[]; incidents: Array<{ incidentId: string; sessionId: string; journeyId: string; file: string; causalityStatus: string; fingerprint: string }> }
+
+/** Reads `<dir>/index.json` (or an empty index). */
+export async function readIndex(dir: string): Promise<ArtifactIndex> {
+  try {
+    const j = JSON.parse(await readFile(join(dir, 'index.json'), 'utf8'));
+    if (j && j.indexVersion === 1 && Array.isArray(j.sessions) && Array.isArray(j.incidents)) return j;
+  } catch { /* none yet */ }
+  return { indexVersion: 1, sessions: [], incidents: [] };
+}
+
 /**
- * Connect/Express-compatible middleware for the dev server:
- *   POST /__crosshairs/flush    -> .crosshairs/latest.json
- *   POST /__crosshairs/incident -> .crosshairs/incident-latest.json and .crosshairs/incidents/<id>.json
- * Keys are sorted deterministically before writing.
+ * Connect/Express-compatible middleware for the dev server and for a hosted SIT/UAT collector:
+ *   POST <base>/flush    -> latest.json, sessions/<sessionId>/<instanceId>.json, index.json
+ *   POST <base>/incident -> incident-latest.json, incidents/<incidentId>.json, index.json
+ *   GET  <base>/artifacts[/<file>] (only with serveArtifacts) -> read-only index and artifacts
+ * Older (schemaVersion 1) artifacts are migrated before validation. Writes are atomic and idempotent:
+ * a retried or overlapping flush for the same instance with an older seq is acknowledged and ignored.
  */
 export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
   const dir = opts.dir ?? join(process.cwd(), '.crosshairs');
   const base = opts.base ?? '/__crosshairs';
   const max = opts.maxBytes ?? 5 * 1024 * 1024;
   const validate = opts.validate ?? true;
+  const retain = Math.max(10, opts.retain ?? 500);
+  const allow = new Set(opts.allowOrigins ?? []);
+  let chain: Promise<unknown> = Promise.resolve(); // serialize index updates
+  const locked = <T>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn, fn); chain = p.catch(() => undefined); return p; };
+
+  async function updateIndex(mut: (ix: ArtifactIndex) => void) {
+    const ix = await readIndex(dir);
+    mut(ix);
+    ix.sessions.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.instanceId.localeCompare(b.instanceId));
+    ix.incidents.sort((a, b) => a.incidentId.localeCompare(b.incidentId));
+    // Retention: prune the oldest instance files past `retain`.
+    while (ix.sessions.length > retain) {
+      const old = ix.sessions.shift()!;
+      try { await rm(join(dir, old.file)); } catch { /* already gone */ }
+      try { await rm(join(dir, old.eventsFile)); } catch { /* none */ }
+    }
+    await atomicWrite(join(dir, 'index.json'), serializeArtifact(ix) + '\n');
+  }
+
   return async function crosshairs(req: IncomingMessage, res: ServerResponse, next?: (err?: unknown) => void) {
     const url = (req.url ?? '').split('?')[0];
     if (!url.startsWith(base + '/')) return next ? next() : undefined;
     const route = url.slice(base.length + 1);
+    const origin = String(req.headers.origin ?? '');
+    if (origin && allow.has(origin)) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('vary', 'origin');
+      res.setHeader('access-control-allow-methods', 'POST, GET, OPTIONS');
+      res.setHeader('access-control-allow-headers', 'content-type');
+    }
     const send = (status: number, body: unknown) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
+    if (req.method === 'OPTIONS') { res.statusCode = origin && allow.has(origin) ? 204 : 403; return res.end(); }
+    if (req.method === 'GET' && (route === 'artifacts' || route.startsWith('artifacts/'))) {
+      if (!opts.serveArtifacts) return send(404, { error: 'artifact serving is disabled' });
+      const rel = route === 'artifacts' ? 'index.json' : route.slice('artifacts/'.length);
+      if (!ARTIFACT_PATH.test(rel)) return send(400, { error: 'bad path' });
+      try { res.statusCode = 200; res.setHeader('content-type', rel.endsWith('.jsonl') ? 'application/x-ndjson' : 'application/json'); return res.end(await readFile(join(dir, rel))); }
+      catch { return send(404, { error: 'not found' }); }
+    }
     if (req.method !== 'POST' || (route !== 'flush' && route !== 'incident')) return send(404, { error: 'not found' });
+    const host = String(req.headers.host ?? '');
+    if (origin && origin !== 'null' && !allow.has(origin) && origin !== `http://${host}` && origin !== `https://${host}`) return send(403, { error: 'origin not allowed' });
     try {
       const raw = await readBody(req, max);
       let body: any;
       try { body = JSON.parse(raw); } catch { return send(400, { error: 'invalid JSON' }); }
       const kind = route === 'flush' ? 'latest' : 'incident';
-      const clean = scrubArtifact(body);
+      const mig = migrateArtifact(body);
+      const clean = scrubArtifact(mig.artifact) as any;
       if (validate) {
         const v = validateArtifact(kind, clean);
         if (!v.ok) return send(422, { error: 'schema validation failed', details: v.errors });
       }
       const text = serializeArtifact(clean) + '\n';
       const files: string[] = [];
-      if (kind === 'latest') files.push(join(dir, 'latest.json'));
-      else {
-        files.push(join(dir, 'incident-latest.json'));
-        const id = String(clean.incidentId ?? 'unknown').replace(/[^A-Za-z0-9._-]/g, '_');
-        files.push(join(dir, 'incidents', `${id}.json`));
-      }
-      for (const f of files) { await atomicWrite(f, text); opts.onWrite?.(f); }
-      return send(200, { ok: true, files: files.map((f) => f.slice(dir.length + 1)) });
+      const envl = clean.envelope ?? {};
+      const sid = safeName(envl.sessionId, 'unknown-session');
+      return await locked(async () => {
+        if (kind === 'latest') {
+          const iid = safeName(envl.instance?.instanceId, 'unknown-instance');
+          const rel = `sessions/${sid}/${iid}.json`;
+          const ix = await readIndex(dir);
+          const prev = ix.sessions.find((x) => x.sessionId === sid && x.instanceId === iid);
+          if (prev && prev.seq > clean.seq) return send(200, { ok: true, deduped: true, files: [] });
+          files.push(join(dir, 'latest.json'), join(dir, rel));
+          for (const f of files) { await atomicWrite(f, text); opts.onWrite?.(f); }
+          // History: append the trail events this store hasn't seen yet, and count any gap honestly.
+          const evRel = `sessions/${sid}/${iid}.events.jsonl`;
+          const lastSeen = prev?.seq ?? 0;
+          const fresh = (clean.trail ?? []).filter((e: any) => e.seq > lastSeen);
+          const firstHeld = clean.trail?.[0]?.seq ?? lastSeen + 1;
+          const lost = Math.max(0, firstHeld - (lastSeen + 1)) + (prev?.eventsLost ?? 0);
+          if (fresh.length) {
+            await mkdir(join(dir, 'sessions', sid), { recursive: true });
+            await appendFile(join(dir, evRel), fresh.map((e: any) => JSON.stringify(e)).join('\n') + '\n');
+            files.push(join(dir, evRel));
+          }
+          await updateIndex((x) => {
+            x.sessions = x.sessions.filter((e) => !(e.sessionId === sid && e.instanceId === iid));
+            x.sessions.push({
+              sessionId: sid, instanceId: iid, journeyId: String(envl.journeyId ?? ''), env: String(clean.env), seq: clean.seq,
+              startedAt: String(envl.instance?.startedAt ?? ''), runtimeVersion: String(envl.instance?.runtimeVersion ?? ''), file: rel,
+              degraded: !!clean.health?.latest?.degraded, cards: clean.cards, incident: clean.incident?.incidentId ?? null, migratedFrom: mig.from !== mig.to ? mig.from : null,
+              eventsPersisted: (prev?.eventsPersisted ?? 0) + fresh.length, eventsLost: lost, eventsFile: evRel,
+            });
+          });
+        } else {
+          const id = safeName(clean.incidentId, 'unknown');
+          const rel = `incidents/${id}.json`;
+          files.push(join(dir, 'incident-latest.json'), join(dir, rel));
+          for (const f of files) { await atomicWrite(f, text); opts.onWrite?.(f); }
+          await updateIndex((x) => {
+            x.incidents = x.incidents.filter((e) => e.incidentId !== id);
+            x.incidents.push({ incidentId: id, sessionId: sid, journeyId: String(envl.journeyId ?? ''), file: rel, causalityStatus: clean.causalityStatus, fingerprint: clean.fingerprint });
+          });
+        }
+        return send(200, { ok: true, files: files.map((f) => f.slice(dir.length + 1).split('\\').join('/')), ...(mig.from !== mig.to ? { migratedFrom: mig.from } : {}) });
+      });
     } catch (e: any) {
       return send(e?.status ?? 500, { error: String(e?.message ?? e) });
     }
   };
+}
+
+/** Lists persisted per-instance snapshot files (for tools that don't use the index). */
+export async function listSessionFiles(dir: string): Promise<string[]> {
+  const out: string[] = [];
+  try {
+    for (const s of await readdir(join(dir, 'sessions'))) {
+      try { if (!(await stat(join(dir, 'sessions', s))).isDirectory()) continue; } catch { continue; }
+      for (const f of await readdir(join(dir, 'sessions', s))) if (f.endsWith('.json')) out.push(`sessions/${s}/${f}`);
+    }
+  } catch { /* none */ }
+  return out.sort();
 }
 
 export default crosshairsDevMiddleware;

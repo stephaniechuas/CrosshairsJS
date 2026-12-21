@@ -1,0 +1,10 @@
+$ npx crosshairs doctor --mfe remote-react --manifests remote-react --dist dist-sit/remote-react
+Doctor for remote-react: OK
+  ok   manifest present: found for remote-react
+  ok   manifest valid: mfe, ownerTeam and patterns are valid
+  ok   write patterns declared: 6 approved.write pattern(s)
+  ok   stamps in build output: stamp format 1, plugin 0.5.0 in ./dist-sit/remote-react
+  ok   plugin up to date: plugin 0.5.0, runtime 0.5.0
+  ok   manifest emitted with the bundle: crosshairs.manifest.json is in the build output
+  ok   runtime saw stamps: attribution registry: ok, plugin 0.5.0, 2 module(s)
+# exit code 0

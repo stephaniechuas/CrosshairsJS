@@ -1,0 +1,4 @@
+$ npx crosshairs incidents --writer remote-react
+inc-0045-1be9d91e confirmed  writer=remote-react victim=remote-angular journey=checkout · TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+inc-0045-9f39686f confirmed  writer=remote-react victim=remote-angular journey=checkout · TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+# exit code 0

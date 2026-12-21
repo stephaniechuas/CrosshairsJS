@@ -1,35 +1,39 @@
-import { readFile, readdir, rm, stat } from 'node:fs/promises';
+import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { redactArtifact, previewValue, isSensitiveKey, sortKeys, type Snapshot, type Incident, type TrailEvent } from '@crosshairsjs/runtime';
+import { previewValue, sortKeys, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
+import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
+import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck } from './fleet.js';
+import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
+import { init, doctor, fmtInit, fmtDoctor } from './onboarding.js';
+import { dashboardData, renderDashboard } from './dashboard.js';
+import { startCollector, requestArtifacts } from './server.js';
 export * from './explain.js';
+export * from './fleet.js';
+export { loadStore, loadArtifact, clean, scopeOf, type Store } from './store.js';
+export { ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
+export { init, doctor } from './onboarding.js';
+export { dashboardData, renderDashboard } from './dashboard.js';
+export { startCollector, requestArtifacts } from './server.js';
 
-/** Every value printed by the CLI goes through the same redaction as the browser (last line of defense). */
-function clean<T>(v: T): T {
-  const out = redactArtifact(v) as any;
-  const fix = (e: any) => { if (e && typeof e.resource === 'string' && isSensitiveKey(e.resource)) { if ('before' in e) e.before = '[REDACTED]'; if ('after' in e) e.after = '[REDACTED]'; } };
-  for (const e of out?.trail ?? []) fix(e);
-  for (const l of Object.values(out?.governanceViolationsByResource ?? {})) for (const x of l as any[]) fix(x);
-  return out;
-}
-
-async function loadJson<T>(file: string): Promise<T> {
-  return JSON.parse(await readFile(file, 'utf8')) as T;
-}
+/** Exit codes: the contract agents and CI rely on. */
+export const EXIT = { ok: 0, notFound: 1, usage: 2, unknownCausality: 3, checkFailed: 4, degraded: 5 } as const;
 
 export interface ImpactNode { id: string; kind: 'resource' | 'function' | 'mfe'; depth: number; via: string; relation: string; helper?: boolean }
 export const MAX_IMPACT_DEPTH = 6;
 /** A function that reads this many distinct resources is a shared helper (e.g. readJson): shown once, not expanded. */
 export const HELPER_READS = 3;
 export interface ImpactResult {
-  cliSchemaVersion: 1;
+  cliSchemaVersion: typeof CLI_SCHEMA_VERSION;
+  kind: 'impact';
+  envelope: Snapshot['envelope'];
   target: string;
   matched: string[];
   depth: number;
   requestedDepth: number;
   ownership: boolean;
   nodes: ImpactNode[];
-  violations: Array<{ resource: string; card: string; rule: string; mfe: string | null; ownerTeam: string | null; offendingSymbol: string | null; seq: number }>;
+  violations: Array<{ resource: string; card: string; rule: string; mfe: string | null; ownerTeam: string | null; offendingSymbol: string | null; seq: number; fingerprint: string | null }>;
   lastWriters: Record<string, Array<{ mfe: string | null; seq: number; subKey: string }>>;
   coverage: Snapshot['coverage'];
 }
@@ -77,10 +81,10 @@ export function impact(snap: Snapshot, target: string, depth = 2, opts: { owners
   const ids = new Set(seen.keys());
   const violations = Object.entries(snap.governanceViolationsByResource)
     .filter(([res, list]) => ids.has(res) || list.some((v) => v.offendingSymbol && ids.has(v.offendingSymbol)))
-    .flatMap(([res, list]) => list.map((v) => ({ resource: res, card: v.card, rule: v.rule, mfe: v.mfe, ownerTeam: v.ownerTeam, offendingSymbol: v.offendingSymbol, seq: v.seq })));
+    .flatMap(([res, list]) => list.map((v) => ({ resource: res, card: v.card, rule: v.rule, mfe: v.mfe, ownerTeam: v.ownerTeam, offendingSymbol: v.offendingSymbol, seq: v.seq, fingerprint: v.fingerprint ?? null })));
   const lastWriters: ImpactResult['lastWriters'] = {};
   for (const id of ids) if (snap.lastWriterByResource[id]) lastWriters[id] = snap.lastWriterByResource[id].map((w) => ({ mfe: w.mfe, seq: w.seq, subKey: w.subKey }));
-  return clean({ cliSchemaVersion: 1, target, matched, depth, requestedDepth: opts.requestedDepth ?? depth, ownership, nodes: [...seen.values()].sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id)), violations, lastWriters, coverage: snap.coverage });
+  return clean({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'impact', envelope: snap.envelope, target, matched, depth, requestedDepth: opts.requestedDepth ?? depth, ownership, nodes: [...seen.values()].sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id)), violations, lastWriters, coverage: snap.coverage });
 }
 
 function fmtImpact(r: ImpactResult): string {
@@ -105,6 +109,7 @@ function coverageLine(c: Snapshot['coverage'] | undefined): string {
 function fmtIncident(inc: Incident): string {
   const L: string[] = [];
   L.push(`${inc.incidentId}  ${inc.error.name}: ${inc.error.message}`);
+  L.push(`  session ${inc.envelope.sessionId} · journey ${inc.envelope.journeyId} · fingerprint ${inc.fingerprint}`);
   L.push(`  source=${inc.error.source} mfe=${inc.error.mfe ?? '?'} fn=${inc.error.offendingSymbol ?? '?'} component=${inc.error.callingComponent ?? 'null'} (${inc.error.attributionConfidence})`);
   L.push(`  causalityStatus=${inc.causalityStatus} card=${inc.card ?? 'none'} enforceable=${inc.enforceable}`);
   const r = inc.causalRecord;
@@ -112,80 +117,238 @@ function fmtIncident(inc: Incident): string {
     L.push(`  ${r.relation === 'consumed' ? 'CONFIRMED' : 'CORRELATED'}: ${r.writer.mfe ?? '?'} (${r.writer.ownerTeam ?? '?'}, build ${r.writer.buildId ?? '?'}) ${r.writer.rule} on ${r.resource}`);
     L.push(`    writer fn ${r.writer.offendingSymbol ?? '?'} in ${r.writer.enclosingComponent ?? '?'} at seq ${r.writer.seq}`);
     L.push(`    victim ${r.victim.mfe ?? '?'} journey ${r.victim.journey ?? '?'}${r.victim.readSeq ? ` read at seq ${r.victim.readSeq}` : ' (no proven read)'}`);
-  }
+  } else L.push(`  No flagged write is linked. Run: npx crosshairs coverage ${inc.incidentId}`);
   L.push('', '  Last events before freeze:');
   for (const e of inc.trail.slice(-12)) L.push(`    #${e.seq} ${e.kind}.${e.op} ${e.resource ?? ''} mfe=${e.mfe ?? '?'}${e.card ? ` [${e.card}:${e.rule}]` : ''}${e.after ? ` after=${e.after}` : ''}`);
   L.push('', `  Coverage: ${coverageLine(inc.coverage)}`);
   return L.join('\n');
 }
 
-const HELP = `crosshairs <command>
+const HELP = `crosshairs <command>   (CrosshairsJS ${RUNTIME_VERSION}; offline, no network unless a command says so)
 
-  impact <target> [--depth N] [--no-ownership]
-                                  Seam graph around a resource id, function id, or MFE (default depth 2, max 6)
+Per incident
   incident [latest|<id>]          Frozen first-error incident with causality status
-  explain [latest|<id>]           Why the incident happened, who caused it, who broke, and what to change
-  explain --cards                 Explain the current Yellow and Info cards in latest.json (no incident needed)
-  reset [--yes]                   Delete .crosshairs/*.json artifacts (dev only)
+  explain [latest|<id>]           Why it happened, who caused it, who broke, where to fix  [--ticket]
+  explain --cards                 Explain the current Yellow and Info cards (no incident needed)
+  coverage [latest|<id>]          Why attribution failed (untagged MFE, async boundary, Zone, third-party script)
+  tail [-n N]                     Last N trail events, with ring truncation and loss
+  impact <target> [--depth N] [--no-ownership]
+                                  Seam graph around a resource, function or MFE (default depth 2, max 6)
+  map                             Which MFE reads and writes which resource; contested resources
+Fleet (persisted sessions under --dir)
+  report [--all] [--writer M] [--team T] [--rule R] [--ticket]
+                                  Violation digest by team, deduplicated by fingerprint
+  compliance                      Adoption: unstamped or stale remotes, missing manifests, partial surfaces
+  incidents [--writer M] [--victim M] [--status S] [--journey J]
+                                  Incident list; --writer M = incidents where M was the writer
+  journey <journeyId>             Everything recorded under one journeyId, across sessions
+  diff <a.json> <b.json>          Snapshot diff: new writers, new and resolved violations, new remotes
+  status [--session <id>]         Collector health report (start and latest) and registries
+  dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents)
+MFE teams
+  manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not)
+  init --mfe M --team T [--host] [--force]
+                                  Scaffold crosshairs.manifest.json and print the build plugin setup
+  doctor [--mfe M] [--dist dir]   Verify manifest, stamps in the build output and plugin version (exit 4 on failure)
+Workflow helpers
+  collector [--port 4199] [--host 127.0.0.1] [--allow-origin URL]
+                                  Run a persistence sink + dashboard for hosted SIT/UAT
+  request --from <collector URL>  Copy a collector's artifacts into --dir for offline queries
+  reset [--yes]                   Delete the artifacts in --dir
 
-Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion 1)
-         --manifests <dir> (where to look for crosshairs.manifest.json, default .)  --no-also-affected`;
+Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SCHEMA_VERSION})  --manifests <dir> (default .)
+         --strict (exit 5 when the evidence is degraded)  --no-also-affected
+Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
+
+const VALUE_FLAGS = ['depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'port', 'host', 'allow-origin', 'from', 'n'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
+  const multi = new Map<string, string[]>();
   const pos: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--')) { const [k, v] = a.slice(2).split('='); if (v !== undefined) flags.set(k, v); else if (['depth', 'dir', 'manifests'].includes(k)) flags.set(k, argv[++i]); else flags.set(k, true); }
-    else pos.push(a);
+    if (a === '-n') { flags.set('n', argv[++i]); continue; }
+    if (a.startsWith('--')) {
+      const [k, v] = a.slice(2).split('=');
+      const val = v !== undefined ? v : VALUE_FLAGS.includes(k) ? argv[++i] : true;
+      flags.set(k, val);
+      if (typeof val === 'string') multi.set(k, [...(multi.get(k) ?? []), val]);
+    } else pos.push(a);
   }
-  const dir = resolve(String(flags.get('dir') ?? '.crosshairs'));
+  const str = (k: string) => (typeof flags.get(k) === 'string' ? (flags.get(k) as string) : undefined);
+  const dir = resolve(str('dir') ?? '.crosshairs');
   const json = flags.has('json');
-  const [cmd, arg] = pos;
+  const print = (obj: unknown, text: string) => io.out(json ? JSON.stringify(sortKeys(obj), null, 2) : text);
+  const [cmd, arg, arg2] = pos;
+  const incidentFile = (a?: string) => (!a || a === 'latest' ? join(dir, 'incident-latest.json') : join(dir, 'incidents', `${a.replace(/[^A-Za-z0-9._-]/g, '_')}.json`));
+  const needLatest = async (): Promise<LoadedSnapshot> => {
+    const l = await loadArtifact<Snapshot>(join(dir, 'latest.json'), 'latest');
+    if (!l) throw Object.assign(new Error('latest.json is not a valid Crosshairs artifact'), { code: 'EINVALID' });
+    return { file: 'latest.json', snap: l.value, migratedFrom: l.migratedFrom };
+  };
+  const needIncident = async (a?: string): Promise<Incident> => {
+    const l = await loadArtifact<Incident>(incidentFile(a), 'incident');
+    if (!l) throw Object.assign(new Error('incident artifact is not valid'), { code: 'EINVALID' });
+    return l.value;
+  };
+  const strictExit = (degraded: boolean) => (flags.has('strict') && degraded ? EXIT.degraded : EXIT.ok);
   try {
-    if (cmd === 'impact') {
-      if (!arg) { io.err('usage: crosshairs impact <target> [--depth N]'); return 2; }
-      const requested = Math.max(0, Number(flags.get('depth') ?? 2) || 0);
-      const depth = Math.min(MAX_IMPACT_DEPTH, requested);
-      const snap = await loadJson<Snapshot>(join(dir, 'latest.json'));
-      const r = impact(snap, arg, depth, { ownership: !flags.has('no-ownership'), requestedDepth: requested });
-      io.out(json ? JSON.stringify(sortKeys(r), null, 2) : fmtImpact(r));
-      return r.matched.length ? 0 : 1;
-    }
-    if (cmd === 'incident') {
-      const which = !arg || arg === 'latest' ? join(dir, 'incident-latest.json') : join(dir, 'incidents', `${arg.replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
-      const inc = clean(await loadJson<Incident>(which));
-      io.out(json ? JSON.stringify(sortKeys({ cliSchemaVersion: 1, ...inc }), null, 2) : fmtIncident(inc));
-      return 0;
-    }
-    if (cmd === 'explain') {
-      const manifests = await findManifests(resolve(String(flags.get('manifests') ?? '.')));
-      const snap = await loadJson<Snapshot>(join(dir, 'latest.json')).catch(() => null);
-      if (flags.has('cards')) {
-        if (!snap) { io.err(`No latest.json in ${dir}. Run the app with Crosshairs enabled and flush first.`); return 1; }
-        const r = clean(explainCards(clean(snap), { manifests }));
-        io.out(json ? JSON.stringify(sortKeys(r), null, 2) : formatCards(r));
-        return 0;
+    switch (cmd) {
+      case 'impact': {
+        if (!arg) { io.err('usage: crosshairs impact <target> [--depth N]'); return EXIT.usage; }
+        const requested = Math.max(0, Number(str('depth') ?? 2) || 0);
+        const snap = (await needLatest()).snap;
+        const r = impact(snap, arg, Math.min(MAX_IMPACT_DEPTH, requested), { ownership: !flags.has('no-ownership'), requestedDepth: requested });
+        print(r, fmtImpact(r));
+        return r.matched.length ? EXIT.ok : EXIT.notFound;
       }
-      const which = !arg || arg === 'latest' ? join(dir, 'incident-latest.json') : join(dir, 'incidents', `${arg.replace(/[^A-Za-z0-9._-]/g, '_')}.json`);
-      const inc = clean(await loadJson<Incident>(which));
-      const r = clean(explainIncident(inc, { snapshot: snap ? clean(snap) : null, manifests }));
-      io.out(json ? JSON.stringify(sortKeys(r), null, 2) : formatExplain(r, { alsoAffected: !flags.has('no-also-affected') }));
-      return r.causalityStatus === 'unknown' ? 3 : 0;
+      case 'incident': {
+        const inc = await needIncident(arg);
+        print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'incident', ...inc }, fmtIncident(inc));
+        return EXIT.ok;
+      }
+      case 'explain': {
+        const manifests = await findManifests(resolve(str('manifests') ?? '.'));
+        const snap = await needLatest().then((l) => l.snap).catch(() => null);
+        if (flags.has('cards')) {
+          if (!snap) { io.err(`No valid latest.json in ${dir}. Run the app with Crosshairs enabled and flush first.`); return EXIT.notFound; }
+          const r = clean(explainCards(snap, { manifests }));
+          print(r, formatCards(r));
+          return strictExit(!!snap.health?.latest?.degraded);
+        }
+        const inc = await needIncident(arg);
+        const r = clean(explainIncident(inc, { snapshot: snap, manifests }));
+        if (flags.has('ticket')) { const t = ticketFromExplain(r); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: [t] }, fmtTicket(t)); }
+        else print(r, formatExplain(r, { alsoAffected: !flags.has('no-also-affected') }));
+        return r.causalityStatus === 'unknown' ? EXIT.unknownCausality : EXIT.ok;
+      }
+      case 'coverage': {
+        const inc = await needIncident(arg);
+        // Use the incident's own session snapshot when the store has it; latest.json may be another tab or session.
+        const store = await loadStore(dir).catch(() => null);
+        const own = store?.sessions.filter((l) => l.snap.envelope?.sessionId === inc.envelope?.sessionId && l.snap.envelope?.instance?.instanceId === inc.envelope?.instance?.instanceId).pop()
+          ?? store?.sessions.filter((l) => l.snap.envelope?.sessionId === inc.envelope?.sessionId).pop();
+        const snap = own?.snap ?? await needLatest().then((l) => (l.snap.envelope?.sessionId === inc.envelope?.sessionId ? l.snap : null)).catch(() => null);
+        const r = clean(coverageFor(inc, snap));
+        print(r, fmtCoverage(r));
+        return EXIT.ok;
+      }
+      case 'tail': {
+        const r = tail((await needLatest()).snap, Number(str('n') ?? 20) || 20);
+        print(r, fmtTail(r));
+        return EXIT.ok;
+      }
+      case 'map': {
+        const r = map((await needLatest()).snap);
+        print(r, fmtMap(r));
+        return EXIT.ok;
+      }
+      case 'report': {
+        const store = await loadStore(dir);
+        if (!store.sessions.length) { io.err(`No artifacts in ${dir}. Flush from the app, run a collector, or use crosshairs request.`); return EXIT.notFound; }
+        const r = report(store, { all: flags.has('all'), writer: str('writer'), team: str('team'), rule: str('rule') });
+        if (flags.has('ticket')) { const ts = r.rows.filter((x) => x.card !== 'info' || flags.has('all')).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
+        else print(r, fmtReport(r));
+        return strictExit(r.scope.degradedSessions > 0);
+      }
+      case 'compliance': {
+        const store = await loadStore(dir);
+        if (!store.sessions.length) { io.err(`No artifacts in ${dir}.`); return EXIT.notFound; }
+        const r = compliance(store);
+        print(r, fmtCompliance(r));
+        return strictExit(r.scope.degradedSessions > 0);
+      }
+      case 'incidents': {
+        const r = incidents(await loadStore(dir), { writer: str('writer'), victim: str('victim'), status: str('status'), journey: str('journey') });
+        print(r, fmtIncidents(r));
+        return EXIT.ok;
+      }
+      case 'journey': {
+        if (!arg) { io.err('usage: crosshairs journey <journeyId>'); return EXIT.usage; }
+        const r = journey(await loadStore(dir), arg);
+        print(r, fmtJourney(r));
+        return r.sessions.length || r.incidents.length ? EXIT.ok : EXIT.notFound;
+      }
+      case 'diff': {
+        if (!arg || !arg2) { io.err('usage: crosshairs diff <a.json> <b.json>  (snapshot files, e.g. before and after a fix)'); return EXIT.usage; }
+        const a = await loadArtifact<Snapshot>(resolve(arg), 'latest'); const b = await loadArtifact<Snapshot>(resolve(arg2), 'latest');
+        if (!a || !b) { io.err('both arguments must be valid latest.json snapshots'); return EXIT.usage; }
+        const r = diff(a.value, b.value);
+        print(r, fmtDiff(r));
+        return EXIT.ok;
+      }
+      case 'status': {
+        let l: LoadedSnapshot | null = null;
+        if (str('session')) { const store = await loadStore(dir); l = [...store.sessions].reverse().find((x) => x.snap.envelope.sessionId === str('session')) ?? null; }
+        else l = await needLatest();
+        if (!l) { io.err(`No snapshot for session ${str('session')} in ${dir}.`); return EXIT.notFound; }
+        const r = status(l);
+        print(r, fmtStatus(r));
+        return strictExit(!!l.snap.health?.latest?.degraded);
+      }
+      case 'dashboard': {
+        const store = await loadStore(dir);
+        const out = resolve(str('out') ?? join(dir, 'dashboard.html'));
+        const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`);
+        await writeFile(out, renderDashboard(data));
+        print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${store.sessions.length} session(s), ${store.incidents.length} incident(s)).`);
+        return EXIT.ok;
+      }
+      case 'manifest': {
+        if (!flags.has('check')) { io.err('usage: crosshairs manifest --check [--mfe M] [--manifests dir]'); return EXIT.usage; }
+        const store = await loadStore(dir);
+        if (!store.sessions.length) { io.err(`No artifacts in ${dir} to check against.`); return EXIT.notFound; }
+        const manifests: CrosshairsManifest[] = await findManifests(resolve(str('manifests') ?? '.'));
+        const r = manifestCheck(store, manifests, str('mfe'));
+        print(r, fmtManifestCheck(r));
+        return r.ok && r.manifests.length ? EXIT.ok : EXIT.checkFailed;
+      }
+      case 'init': {
+        if (!str('mfe') || !str('team')) { io.err('usage: crosshairs init --mfe <id> --team <ownerTeam> [--host] [--force] [--manifests dir]'); return EXIT.usage; }
+        if (!/^[A-Za-z0-9@/._-]{1,80}$/.test(str('mfe')!)) { io.err('--mfe must be letters, digits, @ / . _ -'); return EXIT.usage; }
+        const r = await init({ mfe: str('mfe')!, team: str('team')!, dir: resolve(str('manifests') ?? '.'), force: flags.has('force'), host: flags.has('host') });
+        print(r, fmtInit(r));
+        return r.created ? EXIT.ok : EXIT.usage;
+      }
+      case 'doctor': {
+        const store = await loadStore(dir).catch(() => null);
+        const r = await doctor({ manifestsDir: resolve(str('manifests') ?? '.'), mfe: str('mfe'), dist: str('dist') ? resolve(str('dist')!) : undefined, store, runtimeVersion: RUNTIME_VERSION });
+        print(r, fmtDoctor(r));
+        return r.ok ? EXIT.ok : EXIT.checkFailed;
+      }
+      case 'collector': {
+        const port = Number(str('port') ?? 4199);
+        const { url } = await startCollector({ dir, port, host: str('host'), allowOrigins: multi.get('allow-origin') ?? [] });
+        io.out(`Crosshairs collector on ${url} · sink ${url}/__crosshairs · dashboard ${url}/ · artifacts in ${dir}`);
+        return await new Promise<number>(() => undefined); // runs until killed
+      }
+      case 'request': {
+        if (!str('from')) { io.err('usage: crosshairs request --from <collector URL, e.g. http://sit-host:4199/__crosshairs> [--dir]'); return EXIT.usage; }
+        const r = await requestArtifacts({ from: str('from')!, dir });
+        print(r, `Copied ${r.files.length} artifact(s) from ${r.from} into ${dir}${r.failed.length ? ` (${r.failed.length} failed: ${r.failed.slice(0, 5).join(', ')})` : ''}.`);
+        return r.files.length ? EXIT.ok : EXIT.notFound;
+      }
+      case 'reset': {
+        if (!flags.has('yes')) { io.err(`This deletes the JSON artifacts in ${dir}. Re-run with --yes.`); return EXIT.usage; }
+        let n = 0;
+        try { await stat(dir); } catch { io.out('Nothing to reset.'); return EXIT.ok; }
+        for (const f of await readdir(dir)) if (f.endsWith('.json') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
+        try { for (const f of await readdir(join(dir, 'incidents'))) if (f.endsWith('.json')) { await rm(join(dir, 'incidents', f)); n++; } } catch { /* none */ }
+        try { for (const s of await readdir(join(dir, 'sessions'))) for (const f of await readdir(join(dir, 'sessions', s))) if (f.endsWith('.json') || f.endsWith('.jsonl')) { await rm(join(dir, 'sessions', s, f)); n++; } } catch { /* none */ }
+        io.out(json ? JSON.stringify({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'reset', removed: n }) : `Removed ${n} artifact(s) from ${dir}.`);
+        return EXIT.ok;
+      }
+      case undefined: case 'help':
+        io.out(HELP);
+        return EXIT.ok;
+      default:
+        io.err(`Unknown command "${previewValue(null, cmd)}".`);
+        io.out(HELP);
+        return EXIT.usage;
     }
-    if (cmd === 'reset') {
-      if (!flags.has('yes')) { io.err(`This deletes the JSON artifacts in ${dir}. Re-run with --yes.`); return 2; }
-      let n = 0;
-      try { await stat(dir); } catch { io.out('Nothing to reset.'); return 0; }
-      for (const f of await readdir(dir)) if (f.endsWith('.json')) { await rm(join(dir, f)); n++; }
-      try { for (const f of await readdir(join(dir, 'incidents'))) if (f.endsWith('.json')) { await rm(join(dir, 'incidents', f)); n++; } } catch { /* none */ }
-      io.out(json ? JSON.stringify({ cliSchemaVersion: 1, removed: n }) : `Removed ${n} artifact(s) from ${dir}.`);
-      return 0;
-    }
-    io.out(HELP);
-    return cmd ? 2 : 0;
   } catch (e: any) {
     io.err(e?.code === 'ENOENT' ? `No artifact found (${e.path}). Run the app with Crosshairs enabled and flush first.` : `crosshairs: ${previewValue(null, String(e?.message ?? e))}`);
-    return 1;
+    return EXIT.notFound;
   }
 }

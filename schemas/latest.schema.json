@@ -1,17 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://crosshairsjs.dev/schemas/latest.schema.json",
-  "title": "CrosshairsJS latest.json (schemaVersion 1)",
+  "title": "CrosshairsJS latest.json (schemaVersion 2)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "env": {
       "enum": [
         "dev",
-        "sit"
+        "sit",
+        "uat"
       ]
     },
     "bootPhase": {
@@ -46,7 +47,7 @@
     },
     "trail": {
       "type": "array",
-      "maxItems": 150,
+      "maxItems": 200,
       "items": {
         "$ref": "#/$defs/trailEvent"
       }
@@ -176,7 +177,8 @@
               "rechained",
               "zone-chained",
               "restored",
-              "passthrough"
+              "passthrough",
+              "tripped"
             ]
           }
         },
@@ -214,10 +216,81 @@
           "maxMs"
         ]
       }
+    },
+    "envelope": {
+      "$ref": "#/$defs/envelope"
+    },
+    "migratedFrom": {
+      "$ref": "#/$defs/migratedFrom"
+    },
+    "trailCapacity": {
+      "type": "integer"
+    },
+    "trailDropped": {
+      "type": "integer"
+    },
+    "trailTruncated": {
+      "type": "boolean"
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/health"
+        },
+        "latest": {
+          "$ref": "#/$defs/health"
+        }
+      },
+      "required": [
+        "start",
+        "latest"
+      ]
+    },
+    "registries": {
+      "type": "object"
+    },
+    "compliance": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/complianceRow"
+      }
+    },
+    "detected": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "$ref": "#/$defs/detected"
+      }
+    },
+    "flushes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "byReason": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "lastExportedSeq": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count",
+        "byReason",
+        "lastExportedSeq"
+      ]
     }
   },
   "required": [
     "schemaVersion",
+    "envelope",
     "env",
     "bootPhase",
     "zoneDetectedAtSeq",
@@ -235,7 +308,15 @@
     "hooks",
     "telemetry",
     "coverage",
-    "profiler"
+    "profiler",
+    "trailCapacity",
+    "trailDropped",
+    "trailTruncated",
+    "health",
+    "registries",
+    "compliance",
+    "detected",
+    "flushes"
   ],
   "$defs": {
     "trailEvent": {
@@ -408,6 +489,21 @@
             "integer",
             "null"
           ]
+        },
+        "unknownCause": {
+          "enum": [
+            "untagged-mfe",
+            "async-boundary",
+            "zone",
+            "third-party-script",
+            "unattributed-stylesheet",
+            "checkpoint-diff",
+            "bridge-frame",
+            "unclassified"
+          ]
+        },
+        "frameSeq": {
+          "type": "integer"
         }
       },
       "required": [
@@ -449,7 +545,8 @@
             "event-cycle",
             "event-depth-exceeded",
             "secret-write",
-            "causal-chain"
+            "causal-chain",
+            "unstamped-remote"
           ]
         },
         "resource": {
@@ -557,6 +654,23 @@
         "offendingLine": {
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^fp-[0-9a-f]{12}$"
+        },
+        "policyMode": {
+          "enum": [
+            "observe",
+            "warn",
+            "report"
+          ]
+        },
+        "escalationOwner": {
+          "type": [
+            "string",
             "null"
           ]
         }
@@ -887,6 +1001,746 @@
         "activeEpoch",
         "mountCount",
         "lastEpoch"
+      ]
+    },
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "journeyId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "instance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "loadIndex": {
+              "type": "integer"
+            },
+            "env": {
+              "enum": [
+                "dev",
+                "sit",
+                "uat"
+              ]
+            },
+            "runtimeVersion": {
+              "type": "string"
+            },
+            "origin": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "userAgentClass": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "instanceId",
+            "loadIndex",
+            "env",
+            "runtimeVersion",
+            "origin",
+            "path",
+            "startedAt",
+            "userAgentClass"
+          ]
+        },
+        "correlation": {
+          "type": "object",
+          "maxProperties": 8,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "required": [
+        "sessionId",
+        "journeyId",
+        "seq",
+        "instance"
+      ]
+    },
+    "migratedFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "type": "integer"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "notes"
+      ]
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "healthSchemaVersion": {
+          "const": 1
+        },
+        "phase": {
+          "enum": [
+            "start",
+            "snapshot",
+            "end"
+          ]
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "bootStatus": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "installed",
+                "already-installed",
+                "failed",
+                "killed"
+              ]
+            },
+            "bootPhase": {
+              "enum": [
+                "pre-mount",
+                "late"
+              ]
+            },
+            "zoneDetectedAtSeq": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "instrumentationErrors": {
+              "type": "integer"
+            },
+            "transitions": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "seam": {
+                    "type": "string"
+                  },
+                  "to": {
+                    "enum": [
+                      "installed",
+                      "rechained",
+                      "zone-chained",
+                      "restored",
+                      "passthrough",
+                      "skipped",
+                      "unavailable",
+                      "tripped",
+                      "lost"
+                    ]
+                  },
+                  "seq": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "seam",
+                  "to",
+                  "seq"
+                ]
+              }
+            },
+            "killedReason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "bootPhase",
+            "zoneDetectedAtSeq",
+            "instrumentationErrors",
+            "transitions"
+          ]
+        },
+        "hookCoverage": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "installed",
+              "rechained",
+              "zone-chained",
+              "restored",
+              "passthrough",
+              "skipped",
+              "unavailable",
+              "tripped",
+              "lost"
+            ]
+          }
+        },
+        "hookCoverageChanges": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "lost": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "restored": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "tripped": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "lost",
+            "restored",
+            "tripped"
+          ]
+        },
+        "droppedEvents": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "total": {
+              "type": "integer"
+            },
+            "ringOverflow": {
+              "type": "integer"
+            },
+            "queueOverflow": {
+              "type": "integer"
+            },
+            "redactionFailure": {
+              "type": "integer"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "total",
+            "ringOverflow",
+            "queueOverflow",
+            "redactionFailure",
+            "truncated"
+          ]
+        },
+        "queueDepth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "depth": {
+              "type": "integer"
+            },
+            "capacity": {
+              "type": "integer"
+            },
+            "emptied": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "drainMethod": {
+              "enum": [
+                "fetch",
+                "beacon",
+                "fetch-keepalive",
+                "none",
+                null
+              ]
+            },
+            "drainConfirmed": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "depth",
+            "capacity",
+            "emptied",
+            "drainMethod",
+            "drainConfirmed"
+          ]
+        },
+        "sinkFailures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sink": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "failures": {
+                "type": "integer"
+              },
+              "undelivered": {
+                "type": "integer"
+              },
+              "lastErrorClass": {
+                "enum": [
+                  "network",
+                  "timeout",
+                  "schema-rejection",
+                  "payload-too-large",
+                  "http",
+                  "egress-blocked",
+                  null
+                ]
+              }
+            },
+            "required": [
+              "sink",
+              "state",
+              "failures",
+              "undelivered",
+              "lastErrorClass"
+            ]
+          }
+        },
+        "redactionRemovals": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "record": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "export": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "bridge": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "sink": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "console": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "middleware": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            },
+            "cli": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "removed": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "removed",
+                "truncated"
+              ]
+            }
+          },
+          "required": [
+            "record",
+            "export",
+            "bridge",
+            "sink",
+            "console",
+            "middleware",
+            "cli"
+          ]
+        },
+        "attributionUnknown": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            },
+            "pct": {
+              "type": "number"
+            },
+            "byCause": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "untagged-mfe": {
+                  "type": "integer"
+                },
+                "async-boundary": {
+                  "type": "integer"
+                },
+                "zone": {
+                  "type": "integer"
+                },
+                "third-party-script": {
+                  "type": "integer"
+                },
+                "unattributed-stylesheet": {
+                  "type": "integer"
+                },
+                "checkpoint-diff": {
+                  "type": "integer"
+                },
+                "bridge-frame": {
+                  "type": "integer"
+                },
+                "unclassified": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "required": [
+            "count",
+            "total",
+            "pct",
+            "byCause"
+          ]
+        },
+        "memory": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bytes": {
+              "type": "integer"
+            },
+            "baselineBytes": {
+              "type": "integer"
+            },
+            "budgetBytes": {
+              "type": "integer"
+            },
+            "budgetExceeded": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "bytes",
+            "baselineBytes",
+            "budgetBytes",
+            "budgetExceeded"
+          ]
+        },
+        "hookLatency": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "p50": {
+              "type": "number"
+            },
+            "p95": {
+              "type": "number"
+            },
+            "samples": {
+              "type": "integer"
+            },
+            "budgetP50": {
+              "type": "number"
+            },
+            "budgetP95": {
+              "type": "number"
+            },
+            "budgetExceeded": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "p50",
+            "p95",
+            "samples",
+            "budgetP50",
+            "budgetP95",
+            "budgetExceeded"
+          ]
+        },
+        "thresholds": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "droppedEvents": {
+              "type": "number"
+            },
+            "sinkFailures": {
+              "type": "number"
+            },
+            "attributionUnknownPct": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "droppedEvents",
+            "sinkFailures",
+            "attributionUnknownPct"
+          ]
+        },
+        "degraded": {
+          "type": "boolean"
+        },
+        "degradedReasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "healthSchemaVersion",
+        "phase",
+        "envelope",
+        "bootStatus",
+        "hookCoverage",
+        "hookCoverageChanges",
+        "droppedEvents",
+        "queueDepth",
+        "sinkFailures",
+        "redactionRemovals",
+        "attributionUnknown",
+        "memory",
+        "hookLatency",
+        "thresholds",
+        "degraded",
+        "degradedReasons"
+      ]
+    },
+    "complianceRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mfe": {
+          "type": "string"
+        },
+        "loaded": {
+          "type": "boolean"
+        },
+        "isolatedFrame": {
+          "type": "boolean"
+        },
+        "stamp": {
+          "enum": [
+            "stamped",
+            "legacy-stamp",
+            "unsupported-stamp",
+            "unstamped",
+            "not-loaded-yet"
+          ]
+        },
+        "pluginVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stalePlugin": {
+          "type": "boolean"
+        },
+        "manifest": {
+          "enum": [
+            "present",
+            "missing"
+          ]
+        },
+        "manifestKind": {
+          "enum": [
+            "federation-stats",
+            "federation-json",
+            "asset-manifest",
+            "none",
+            null
+          ]
+        },
+        "buildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "loadErrors": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mfe",
+        "loaded",
+        "isolatedFrame",
+        "stamp",
+        "pluginVersion",
+        "stalePlugin",
+        "manifest",
+        "manifestKind",
+        "buildId",
+        "ownerTeam",
+        "loadErrors"
+      ]
+    },
+    "detected": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "framework",
+            "federation",
+            "telemetry",
+            "analytics",
+            "library",
+            "script-origin"
+          ]
+        },
+        "via": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firstSeenSeq": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "via",
+        "version",
+        "firstSeenSeq"
       ]
     }
   }

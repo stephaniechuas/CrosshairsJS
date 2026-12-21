@@ -73,7 +73,8 @@ describe('agent CLI', () => {
     expect(r.out).toMatch(/YELLOW\s+cross-mfe-clobber/);
     expect(r.out).toContain('Coverage: storage=active');
     const j = JSON.parse((await run('impact', 'remote-angular', '--json')).out);
-    expect(j.cliSchemaVersion).toBe(1);
+    expect(j.cliSchemaVersion).toBe(2);
+    expect(j.envelope.sessionId).toMatch(/^s-[0-9a-f]+$/);
   });
   it('incident explains the confirmed causal chain', async () => {
     const r = await run('incident', 'latest');

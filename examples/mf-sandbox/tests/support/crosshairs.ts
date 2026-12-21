@@ -52,7 +52,11 @@ export async function crosshairsAfterEach({ page, activate }: { page: Page; acti
   if (!active) return;
   const snap = await snapshot(page);
   const inc = await incident(page);
-  const result = checkCrosshairsInvariants(snap, { secrets: CANARIES, incident: inc });
+  // A test that provokes a health condition on purpose says so with an annotation, e.g.
+  // test.info().annotations.push({ type: 'crosshairs-tolerate', description: 'degraded' }). A killed session is degraded by design.
+  const tol = testInfo.annotations.filter((a) => a.type === 'crosshairs-tolerate').map((a) => a.description);
+  const tolerate = { droppedEvents: tol.includes('droppedEvents'), budgetExceeded: tol.includes('budgetExceeded'), degraded: tol.includes('degraded') || snap.health?.latest?.bootStatus.status === 'killed' };
+  const result = checkCrosshairsInvariants(snap, { secrets: CANARIES, incident: inc, tolerate });
   mkdirSync(ARTIFACT_DIR, { recursive: true });
   const latestText = serializeArtifact(snap);
   writeFileSync(join(ARTIFACT_DIR, 'latest.json'), latestText);
@@ -65,10 +69,11 @@ export async function crosshairsAfterEach({ page, activate }: { page: Page; acti
 
 export { expect };
 
-export async function gotoRoute(page: Page, route: 'home' | 'react' | 'angular' | 'wishlist' | 'both') {
+export async function gotoRoute(page: Page, route: 'home' | 'react' | 'angular' | 'wishlist' | 'both' | 'legacy') {
   if (page.url() === 'about:blank') await page.goto('/');
   await page.evaluate((r) => { location.hash = `#/${r}`; }, route);
   if (route === 'react' || route === 'both') await expect(page.getByTestId('rr-cart')).toBeVisible();
   if (route === 'angular' || route === 'both') await expect(page.getByTestId('ra-checkout')).toBeVisible();
   if (route === 'wishlist' || route === 'both') await expect(page.getByTestId('wl-card')).toBeVisible();
+  if (route === 'legacy') await expect(page.getByTestId('lg-banner')).toBeVisible();
 }
