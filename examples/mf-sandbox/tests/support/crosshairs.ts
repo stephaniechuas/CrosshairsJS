@@ -25,7 +25,7 @@ export async function incident(page: Page): Promise<Incident | null> {
 export const violations = (s: Snapshot, rule: string) =>
   Object.values(s.governanceViolationsByResource).flat().filter((v) => v.rule === rule);
 
-type Fixtures = { pageErrors: Error[]; activate: boolean };
+type Fixtures = { pageErrors: Error[]; activate: boolean; previews: boolean };
 
 /**
  * - Activates Crosshairs in SIT via window.__CROSSHAIRS_PLAYWRIGHT__ (unless a test opts out).
@@ -36,11 +36,14 @@ type Fixtures = { pageErrors: Error[]; activate: boolean };
  */
 export const test = base.extend<Fixtures>({
   activate: [true, { option: true }],
+  // SIT stores keys and types only by default (ADR-0001 D3). Specs that assert before/after values opt the tab in.
+  previews: [false, { option: true }],
   // auto: every test gets the activation flag and the pageerror collector, used or not.
-  pageErrors: [async ({ page, activate }, use) => {
+  pageErrors: [async ({ page, activate, previews }, use) => {
     const errors: Error[] = [];
     page.on('pageerror', (e) => errors.push(e));
     if (activate) await page.addInitScript(() => { (window as any).__CROSSHAIRS_PLAYWRIGHT__ = true; });
+    if (previews) await page.addInitScript(() => { try { sessionStorage.setItem('crosshairs:previews', '1'); } catch { /* opaque origin */ } });
     await use(errors);
   }, { auto: true }],
 });

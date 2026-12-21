@@ -1,5 +1,8 @@
 import { test, expect, snapshot, incident, violations, gotoRoute, crosshairsAfterEach, CANARIES } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 
 test.describe('governance cards', () => {

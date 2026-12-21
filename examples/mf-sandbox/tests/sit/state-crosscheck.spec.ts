@@ -7,6 +7,9 @@ import { previewValue } from '@crosshairsjs/runtime';
 import { validateArtifact } from '@crosshairsjs/dev-middleware';
 import { test, expect, snapshot, gotoRoute, crosshairsAfterEach, ARTIFACT_DIR, CANARIES } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 
 test.describe('state & protocol cross-checks', () => {

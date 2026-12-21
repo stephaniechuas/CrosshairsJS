@@ -267,6 +267,7 @@ export class Crosshairs {
   private coalescePerSecond: number;
   private coalescedTotal = 0;
   private payloadPolicy: 'previews' | 'keys-and-types-only';
+  private payloadPolicySource: 'boot-option' | 'tab-opt-in' | 'default' = 'default';
   private sheetRootKind: RootKind = 'document';
   private detectedGlobals = new Set<string>();
   preBoot = { drained: 0, dropped: 0, rejected: 0 };
@@ -337,7 +338,11 @@ export class Crosshairs {
     this.thresholds = { ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? {}) };
     this.teardownGraceMs = Math.max(0, Math.min(10_000, Number.isFinite(opts.teardownGraceMs) ? Number(opts.teardownGraceMs) : DEFAULT_TEARDOWN_GRACE_MS));
     this.coalescePerSecond = Math.max(0, Math.min(10_000, Number.isFinite(opts.coalesce?.perSecond) ? Number(opts.coalesce!.perSecond) : 32));
-    this.payloadPolicy = opts.payloadPolicy === 'keys-and-types-only' || opts.payloadPolicy === 'previews' ? opts.payloadPolicy : env === 'uat' ? 'keys-and-types-only' : 'previews';
+    // Values can leave the page with a flush, so only local dev keeps value previews by default. SIT and UAT store
+    // keys and types only; the host's boot option, or SIT's per-tab opt-in, turns previews back on (ADR-0001 D3).
+    if (opts.payloadPolicy === 'keys-and-types-only' || opts.payloadPolicy === 'previews') { this.payloadPolicy = opts.payloadPolicy; this.payloadPolicySource = 'boot-option'; }
+    else if (env === 'sit' && previewsOptIn()) { this.payloadPolicy = 'previews'; this.payloadPolicySource = 'tab-opt-in'; }
+    else this.payloadPolicy = env === 'dev' ? 'previews' : 'keys-and-types-only';
     this.hostPolicy.set(opts.hostPolicy);
     let consoleParam = false;
     try { consoleParam = new URLSearchParams(g.location?.search ?? '').get('crosshairs-console') === '1'; } catch { /* ignore */ }
@@ -2597,7 +2602,7 @@ export class Crosshairs {
         runtimeCopies: this.runtimeCopies.slice(),
         singletons: this.singletons.size, dualInstance: [...this.dualInstanceMfes].sort(),
         hostPolicy: { configured: this.hostPolicy.configured, policyVersion: this.hostPolicy.version },
-        payloadPolicy: this.payloadPolicy,
+        payloadPolicy: this.payloadPolicy, payloadPolicySource: this.payloadPolicySource,
       },
     } as Omit<HealthReport, 'degraded' | 'degradedReasons'>;
     const d = evaluateDegradation(base);
@@ -2842,3 +2847,15 @@ function estimateBytes(v: unknown, depth = 0): number {
 }
 
 export { serializeArtifact, sortKeys } from './serialize.js';
+
+/** SIT per-tab opt-in to value previews: `?crosshairs-previews=1` (remembered for the tab) or sessionStorage 'crosshairs:previews' = '1'. */
+export function previewsOptIn(): boolean {
+  const gg = globalThis as any;
+  try {
+    if (new URLSearchParams(gg.location?.search ?? '').get('crosshairs-previews') === '1') {
+      try { gg.sessionStorage?.setItem('crosshairs:previews', '1'); } catch { /* ignore */ }
+      return true;
+    }
+  } catch { /* ignore */ }
+  try { return gg.sessionStorage?.getItem('crosshairs:previews') === '1'; } catch { return false; }
+}

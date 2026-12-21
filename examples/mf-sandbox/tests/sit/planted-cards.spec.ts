@@ -5,6 +5,9 @@ import type { Page, TestInfo } from '@playwright/test';
 import { serializeArtifact, type Snapshot, type TrailEvent } from '@crosshairsjs/runtime';
 import { test, expect, snapshot, incident, gotoRoute, crosshairsAfterEach } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 const EVIDENCE = process.env.CROSSHAIRS_EVIDENCE_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'test-results', 'evidence');
 

@@ -12,6 +12,16 @@ test.describe('Stage 1: four incident classes, host policy and artifact export',
     expect(s.health.latest.stage1).toMatchObject({ ringCapacity: 512, hostPolicy: { configured: true, policyVersion: 'sandbox-2026.12.21' }, manifestSchemaSkew: [] });
   });
 
+  test('SIT stores keys and types only by default: no raw values in the snapshot a flush sends (D3)', async ({ page }) => {
+    await gotoRoute(page, 'both');
+    const s = await snapshot(page);
+    expect(s.health.latest.stage1).toMatchObject({ payloadPolicy: 'keys-and-types-only', payloadPolicySource: 'default' });
+    const values = s.trail.filter((e) => e.kind === 'storage' && e.op === 'write' && e.after != null).map((e) => e.after!);
+    expect(values.length).toBeGreaterThan(0);
+    const native = await page.evaluate(() => Object.keys(localStorage).map((k) => localStorage.getItem(k)!).filter((v) => v.length > 3));
+    for (const v of native) expect(values).not.toContain(v);
+  });
+
   test('approved globals stay clean; an unapproved remote write is Yellow with host-default governance', async ({ page }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('wl-win-own').click();

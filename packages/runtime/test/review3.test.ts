@@ -125,3 +125,32 @@ describe('review 3 P1: a second runtime copy', () => {
     expect(cx.health().stage1.runtimeCopies.length).toBe(0);
   });
 });
+
+describe('review 3 P1 (D3): SIT stores keys and types only unless previews are opted in', () => {
+  const pii = () => localStorage.setItem('profile', JSON.stringify({ name: 'Tan Ah Kow', phone: '+6591234567' }));
+  const raw = (cx: any) => JSON.stringify(cx.snapshot());
+  it('SIT default: no values in the snapshot that a flush would send', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('p')] })!;
+    cx.wrapFn(pii, meta('p', 'save'))();
+    expect(raw(cx)).not.toMatch(/Tan Ah Kow|91234567/);
+    expect(cx.health().stage1).toMatchObject({ payloadPolicy: 'keys-and-types-only', payloadPolicySource: 'default' });
+  });
+  it('a SIT tab can opt back in to previews; the host boot option overrides both ways', () => {
+    sessionStorage.setItem('crosshairs:previews', '1');
+    let cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('p')] })!;
+    expect(cx.health().stage1).toMatchObject({ payloadPolicy: 'previews', payloadPolicySource: 'tab-opt-in' });
+    cx.wrapFn(pii, meta('p', 'save'))();
+    expect(raw(cx)).toMatch(/Tan Ah Kow/);
+    cx.reset();
+    cx = boot({ env: 'sit', enabled: true, console: false, payloadPolicy: 'keys-and-types-only' })!;
+    expect(cx.health().stage1).toMatchObject({ payloadPolicy: 'keys-and-types-only', payloadPolicySource: 'boot-option' });
+  });
+  it('local dev keeps previews; UAT stays keys and types only even with the tab opt-in', () => {
+    let cx: any = boot({ env: 'dev', console: false })!;
+    expect(cx.health().stage1.payloadPolicy).toBe('previews');
+    cx.reset();
+    sessionStorage.setItem('crosshairs:previews', '1');
+    cx = boot({ env: 'uat', enabled: true, console: false })!;
+    expect(cx.health().stage1.payloadPolicy).toBe('keys-and-types-only');
+  });
+});

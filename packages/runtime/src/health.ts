@@ -69,6 +69,8 @@ export interface HealthReport {
     singletons: number; dualInstance: string[];
     hostPolicy: { configured: boolean; policyVersion: string | null };
     payloadPolicy: 'previews' | 'keys-and-types-only';
+    /** Where the payload policy came from: the host's boot option, SIT's per-tab opt-in, or the environment default. */
+    payloadPolicySource?: 'boot-option' | 'tab-opt-in' | 'default';
   };
 }
 

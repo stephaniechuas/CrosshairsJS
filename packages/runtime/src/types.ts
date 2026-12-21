@@ -371,7 +371,7 @@ export interface BootOptions {
   enabled?: boolean;
   /** Host-owned effective policy: default global allowlist and CI-approved, SHA-pinned grants. */
   hostPolicy?: HostPolicy;
-  /** How values enter the ring buffer. Default 'previews' (redacted, 120 chars) in dev and sit; 'keys-and-types-only' in uat. */
+  /** How values enter the ring buffer. Default 'previews' (redacted, 120 chars) in dev; 'keys-and-types-only' in sit and uat. In sit a tab can opt back in to previews with `?crosshairs-previews=1` or sessionStorage 'crosshairs:previews' = '1'. Setting this option overrides both. */
   payloadPolicy?: 'previews' | 'keys-and-types-only';
   /** Teardown grace after an unmount before late callbacks and live handles count (default 250 ms; a manifest's lifecycle.teardownGraceMs wins). */
   teardownGraceMs?: number;

@@ -90,6 +90,7 @@ describe('governance cards & attribution', () => {
     expect(ev).toMatchObject({ card: 'info', mfe: 'remote-angular', callingComponent: 'CheckoutComponent', attributionSource: 'fn-meta-enclosing', attributionConfidence: 'exact' });
   });
   it('Yellow cross-MFE clobber on a declared shared sub-key, with before/after previews', () => {
+    cx.reset(); cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, payloadPolicy: 'previews' })!; // SIT stores keys and types unless previews are opted in
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: { code: 'SGD' }, locale: 'en-SG' })), meta('remote-angular', 'initPrefs'))();
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: 'USD', locale: 'en-SG' })), meta('remote-react', 'savePrefs', { kind: 'component' }))();
     const s = cx.snapshot();

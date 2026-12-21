@@ -1933,6 +1933,13 @@
                 "keys-and-types-only"
               ]
             },
+            "payloadPolicySource": {
+              "enum": [
+                "boot-option",
+                "tab-opt-in",
+                "default"
+              ]
+            },
             "epochRaces": {
               "type": "integer",
               "minimum": 0
