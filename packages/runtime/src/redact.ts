@@ -1,3 +1,4 @@
+import { scrubKey } from './ids.js';
 /**
  * Token-aware secret matcher and bounded serializer.
  * Defense in depth: every value that leaves a hook passes through sanitize()/preview()
@@ -224,7 +225,8 @@ function shapeOf(v: unknown, depth: number): unknown {
   if (typeof v === 'object') {
     if (depth >= 2) return 'object';
     const o: Record<string, unknown> = {};
-    for (const k of Object.keys(v as object).slice(0, 10)) o[isSensitiveKey(k) ? REDACTED : k] = isSensitiveKey(k) ? REDACTED : shapeOf((v as Record<string, unknown>)[k], depth + 1);
+    // Key names are page data too (a phone number or user id used as a key): scrubbed like resource keys.
+    for (const k of Object.keys(v as object).slice(0, 10)) o[isSensitiveKey(k) ? REDACTED : scrubKey(k)] = isSensitiveKey(k) ? REDACTED : shapeOf((v as Record<string, unknown>)[k], depth + 1);
     return o;
   }
   return typeof v;

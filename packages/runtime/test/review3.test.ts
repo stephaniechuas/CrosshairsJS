@@ -230,3 +230,14 @@ describe('review 3 P2s', () => {
     expect(Object.keys(cx.snapshot().profiler).length).toBeLessThanOrEqual(256);
   });
 });
+
+describe('review 3 re-test follow-up', () => {
+  it('keys-and-types-only shapes scrub key names too (no phone number or UUID used as a key)', () => {
+    const cx: any = boot({ env: 'uat', enabled: true, console: false, manifests: [remote('a'), remote('b')] })!;
+    const v = (n: number) => JSON.stringify({ '+14155550101': n, 'user-550e8400-e29b-41d4-a716-446655440000': n });
+    cx.wrapFn(() => localStorage.setItem('shared:carts', v(1)), meta('a', 'w'))();
+    cx.wrapFn(() => localStorage.setItem('shared:carts', v(2)), meta('b', 'w'))();
+    const out = JSON.stringify(cx.snapshot()) + JSON.stringify(cx.exportArtifacts({ limit: 512 }));
+    expect(out).not.toMatch(/14155550101|550e8400/);
+  });
+});
