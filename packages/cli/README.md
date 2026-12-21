@@ -4,6 +4,14 @@ The CrosshairsJS CLI. It reads the `.crosshairs/` store and answers, offline: wh
 
 Part of [CrosshairsJS](../../README.md). Version 0.5.0. No command calls an LLM or sends anything anywhere, except `collector` (listens) and `request` (fetches from a collector you name).
 
+## Install
+
+```sh
+npm i -D @crosshairsjs/cli
+```
+
+Install it in the workspace first. `npx crosshairs` runs the `crosshairs` binary from this package only when the package is installed in that workspace; anywhere else, npx looks on the npm registry for a package named `crosshairs`, which is not this CLI. Without installing, use the scoped name, for example `npx @crosshairsjs/cli report`.
+
 ## Commands
 
 Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.

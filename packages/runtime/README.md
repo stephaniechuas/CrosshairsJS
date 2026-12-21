@@ -44,7 +44,7 @@ async function start() {
 | `sinks` | dev: same-origin `/__crosshairs` | Named sinks. An external or UAT sink stays `blocked-egress` until it has `optIn: true` and `approvedBy`. `dataClass: 'metadata'` strips values before sending. |
 | `policy` | built-in rule catalog | Per-rule mode per environment: `observe`, `warn` or `report` (there is no enforce mode). Unknown rules and modes are ignored. |
 | `redaction` | built-in tokens | Adds sensitive tokens, pairs and benign keys. It can only add: built-in tokens such as `password` can't be allowlisted. |
-| `thresholds` | `droppedEvents 0`, `sinkFailures 0`, `attributionUnknownPct 60` | When the evidence is reported as degraded. Unknown attribution only counts after 20 governance events. |
+| `thresholds` | `droppedEvents 0`, `sinkFailures 0`, `attributionUnknownPct 60` | When the evidence is reported as degraded. `sinkFailures` counts payloads that were never delivered (a send that succeeds on retry doesn't count). Unknown attribution only counts after 20 governance events. A failed boot, the kill switch and a seam lost mid-session also mark it degraded. |
 | `flush` | watermark 150, route change and hidden on | When the collector exports: ring watermark, SPA route change, `visibilitychange`/`pagehide`. A crash always flushes. |
 | `killSwitch` | off | `{ disabled: true }`, `window.__CROSSHAIRS_KILL__`, `localStorage['crosshairs:kill'] = '1'`, or `{ url }` polled once; only a literal `{ "disabled": true }` engages it. |
 | `console` | on in dev; in SIT with `?crosshairs-console=1` | Session start and end health under the `[crosshairs]` prefix; `console.warn` when degraded and once per new fingerprint. |

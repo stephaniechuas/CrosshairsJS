@@ -7,8 +7,10 @@ Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 ## Install
 
 ```sh
-npm i -D @crosshairsjs/build-plugin @crosshairsjs/runtime
+npm i -D @crosshairsjs/build-plugin @crosshairsjs/runtime @crosshairsjs/cli
 ```
+
+`@crosshairsjs/cli` provides the `npx crosshairs` commands below; without it installed, npx would look on the npm registry for an unrelated `crosshairs` package (see the [CLI README](../cli/README.md#install)).
 
 Start with `npx crosshairs init`, which writes the team's `crosshairs.manifest.json` and prints the setup. Real output:
 
