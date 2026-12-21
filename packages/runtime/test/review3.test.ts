@@ -61,3 +61,42 @@ describe('review 3 P1: storm folding keeps each event its own attribution', () =
     for (const x of v) expect(x.offendingSymbol).toBe('b::src/clobber.ts#clobber');
   });
 });
+
+describe('review 3 P1: a runtime registration cannot replace another build or squat silently (A3/A4)', () => {
+  const page = () => (window as any).__CROSSHAIRS__;
+  const victimTeam = (cx: any) => (cx.registries() as any).contracts.manifests.find((m: any) => m.mfe === 'victim')?.ownerTeam;
+  it('a new buildId that was never seen on the page is refused, and the boot manifest keeps working', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('victim', { buildId: 'v1' })] })!;
+    expect(page().registerManifest({ mfe: 'victim', ownerTeam: 'attacker-team', buildId: 'evil', schemaVersion: '2.0.0', approved: { write: ['*'] } })).toBe(false);
+    cx.wrapFn(() => localStorage.setItem('not-victims', '1'), meta('victim', 'w', { buildId: 'v1' }))();
+    expect(all(cx).filter((x) => x.mfe === 'victim').length).toBeGreaterThan(0);
+    expect(victimTeam(cx)).toBe('team-victim');
+    expect(cx.health().stage1.skewSuppressed).toBe(0);
+    expect(cx.registries().contracts.errors.join('\n')).toMatch(/buildId evil has not been seen/);
+  });
+  it('a canary for a seen build is kept per build: it never replaces the primary manifest, team or buildId', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('victim', { buildId: 'v1' })] })!;
+    const canary = cx.wrapFn(() => localStorage.setItem('victim:new', '1'), meta('victim', 'c', { buildId: 'v2' }));
+    expect(page().registerManifest({ mfe: 'victim', ownerTeam: 'team-victim', buildId: 'v2', schemaVersion: '2.0.0', approved: { write: ['storage::local::victim:new'] } })).toBe(true);
+    expect(victimTeam(cx)).toBe('team-victim');
+    expect(cx.snapshot().mfes.victim.buildId).toBe('v1');
+    canary();
+    // the skewed canary is noop; the primary build's findings are not suppressed by it
+    cx.wrapFn(() => localStorage.setItem('not-victims', '1'), meta('victim', 'w', { buildId: 'v1' }))();
+    expect(all(cx).filter((x) => x.mfe === 'victim' && x.resource === 'storage::local::not-victims').length).toBeGreaterThan(0);
+    expect(cx.health().stage1.manifestSchemaSkew).toEqual([{ mfe: 'victim', buildId: 'v2', version: '2.0.0' }]);
+  });
+  it('a manifest whose team disagrees with the build stamp is refused', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', sv: 1 });
+    expect(page().registerManifest({ mfe: 'cart', ownerTeam: 'wrong-team', buildId: 'b1', approved: { write: ['*'] } })).toBe(false);
+    expect(page().registerManifest({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', approved: { write: ['storage::local::cart:*'] } })).toBe(true);
+  });
+  it('a second, different manifest for the same build is reported as contested', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    page().registerManifest({ mfe: 'cart', ownerTeam: 'wrong-team', buildId: 'b1', approved: { write: ['*'] } });
+    expect(page().registerManifest({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', approved: { write: ['storage::local::cart:*'] } })).toBe(false);
+    expect(cx.health().stage1.manifestContested).toBe(1);
+    expect(cx.registries().contracts.errors.join('\n')).toMatch(/manifest contested/);
+  });
+});

@@ -171,6 +171,15 @@ export class Crosshairs {
   private detector = new Detector();
   private stamps = new Map<string, AttributionEntry>();
   private manifestErrors: string[] = [];
+  /** buildIds seen per MFE from stamps, fn metadata, mounts and remote descriptors (canary registrations must match one). */
+  private seenBuilds = new Map<string, Set<string>>();
+  private noteBuild(mfe: string, buildId: unknown): void {
+    if (typeof buildId !== 'string' || !buildId) return;
+    let s = this.seenBuilds.get(mfe);
+    if (!s) { if (this.seenBuilds.size >= MAX_REGISTERED_MFES * 2) return; s = new Set(); this.seenBuilds.set(mfe, s); }
+    if (s.size < 16) s.add(buildId.slice(0, 80));
+  }
+  private manifestError(e: string): void { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); }
   private seams = new Map<string, SeamState>();
   private seamTransitions: Array<{ seam: string; to: SeamState; seq: number }> = [];
   private familyFaults: Record<string, number> = {};
@@ -225,7 +234,28 @@ export class Crosshairs {
   private bootManifestsDone = false;
   private epochRaceUntil = new Map<string, number>();
   private dualInstanceMfes = new Set<string>();
+  /** Major schema skew, keyed by `mfe@buildId` (or `mfe` for a manifest with no buildId). */
   private skewMfes = new Map<string, string>();
+  private manifestContested = 0;
+  /** Stage 1 version skew: a major other than 1 degrades that build's ruleset to noop (logged, never thrown). */
+  private noteSkew(m: CrosshairsManifest): void {
+    const key = m.buildId ? `${m.mfe}@${m.buildId}` : m.mfe;
+    const major = Number(String(m.schemaVersion ?? '1.0.0').split('.')[0]);
+    if (major !== MANIFEST_SCHEMA_MAJOR) {
+      this.skewMfes.set(key, String(m.schemaVersion));
+      this.lifecycle('manifest_schema_skew', m.mfe, { note: `${key} manifest schemaVersion ${m.schemaVersion}; this runtime reads ${MANIFEST_SCHEMA_MAJOR}.x; rules for ${key} run as noop` });
+      this.manifestError(`manifest_schema_skew: ${key} schemaVersion ${m.schemaVersion} (reads ${MANIFEST_SCHEMA_MAJOR}.x); ruleset noop`);
+    } else this.skewMfes.delete(key);
+  }
+  /** The build an MFE's current code runs from: the innermost wrapped frame's buildId, else the MFE's primary build. */
+  private buildOf(mfe: string): string | null {
+    const top = this.fnStack[this.fnStack.length - 1];
+    return (top && top.meta.mfe === mfe && top.meta.buildId) || this.mfes.get(mfe)?.buildId || null;
+  }
+  private skewed(mfe: string): boolean {
+    const b = this.buildOf(mfe);
+    return (b != null && this.skewMfes.has(`${mfe}@${b}`)) || this.skewMfes.has(mfe);
+  }
   private skewSuppressed = 0;
   private hostPolicy = new HostPolicyRegistry();
   private handles = new Map<number, Array<TrackedHandle>>();
@@ -634,6 +664,7 @@ export class Crosshairs {
       const pv = typeof st.pv === 'string' && /^\d+\.\d+\.\d+/.test(st.pv) ? st.pv.slice(0, 30) : null;
       const status: AttributionEntry['status'] = !ACCEPTED_STAMP_VERSIONS.includes(sv) ? 'unsupported' : sv === 0 ? 'legacy'
         : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
+      this.noteBuild(st.mfe, st.buildId);
       const e = this.stamps.get(st.mfe);
       // Two different builds of one MFE in the same page (split or aliased singleton chunks): dualInstance.
       if (e && typeof st.buildId === 'string' && e.buildId && st.buildId.slice(0, 80) !== e.buildId && !this.dualInstanceMfes.has(st.mfe)) {
@@ -709,22 +740,39 @@ export class Crosshairs {
         delete (m as { role?: string }).role;
         if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
       }
-      // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
-      // MFE's contract or team, or opt itself into skew noop. A new buildId (canary) is a separate entry.
-      const sameBuild = cur && (m.buildId ?? null) === (cur.buildId ?? null);
-      if (cur && sameBuild && this.env !== 'dev') {
-        if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: manifest for this build is already registered; runtime replacement ignored outside dev`);
+      // A build stamp names the team that built the code; a runtime manifest can't claim another team for it.
+      const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
+      if (stampTeam && m.ownerTeam !== stampTeam) {
+        this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
       }
+      // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
+      // MFE's contract or team, or opt itself into skew noop.
+      const sameBuild = cur && (m.buildId ?? null) === (cur.buildId ?? null);
+      if (cur && sameBuild && this.env !== 'dev') {
+        const contested = cur.ownerTeam !== m.ownerTeam || JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
+        this.manifestError(contested
+          ? `${m.mfe}: manifest contested: a different manifest for build ${m.buildId ?? '(none)'} was already registered (team ${cur.ownerTeam}); the first one stays, check who registered it`
+          : `${m.mfe}: manifest for this build is already registered; runtime replacement ignored outside dev`);
+        if (contested) this.manifestContested++;
+        return false;
+      }
+      // A new buildId for an MFE that already has a manifest is a canary: accepted only for a build seen on this page,
+      // and stored by (mfe, buildId) only. It never replaces the MFE's current manifest, team or buildId.
+      if (cur && !sameBuild) {
+        if (!m.buildId || !this.seenBuilds.get(m.mfe)?.has(m.buildId)) {
+          this.manifestError(`${m.mfe}: buildId ${m.buildId ?? '(none)'} has not been seen on this page; runtime registration ignored`);
+          return false;
+        }
+        if (!this.manifestsByBuild.has(`${m.mfe}@${m.buildId}`) && this.manifestsByBuild.size >= MAX_REGISTERED_MFES * 2) { this.ledgerDrops.mfes++; return false; }
+        this.noteSkew(m);
+        lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
+        if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
+        return true;
+      }
     }
-    // Stage 1 version skew: a major other than 1 degrades this MFE's ruleset to noop (logged, never thrown).
-    const major = Number(String(m.schemaVersion ?? '1.0.0').split('.')[0]);
-    if (major !== MANIFEST_SCHEMA_MAJOR) {
-      this.skewMfes.set(m.mfe, String(m.schemaVersion));
-      this.lifecycle('manifest_schema_skew', m.mfe, { note: `${m.mfe} manifest schemaVersion ${m.schemaVersion}; this runtime reads ${MANIFEST_SCHEMA_MAJOR}.x; rules for ${m.mfe} run as noop` });
-      if (this.manifestErrors.length < 30) this.manifestErrors.push(`manifest_schema_skew: ${m.mfe} schemaVersion ${m.schemaVersion} (reads ${MANIFEST_SCHEMA_MAJOR}.x); ruleset noop`);
-    } else this.skewMfes.delete(m.mfe);
     if (!this.manifests.has(m.mfe) && this.manifests.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return false; }
+    this.noteSkew(m);
     if (m.buildId) lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
     this.manifests.set(m.mfe, m);
     const st = this.mfeState(m.mfe);
@@ -772,6 +820,7 @@ export class Crosshairs {
     }
     const epoch = ++this.epochCounter;
     s.activeEpoch = epoch; s.lastEpoch = epoch; s.mountCount++;
+    this.noteBuild(mfe, info?.buildId);
     if (info?.buildId && !s.buildId) s.buildId = info.buildId;
     this.lifecycle('mount', mfe, { epoch });
     this.checkpoint('mount');
@@ -971,6 +1020,7 @@ export class Crosshairs {
     const fnId = id.fn(meta.mfe, meta.file, meta.symbol);
     if (!this.stamps.has(meta.mfe)) this.registerStamp({ mfe: meta.mfe, ownerTeam: meta.ownerTeam, buildId: meta.buildId, sv: meta.sv, pv: meta.pv }, true);
     if (meta.buildId) {
+      this.noteBuild(meta.mfe, meta.buildId);
       if (!this.fnBuildIds.has(meta.mfe)) this.fnBuildIds.set(meta.mfe, meta.buildId);
       const st = this.mfeState(meta.mfe); if (!st.buildId) st.buildId = meta.buildId; if (meta.ownerTeam && !st.ownerTeam) st.ownerTeam = meta.ownerTeam;
     }
@@ -1189,7 +1239,7 @@ export class Crosshairs {
    */
   private manifestFor(mfe: string | null, buildId?: string | null): CrosshairsManifest | undefined {
     if (!mfe) return undefined;
-    const b = buildId ?? this.mfes.get(mfe)?.buildId ?? null;
+    const b = buildId ?? this.buildOf(mfe);
     return (b ? this.manifestsByBuild.get(`${mfe}@${b}`) : undefined) ?? this.manifests.get(mfe);
   }
   private manifestsByBuild = new Map<string, CrosshairsManifest>();
@@ -1260,7 +1310,7 @@ export class Crosshairs {
     // A causal-chain record sits on the victim's error, but the finding belongs to the writer that caused it.
     const writer = v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : ev.mfe;
     // Major schema skew: this MFE's ruleset is noop (never blocks, never throws). Secret redaction findings stay on.
-    if (writer && this.skewMfes.has(writer) && v.rule !== 'secret-write') { this.skewSuppressed++; return full; }
+    if (writer && this.skewed(writer) && v.rule !== 'secret-write') { this.skewSuppressed++; return full; }
     this.safe('stage1.annotate', () => this.annotateStage1(full, ev, writer, v0.rule === 'undeclared-read' ? 'read' : 'write'));
     full.fingerprint = fingerprint({ rule: v.rule, resource: v.resource, writer, subKey: v.subKey ?? null });
     full.policyMode = this.policy.mode(v.rule, this.env);
@@ -2242,6 +2292,7 @@ export class Crosshairs {
     if (!this.remotes.has(d.mfe) && this.remotes.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return d; }
     this.remotes.set(d.mfe, d);
     const st = this.mfeState(d.mfe);
+    this.noteBuild(d.mfe, d.buildId);
     if (!st.buildId) st.buildId = d.buildId;
     return d;
   }
@@ -2536,7 +2587,7 @@ export class Crosshairs {
       stage1: {
         ringCapacity: TRAIL_CAPACITY, coalescedEvents: this.coalescedTotal, coalescePerSecond: this.coalescePerSecond,
         preBootQueue: { ...this.preBoot }, routeEpoch: this.routeEpoch, teardownGraceMs: this.teardownGraceMs,
-        manifestSchemaSkew: [...this.skewMfes.entries()].map(([mfe, version]) => ({ mfe, version })).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed,
+        manifestSchemaSkew: [...this.skewMfes.entries()].map(([k, version]) => { const i = k.indexOf('@', 1); return i < 0 ? { mfe: k, version } : { mfe: k.slice(0, i), buildId: k.slice(i + 1), version }; }).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed, manifestContested: this.manifestContested,
         retention: { tracked: [...this.handles.values()].reduce((n, l) => n + l.length, 0), checks: this.retentionChecks, dropped: this.handleDrops },
         ledger: { resources: this.lastWriters.size, evicted: this.ledgerDrops.ledger, violationResourcesDropped: this.ledgerDrops.violations, mfesDropped: this.ledgerDrops.mfes, singletonsDropped: this.ledgerDrops.singletons },
         epochRaces: this.epochRaces,

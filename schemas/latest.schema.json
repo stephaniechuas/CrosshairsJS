@@ -1820,6 +1820,9 @@
                   "mfe": {
                     "type": "string"
                   },
+                  "buildId": {
+                    "type": "string"
+                  },
                   "version": {
                     "type": "string"
                   }
@@ -1831,6 +1834,10 @@
               }
             },
             "skewSuppressed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "manifestContested": {
               "type": "integer",
               "minimum": 0
             },

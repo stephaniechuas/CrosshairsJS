@@ -55,7 +55,9 @@ export interface HealthReport {
     ringCapacity: number; coalescedEvents: number; coalescePerSecond: number;
     preBootQueue: { drained: number; dropped: number; rejected: number };
     routeEpoch: number; teardownGraceMs: number;
-    manifestSchemaSkew: Array<{ mfe: string; version: string }>; skewSuppressed: number;
+    manifestSchemaSkew: Array<{ mfe: string; buildId?: string; version: string }>; skewSuppressed: number;
+    /** Runtime registrations refused because a different manifest for the same (mfe, buildId) came first. */
+    manifestContested?: number;
     retention: { tracked: number; checks: number; dropped: number };
     ledger: { resources: number; evicted: number; violationResourcesDropped: number; mfesDropped: number; singletonsDropped: number };
     /** Overlapping or mismatched mount/unmount pairs (StrictMode, concurrent teardown). */
