@@ -1,0 +1,17 @@
+$ bash -c for p in packages/*; do echo "== $p"; (cd "$p" && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors"); done; echo "== examples/mf-sandbox"; (cd examples/mf-sandbox && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors")
+# 2026-12-21T18:09:47Z · node v22.24.0 · 006a169
+== packages/angular-adapter
+tsc --noEmit: 0 errors
+== packages/build-plugin
+tsc --noEmit: 0 errors
+== packages/cli
+tsc --noEmit: 0 errors
+== packages/dev-middleware
+tsc --noEmit: 0 errors
+== packages/react-adapter
+tsc --noEmit: 0 errors
+== packages/runtime
+tsc --noEmit: 0 errors
+== examples/mf-sandbox
+tsc --noEmit: 0 errors
+# exit code 0

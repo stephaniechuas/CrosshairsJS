@@ -1,0 +1,16 @@
+$ node scripts/proof-exp2-fingerprints.mjs
+# 2026-12-21T18:11:00Z · node v22.24.0 · 006a169
+PASS  new session, tab, run and scenario
+PASS  new buildId (redeploy)
+PASS  a different file (emitted chunk path, not the source path)
+PASS  hashed file name normalizes to the source path
+PASS  approval pending -> approved
+PASS  card info -> yellow (governance)
+PASS  line moved within its 10-line bucket
+PASS  line moved to another bucket
+PASS  different MFE
+PASS  missing stamp: unavailable, no file, line or symbol
+PASS  degraded map: line excluded from fingerprint, stable across lines
+PASS  degraded never collides with resolved
+12/12 checks passed
+# exit code 0

@@ -1,0 +1,270 @@
+$ bash -c pnpm build && pnpm sandbox:build
+# 2026-12-21T18:09:56Z · node v22.24.0 · 006a169
+
+> crosshairs-monorepo@0.5.0 build /home/claude/stephaniechuas/crosshairsjs
+> pnpm -r --filter './packages/*' run build
+
+Scope: 6 of 8 workspace projects
+packages/runtime build$ tsc -p tsconfig.json
+packages/build-plugin build$ tsc -p tsconfig.json
+packages/build-plugin build: Done
+packages/runtime build: Done
+packages/angular-adapter build$ tsc -p tsconfig.json
+packages/react-adapter build$ tsc -p tsconfig.json
+packages/dev-middleware build$ tsc -p tsconfig.json && node -e "require('fs').cpSync('../../schemas','dist/schemas',{recursive:true})"
+packages/angular-adapter build: Done
+packages/react-adapter build: Done
+packages/dev-middleware build: Done
+packages/cli build$ tsc -p tsconfig.json
+packages/cli build: Done
+
+> crosshairs-monorepo@0.5.0 sandbox:build /home/claude/stephaniechuas/crosshairsjs
+> pnpm --filter mf-sandbox run build
+
+
+> mf-sandbox@0.5.0 build /home/claude/stephaniechuas/crosshairsjs/examples/mf-sandbox
+> pnpm build:on && pnpm build:sit && pnpm build:off
+
+
+> mf-sandbox@0.5.0 build:on /home/claude/stephaniechuas/crosshairsjs/examples/mf-sandbox
+> ENABLE_CROSSHAIRS=true CROSSHAIRS_ENV=dev OUT_DIR=dist-on node build.mjs
+
+env dev
+info    build started...
+ready   built in 0.30 s
+
+File (web)                                        Size       Gzip   
+../dist-on/host/static/js/async/607.b31d8e53.js   0.15 kB    0.13 kB
+../dist-on/host/index.html                        0.30 kB    0.24 kB
+../dist-on/host/crosshairs.manifest.json          0.64 kB    0.34 kB
+../dist-on/host/mf-manifest.json                  1.8 kB     0.43 kB
+../dist-on/host/mf-stats.json                     2.0 kB     0.46 kB
+../dist-on/host/static/js/async/554.251b6277.js   2.6 kB     1.1 kB
+../dist-on/host/static/js/async/781.067d9a14.js   6.5 kB     2.6 kB
+../dist-on/host/static/js/async/608.3bbf5472.js   13.9 kB    5.3 kB
+../dist-on/host/static/js/async/612.df1083d8.js   141.6 kB   44.9 kB
+../dist-on/host/static/js/index.1a3c92f0.js       310.5 kB   83.3 kB
+
+                                         Total:   480.0 kB   138.7 kB
+
+env dev
+info    build started...
+ready   built in 0.13 s
+
+File (web)                                                Size       Gzip   
+../dist-on/remote-react/static/js/async/607.225b712f.js   0.18 kB    0.14 kB
+../dist-on/remote-react/crosshairs.manifest.json          0.46 kB    0.28 kB
+../dist-on/remote-react/static/js/async/781.bc7c59f5.js   6.5 kB     2.6 kB
+../dist-on/remote-react/static/js/index.9f9a363c.js       9.9 kB     3.8 kB
+../dist-on/remote-react/remoteEntry.js                    10.9 kB    4.2 kB
+../dist-on/remote-react/static/js/async/679.4385694d.js   15.3 kB    6.0 kB
+../dist-on/remote-react/static/js/async/612.1c0c258b.js   141.6 kB   44.9 kB
+
+                                                 Total:   184.9 kB   62.0 kB
+
+env dev
+[ Module Federation Rsbuild Plugin ] Detect that CORS options are not set, mf Rsbuild plugin will add default cors header: server.headers["Access-Control-Allow-Headers"] = "*". It is recommended to specify an allowlist of trusted origins in "server.cors" instead.
+View https://module-federation.io/guide/troubleshooting/other.html#cors-warn for more details.
+info    build started...
+ready   built in 0.17 s
+
+File (web)                                                                         Size       Gzip   
+../dist-on/remote-wishlist/static/js/async/607.e7233627.js                         0.17 kB    0.14 kB
+../dist-on/remote-wishlist/crosshairs.manifest.json                                0.82 kB    0.44 kB
+../dist-on/remote-wishlist/mf-manifest.json                                        2.1 kB     0.46 kB
+../dist-on/remote-wishlist/mf-manifest-stats.json                                  2.2 kB     0.48 kB
+../dist-on/remote-wishlist/static/js/async/781.34f93ecb.js                         6.5 kB     2.6 kB
+../dist-on/remote-wishlist/static/js/async/__federation_expose_mount.a5b8f846.js   18.7 kB    6.6 kB
+../dist-on/remote-wishlist/static/js/async/612.1b1fe4c5.js                         141.6 kB   44.9 kB
+../dist-on/remote-wishlist/static/js/index.54686f1c.js                             164.0 kB   38.0 kB
+../dist-on/remote-wishlist/remoteEntry.js                                          165.1 kB   38.2 kB
+
+                                                                          Total:   501.2 kB   131.9 kB
+
+env dev
+info    build started...
+ready   built in 0.55 s
+
+File (web)                                                  Size       Gzip   
+../dist-on/remote-angular/remoteEntry.json                  0.28 kB    0.18 kB
+../dist-on/remote-angular/crosshairs.manifest.json          0.44 kB    0.28 kB
+../dist-on/remote-angular/static/js/index.aba3ab56.js       2.9 kB     1.4 kB
+../dist-on/remote-angular/remoteEntry.js                    9.9 kB     3.9 kB
+../dist-on/remote-angular/static/js/async/311.8ee90c0c.js   895.8 kB   267.3 kB
+
+                                                   Total:   909.4 kB   273.1 kB
+
+env dev
+info    build started...
+ready   built in 0.02 s
+
+File (web)                                                Size      Gzip   
+../dist-on/remote-legacy/static/js/async/49.306c34f2.js   0.68 kB   0.40 kB
+../dist-on/remote-legacy/static/js/index.48f331cc.js      2.9 kB    1.4 kB
+../dist-on/remote-legacy/remoteEntry.js                   10.0 kB   3.9 kB
+
+                                                 Total:   13.5 kB   5.7 kB
+
+built 5 apps with Rsbuild into dist-on (ENABLE_CROSSHAIRS=true)
+
+> mf-sandbox@0.5.0 build:sit /home/claude/stephaniechuas/crosshairsjs/examples/mf-sandbox
+> ENABLE_CROSSHAIRS=true CROSSHAIRS_ENV=sit OUT_DIR=dist-sit node build.mjs
+
+env sit
+info    build started...
+ready   built in 0.31 s
+
+File (web)                                         Size       Gzip   
+../dist-sit/host/static/js/async/607.b31d8e53.js   0.15 kB    0.13 kB
+../dist-sit/host/index.html                        0.30 kB    0.24 kB
+../dist-sit/host/crosshairs.manifest.json          0.64 kB    0.34 kB
+../dist-sit/host/mf-manifest.json                  1.8 kB     0.43 kB
+../dist-sit/host/mf-stats.json                     2.0 kB     0.46 kB
+../dist-sit/host/static/js/async/554.afb17e9a.js   2.5 kB     1.1 kB
+../dist-sit/host/static/js/async/781.067d9a14.js   6.5 kB     2.6 kB
+../dist-sit/host/static/js/async/608.72d82443.js   13.6 kB    5.1 kB
+../dist-sit/host/static/js/async/612.df1083d8.js   141.6 kB   44.9 kB
+../dist-sit/host/static/js/index.fbbac8c2.js       310.4 kB   83.2 kB
+
+                                          Total:   479.6 kB   138.4 kB
+
+env sit
+info    build started...
+ready   built in 0.13 s
+
+File (web)                                                 Size       Gzip   
+../dist-sit/remote-react/static/js/async/607.225b712f.js   0.18 kB    0.14 kB
+../dist-sit/remote-react/crosshairs.manifest.json          0.46 kB    0.28 kB
+../dist-sit/remote-react/static/js/async/781.bc7c59f5.js   6.5 kB     2.6 kB
+../dist-sit/remote-react/static/js/index.9f9a363c.js       9.9 kB     3.8 kB
+../dist-sit/remote-react/remoteEntry.js                    10.9 kB    4.2 kB
+../dist-sit/remote-react/static/js/async/679.41d60ab9.js   15.0 kB    5.9 kB
+../dist-sit/remote-react/static/js/async/612.1c0c258b.js   141.6 kB   44.9 kB
+
+                                                  Total:   184.6 kB   61.9 kB
+
+env sit
+[ Module Federation Rsbuild Plugin ] Detect that CORS options are not set, mf Rsbuild plugin will add default cors header: server.headers["Access-Control-Allow-Headers"] = "*". It is recommended to specify an allowlist of trusted origins in "server.cors" instead.
+View https://module-federation.io/guide/troubleshooting/other.html#cors-warn for more details.
+info    build started...
+ready   built in 0.17 s
+
+File (web)                                                                          Size       Gzip   
+../dist-sit/remote-wishlist/static/js/async/607.e7233627.js                         0.17 kB    0.14 kB
+../dist-sit/remote-wishlist/crosshairs.manifest.json                                0.82 kB    0.44 kB
+../dist-sit/remote-wishlist/mf-manifest.json                                        2.1 kB     0.46 kB
+../dist-sit/remote-wishlist/mf-manifest-stats.json                                  2.2 kB     0.48 kB
+../dist-sit/remote-wishlist/static/js/async/781.34f93ecb.js                         6.5 kB     2.6 kB
+../dist-sit/remote-wishlist/static/js/async/__federation_expose_mount.f5cddcae.js   18.2 kB    6.4 kB
+../dist-sit/remote-wishlist/static/js/async/612.1b1fe4c5.js                         141.6 kB   44.9 kB
+../dist-sit/remote-wishlist/static/js/index.bd124017.js                             163.9 kB   38.0 kB
+../dist-sit/remote-wishlist/remoteEntry.js                                          165.0 kB   38.2 kB
+
+                                                                           Total:   500.6 kB   131.6 kB
+
+env sit
+info    build started...
+ready   built in 0.56 s
+
+File (web)                                                   Size       Gzip   
+../dist-sit/remote-angular/remoteEntry.json                  0.28 kB    0.18 kB
+../dist-sit/remote-angular/crosshairs.manifest.json          0.44 kB    0.28 kB
+../dist-sit/remote-angular/static/js/index.aba3ab56.js       2.9 kB     1.4 kB
+../dist-sit/remote-angular/remoteEntry.js                    9.9 kB     3.9 kB
+../dist-sit/remote-angular/static/js/async/311.1e50564d.js   895.7 kB   267.2 kB
+
+                                                    Total:   909.2 kB   273.0 kB
+
+env sit
+info    build started...
+ready   built in 0.02 s
+
+File (web)                                                 Size      Gzip   
+../dist-sit/remote-legacy/static/js/async/49.306c34f2.js   0.68 kB   0.40 kB
+../dist-sit/remote-legacy/static/js/index.48f331cc.js      2.9 kB    1.4 kB
+../dist-sit/remote-legacy/remoteEntry.js                   10.0 kB   3.9 kB
+
+                                                  Total:   13.5 kB   5.7 kB
+
+built 5 apps with Rsbuild into dist-sit (ENABLE_CROSSHAIRS=true)
+
+> mf-sandbox@0.5.0 build:off /home/claude/stephaniechuas/crosshairsjs/examples/mf-sandbox
+> ENABLE_CROSSHAIRS=false OUT_DIR=dist-off node build.mjs
+
+env sit
+info    build started...
+ready   built in 0.18 s
+
+File (web)                                           Size       Gzip   
+../dist-off/host/static/js/async/607.b536d57c.js     0.15 kB    0.13 kB
+../dist-off/host/static/js/async/758.b6cc9188.js     0.27 kB    0.23 kB
+../dist-off/host/index.html                          0.30 kB    0.24 kB
+../dist-off/host/static/css/async/381.baf605f8.css   0.35 kB    0.27 kB
+../dist-off/host/mf-manifest.json                    1.8 kB     0.43 kB
+../dist-off/host/mf-stats.json                       2.0 kB     0.46 kB
+../dist-off/host/static/js/async/381.ec683748.js     4.2 kB     1.8 kB
+../dist-off/host/static/js/async/781.067d9a14.js     6.5 kB     2.6 kB
+../dist-off/host/static/js/index.890d732f.js         128.3 kB   36.3 kB
+../dist-off/host/static/js/async/338.3e62b4d1.js     132.7 kB   42.7 kB
+
+                                            Total:   276.7 kB   85.1 kB
+
+env sit
+info    build started...
+ready   built in 0.09 s
+
+File (web)                                                   Size       Gzip   
+../dist-off/remote-react/static/js/async/607.e433388d.js     0.18 kB    0.14 kB
+../dist-off/remote-react/static/css/async/426.72381abd.css   0.21 kB    0.17 kB
+../dist-off/remote-react/static/js/async/426.064782a5.js     3.5 kB     1.6 kB
+../dist-off/remote-react/static/js/async/781.bc7c59f5.js     6.5 kB     2.6 kB
+../dist-off/remote-react/static/js/index.68623090.js         9.9 kB     3.8 kB
+../dist-off/remote-react/remoteEntry.js                      12.0 kB    4.6 kB
+../dist-off/remote-react/static/js/async/338.1c3ffdd8.js     132.7 kB   42.7 kB
+
+                                                    Total:   165.1 kB   55.7 kB
+
+env sit
+[ Module Federation Rsbuild Plugin ] Detect that CORS options are not set, mf Rsbuild plugin will add default cors header: server.headers["Access-Control-Allow-Headers"] = "*". It is recommended to specify an allowlist of trusted origins in "server.cors" instead.
+View https://module-federation.io/guide/troubleshooting/other.html#cors-warn for more details.
+info    build started...
+ready   built in 0.12 s
+
+File (web)                                                                            Size       Gzip   
+../dist-off/remote-wishlist/static/css/async/__federation_expose_mount.71577e2c.css   0.14 kB    0.12 kB
+../dist-off/remote-wishlist/static/js/async/607.e800ce7d.js                           0.17 kB    0.14 kB
+../dist-off/remote-wishlist/mf-manifest.json                                          2.2 kB     0.48 kB
+../dist-off/remote-wishlist/mf-manifest-stats.json                                    2.3 kB     0.50 kB
+../dist-off/remote-wishlist/static/js/async/__federation_expose_mount.cb775efe.js     5.3 kB     2.0 kB
+../dist-off/remote-wishlist/static/js/async/781.34f93ecb.js                           6.5 kB     2.6 kB
+../dist-off/remote-wishlist/static/js/index.d4e4df82.js                               126.8 kB   35.8 kB
+../dist-off/remote-wishlist/remoteEntry.js                                            129.2 kB   36.4 kB
+../dist-off/remote-wishlist/static/js/async/338.e082a46a.js                           132.7 kB   42.7 kB
+
+                                                                             Total:   405.3 kB   120.7 kB
+
+env sit
+info    build started...
+ready   built in 0.48 s
+
+File (web)                                                   Size       Gzip   
+../dist-off/remote-angular/remoteEntry.json                  0.28 kB    0.18 kB
+../dist-off/remote-angular/static/js/index.59e131be.js       2.9 kB     1.4 kB
+../dist-off/remote-angular/remoteEntry.js                    10.0 kB    3.9 kB
+../dist-off/remote-angular/static/js/async/189.44fedf09.js   892.4 kB   266.2 kB
+
+                                                    Total:   905.6 kB   271.7 kB
+
+env sit
+info    build started...
+ready   built in 0.02 s
+
+File (web)                                                 Size      Gzip   
+../dist-off/remote-legacy/static/js/async/49.306c34f2.js   0.68 kB   0.40 kB
+../dist-off/remote-legacy/static/js/index.48f331cc.js      2.9 kB    1.4 kB
+../dist-off/remote-legacy/remoteEntry.js                   10.0 kB   3.9 kB
+
+                                                  Total:   13.5 kB   5.7 kB
+
+built 5 apps with Rsbuild into dist-off (ENABLE_CROSSHAIRS=false)
+# exit code 0

@@ -284,6 +284,16 @@ export class Crosshairs {
     injectHookFault: (hook: string) => this.faults.add(hook),
     clearFaults: () => this.faults.clear(),
     contextDepth: () => this.fnStack.length,
+    /** Sizes of every Map, Set and array the collector holds: the bounded-memory proof reads these. */
+    storeSizes: (): Record<string, number> => {
+      const out: Record<string, number> = {};
+      for (const [k, v] of Object.entries(this)) {
+        if (v instanceof Map || v instanceof Set) out[k] = v.size;
+        else if (Array.isArray(v)) out[k] = v.length;
+        else if (v && typeof (v as { size?: unknown }).size === 'number' && typeof (v as { toArray?: unknown }).toArray === 'function') out[k] = (v as { size: number }).size;
+      }
+      return out;
+    },
   };
 
   constructor(opts: BootOptions, env: Env) {
@@ -884,8 +894,9 @@ export class Crosshairs {
     }
     // A continuation that outlived its route or mount keeps its owner but no longer claims inherited/exact.
     if (!top && this.asyncParent?.expired && mfe && (conf === 'unknown' || conf === 'inherited')) conf = this.asyncParent.expired;
-    // Component code running after its MFE unmounted (a leaked listener or callback) is stale past T_grace.
-    if (top && mfe && conf === 'exact' && (top.meta.kind === 'component' || top.meta.enclosingComponent)) {
+    // Stage 1 sync rule: exact needs the MFE's current mount epoch. Once it has mounted and unmounted, a frame that runs
+    // past T_grace (a leaked listener or callback) is recovered. Before the first mount (module init, bootstrap) it stays exact.
+    if (top && mfe && conf === 'exact') {
       const st = this.mfes.get(mfe);
       if (st && st.mountCount > 0 && st.activeEpoch == null) {
         const tomb = st.lastEpoch != null ? this.tombstones.get(st.lastEpoch) : undefined;
