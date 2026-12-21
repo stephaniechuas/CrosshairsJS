@@ -67,7 +67,7 @@ It exists so that the next review starts from these answers instead of rediscove
 | D24 | Unattributed globals | — | — | A new or deleted global that no MFE frame wrote is an Info finding with owner `__unknown__`, never blamed on an MFE. | — | Settled |
 | D25 | Confidence tiers | The tier described how the *calling component* was found | The tier describes *ownership* | Ownership: a build-stamped frame on the stack is `exact` (component or not). A live continuation is `inherited`. A frame or continuation after unmount + T_grace, or after a route change, is `recovered`. `unknown` means no owner. | This follows the tech design's transition table. `callingComponent` and `attributionSource` still say how the component was found. | Settled |
 | D26 | Page-visible API | `window.__CROSSHAIRS__` was the collector itself | Host-owned policy; the queue is never overwritten | The global is now a frozen **facade**: read, record and register methods, plus a queue-compatible `push`. `setHostPolicy`, `kill`, `setEnabled`, `reset` and `__debug` live only on the object `boot()` returns to the host. Fault injection is exposed on the global only in dev or under the Playwright harness. | Keeps accidental or casual governance changes off the page. It is not a sandbox against hostile same-origin code, which can always patch the page. | **Confirm** |
-| D27 | Manifest replacement | — | Scoped by `(mfeId, buildId)` | Outside dev, a manifest registered for an `(mfe, buildId)` can't be replaced at runtime. That rules out team spoofing and opting into skew noop. A new `buildId` (canary) is a separate entry. Only boot options can set `role: 'host'`. | — | Settled |
+| D27 | Manifest replacement | — | Scoped by `(mfeId, buildId)` | Outside dev, a manifest registered for an `(mfe, buildId)` can't be replaced at runtime. **Tightened after review 3:** a runtime registration with a new `buildId` is accepted only for a build seen on the page (stamps, fn metadata, mounts, remote descriptors), is stored per `(mfe, buildId)` only, and never replaces the MFE's manifest, team or `buildId`. Skew is keyed by `mfe@buildId`, and manifest lookups use the running frame's build. A runtime manifest whose team disagrees with the build stamp is refused; a different second manifest for the same build is refused and counted as `manifestContested`. Only boot options can set `role: 'host'`. | Page code can't be authenticated: before any stamp arrives, the first registration for a build wins. That case is surfaced (`manifestContested`, contract errors), not prevented. Hosts that need it closed pass remote manifests in boot options. | Settled |
 
 ## What was missing and is now built
 
@@ -155,7 +155,7 @@ The auditor ran 21 reproductions. Fixed means the reproduction now passes and is
 
 ### Review 3: fresh-context auditor on the fixed diff
 
-See [Review 3 outcome](#review-3-outcome) below. It is filled in after the run.
+Verdict BLOCK: 1 P0 and 5 P1. All six are fixed; see [Review 3 outcome](#review-3-outcome).
 
 ## Open questions
 
@@ -177,6 +177,9 @@ See [Review 3 outcome](#review-3-outcome) below. It is filled in after the run.
 - Stored 0.5.0 artifacts still load: the snapshot stays version 2, and every new field is optional.
 - Remote manifests that list a window global under `approved.write` now get an Info `pending-review` finding until the host grants it. The sandbox host shows the grant shape in `examples/mf-sandbox/host/src/bootstrap.ts`.
 - Code that called host controls through `window.__CROSSHAIRS__` must use the object `boot()` returns.
+- A second runtime copy's `boot()` now returns `null` instead of the page facade (review 3).
+- SIT stores keys and types only unless the tab or host opts in to previews (D3, review 3).
+- `crosshairs report` rows have no `status`; they carry `seenInLatestSession`, `lastSeenBuildId` and `latestBuildId`. `diff`'s `resolvedViolations` is now `notSeenInB` (review 3, Stephanie's decision: status lives in Jira).
 - `zombie-write` findings past T_grace now report `recovered` instead of `exact`/`inherited`.
 
 ## Proof
@@ -196,4 +199,26 @@ Raw outputs are in [docs/proof/stage1/](../proof/stage1/):
 
 ## Review 3 outcome
 
-_Filled in after the third review._
+Review 3 (fresh-context auditor on `006f482`) returned **BLOCK** with 1 P0 and 5 P1. Each is fixed with a regression test in `packages/runtime/test/review3.test.ts` that fails before its fix. The final check was a targeted re-test of these findings only, as Stephanie asked: the auditor's own probes re-run on the fixed code, plus the new tests. No fourth full review was run.
+
+| Finding | Outcome | Re-test result | Where |
+|---|---|---|---|
+| P0: manifest globs built a backtracking regex; `*a*…*b` hung for minutes and another remote's `multiWriter` slowed every declared write | Fixed: linear two-pointer matcher | Pathological pattern 190 s → under 1 ms; declared write with a hostile `multiWriter` 1081 ms → 4 ms | `ids.ts` `matchResource` |
+| P1: storm fold returned another resource's event, so violations, ledger and fingerprints carried the wrong symbol | Fixed: folds only same resource, MFE and function; other events keep their own attribution, unrecorded and counted as coalesced | Rare write's violation names its own symbol, file and line; cross-MFE clobber names the clobbering writer | `collector.ts` `record()` |
+| P1 (A3/A4): a runtime registration with a new `buildId` replaced the MFE's manifest, team and build, and could skew it into noop | Fixed (D27) | Unseen build refused, victim's findings kept, no skew suppression. Squat with a matching build: refused when it disagrees with the stamp, otherwise reported as `manifestContested` | `registerManifestUnsafe` |
+| P1: a second runtime copy got the facade cast as the collector; host calls threw and its options were dropped silently | Fixed: returns `null`, honours `enabled: false` and kill switch, records ignored options | `boot()` returns null; ignored options in console and `coverage.limitations` | `index.ts` `boot()` |
+| P1 (D3): SIT previews carried names, phone numbers and IDs out of the page | Fixed by Stephanie's decision: SIT keys and types only, tab or host opt-in | No values in the SIT snapshot; follow-up fix: shape previews now scrub key names too (found by the re-test) | D3, `redact.ts` |
+| P1 (Q9): a listener leaked before a remount was `exact` in the new epoch | Fixed: runs in its ended epoch as `recovered`, raising `zombie-write` | Leaked listener → epoch 1, recovered, zombie; fresh listener → epoch 2, exact | wrapFn |
+
+P2s fixed: key scrubbing for subKeys and shapes (UUIDs, phone numbers, long digit runs), kill path (no wrapping, stamping or queueing after a kill), pre-boot queue restored when install fails, facade calls never throw into page code, `watchGlobal` skips accessor and read-only globals, caps on profiler, CSS variables and baseline globals.
+
+P2s left open, as documented limits:
+
+- **B4, one MFE mounted in two slots:** one active epoch per MFE, so the first instance's handles can read as `retained-handle` and its handler as the second epoch. Fixing it needs epochs per mount instance. Owner: tech lead.
+- **dualInstance by URL:** the same build loaded twice under two URLs is not detected (two builds of one MFE are).
+- **Facade breadth:** `mount`, `unmount` and `logout` stay on the page facade because the adapters and the sandbox host call them; any MFE can therefore call them for another MFE.
+- **Experiment 1 coverage:** still 7 synchronous cases; storm, async and unknown cases are covered by unit tests, not by the browser experiment.
+
+Also changed after review 3 (Stephanie's decision): the CLI never marks findings `resolved` or `quiet`; it reports first and last seen, the last-seen and latest writer build, and whether the finding is in the writer's latest session. Status is set by people in Jira.
+
+**Proof on the final commit.** Typecheck, build, unit tests (217) and Experiment 2 were re-run on the final commit. The browser gates (Playwright SIT and gating, the off build, Experiment 1 and the bundle-size table) could not run on this machine, because browser downloads are blocked here; their files in `docs/proof/stage1/` are still the `006a169` run and say so in their header. Re-run `bash scripts/proof-stage1.sh` where Chromium is available before merging.

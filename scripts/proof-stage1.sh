@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates every Stage 1 proof-matrix output into docs/proof/stage1/ (raw command output, one file per gate).
 # Usage: bash scripts/proof-stage1.sh   (needs Chromium for Playwright: PLAYWRIGHT_BROWSERS_PATH if not default)
+#        SKIP_BROWSER=1 bash scripts/proof-stage1.sh   (no Chromium: re-runs the other gates, keeps the browser outputs)
 set -u
 export FORCE_COLOR=0 NO_COLOR=1
 cd "$(dirname "$0")/.."
@@ -8,6 +9,8 @@ OUT=docs/proof/stage1
 mkdirp() { mkdir -p "$OUT"; }; mkdirp
 run() { # run <file> <command...>: tee raw output, record the exit code at the end
   local name="$1" f="$OUT/$1"; shift
+  # SKIP_BROWSER=1 (no Chromium on this machine): browser gates keep their last recorded output, stamped with its commit.
+  if [ "${SKIP_BROWSER:-0}" = 1 ] && [[ "$name" =~ ^(4|5|6|8)- ]]; then echo "$name: skipped (SKIP_BROWSER=1), kept $(sed -n 2p "$f" 2>/dev/null)"; return; fi
   { echo "\$ $*"; echo "# $(date -u +%Y-%m-%dT%H:%M:%SZ) · node $(node -v) · $(git rev-parse --short HEAD)"; "$@" 2>&1; echo "# exit code $?"; } > "$f"
   echo "$name: $(tail -n 1 "$f")"
 }
