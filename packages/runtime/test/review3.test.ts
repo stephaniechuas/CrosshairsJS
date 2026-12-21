@@ -154,3 +154,26 @@ describe('review 3 P1 (D3): SIT stores keys and types only unless previews are o
     expect(cx.health().stage1.payloadPolicy).toBe('keys-and-types-only');
   });
 });
+
+describe('review 3 P1 (Q9): a listener leaked before a remount', () => {
+  it('is attributed to the ended epoch as recovered, with a zombie write; a listener added in the new epoch stays exact', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 0, manifests: [remote('w')] })!;
+    const leaked = cx.wrapFn(() => localStorage.setItem('w:leaked', '1'), meta('w', 'onPing'));
+    const fresh = cx.wrapFn(() => localStorage.setItem('w:fresh', '1'), meta('w', 'onPong'));
+    const e1 = cx.mount('w');
+    cx.wrapFn(() => document.addEventListener('ping', leaked), meta('w', 'setup'))();
+    cx.unmount('w');
+    await new Promise((r) => setTimeout(r, 20));
+    const e2 = cx.mount('w');
+    cx.wrapFn(() => document.addEventListener('pong', fresh), meta('w', 'setup2'))();
+    document.dispatchEvent(new Event('ping'));
+    document.dispatchEvent(new Event('pong'));
+    const trail = cx.snapshot().trail;
+    const l = trail.find((e: any) => e.resource === 'storage::local::w:leaked');
+    const f = trail.find((e: any) => e.resource === 'storage::local::w:fresh');
+    expect(l).toMatchObject({ epoch: e1, attributionConfidence: 'recovered', zombie: true });
+    expect(f).toMatchObject({ epoch: e2, attributionConfidence: 'exact' });
+    expect(all(cx).some((v) => v.rule === 'zombie-write' && v.resource === 'storage::local::w:leaked')).toBe(true);
+    document.removeEventListener('ping', leaked); document.removeEventListener('pong', fresh);
+  });
+});

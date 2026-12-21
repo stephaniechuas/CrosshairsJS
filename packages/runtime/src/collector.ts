@@ -70,7 +70,11 @@ const MAX_TRACKED_HANDLES = 500;
 const WRITERS_PER_RESOURCE = 5;
 const VIOLATIONS_PER_RESOURCE = 10;
 
-interface Frame { meta: FnMeta; fnId: string; epoch: number | null; args: unknown[]; argsPreview?: string[]; events: TrailEvent[] }
+interface Frame {
+  meta: FnMeta; fnId: string; epoch: number | null; args: unknown[]; argsPreview?: string[]; events: TrailEvent[];
+  /** A listener registered in an epoch that has ended, firing after a remount: owner known, confidence 'recovered'. */
+  stale?: boolean;
+}
 interface AsyncCtx {
   mfe: string | null; epoch: number | null; component: string | null; symbol: string | null; chainId: number | null; via: string;
   /** Route epoch at scheduling time (Stage 1 invalidation). */
@@ -950,6 +954,7 @@ export class Crosshairs {
     if (!top && this.asyncParent?.expired && mfe && (conf === 'unknown' || conf === 'inherited')) conf = this.asyncParent.expired;
     // Stage 1 sync rule: exact needs the MFE's current mount epoch. Once it has mounted and unmounted, a frame that runs
     // past T_grace (a leaked listener or callback) is recovered. Before the first mount (module init, bootstrap) it stays exact.
+    if (top?.stale && conf === 'exact') conf = 'recovered';
     if (top && mfe && conf === 'exact') {
       const st = this.mfes.get(mfe);
       if (st && st.mountCount > 0 && st.activeEpoch == null) {
@@ -1032,12 +1037,23 @@ export class Crosshairs {
     const wrapped = function (this: unknown, ...args: unknown[]) {
       if (!self.active) return new.target ? Reflect.construct(fn, args, new.target) : fn.apply(this, args);
       const top = self.fnStack[self.fnStack.length - 1];
-      const epoch = top && top.meta.mfe === meta.mfe ? top.epoch
+      let stale = false;
+      let epoch = top && top.meta.mfe === meta.mfe ? top.epoch
         : self.asyncParent && self.asyncParent.mfe === meta.mfe ? self.asyncParent.epoch
         : self.activeEpoch(meta.mfe);
+      // Called from the platform (no parent frame): if this function is a listener that was registered only in
+      // epochs that have since ended, it leaked across a remount. It belongs to that epoch, not the live one.
+      if (!top && !self.asyncParent && epoch != null) {
+        const hs = self.listenerHandles.get(wrapped);
+        if (hs) {
+          const own = hs.filter((h) => h.mfe === meta.mfe && !h.disposed);
+          if (own.length && !own.some((h) => h.epoch === epoch)) { epoch = own[own.length - 1].epoch; stale = true; }
+        }
+      }
       // Recursion budget: past maxStackDepth the call runs untracked (counted, never blocked).
       if (self.fnStack.length >= self.maxStackDepth) { self.stackOverflowSkips++; return new.target ? Reflect.construct(fn, args, new.target) : fn.apply(this, args); }
       const frame: Frame = { meta, fnId, epoch, args, events: [] };
+      if (stale) frame.stale = true;
       self.fnStack.push(frame);
       let ok = false; let ret: unknown;
       try {

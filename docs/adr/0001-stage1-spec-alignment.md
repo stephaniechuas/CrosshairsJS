@@ -136,7 +136,7 @@ The auditor ran 21 reproductions. Fixed means the reproduction now passes and is
 | P1 A3/A4/A5: any MFE could self-skew to noop, overwrite another MFE's manifest, or call `setHostPolicy`/`kill`/`setEnabled`/`__debug` | Fixed: D26 and D27. Grants now need a full 40-hex SHA. |
 | P1 A2: hostile manifest getter threw into the caller | Fixed: the manifest parser is fail-open; boot's re-entry loops are guarded |
 | P1 A12: `wrapMethods` and the emitted `__cxM` threw on frozen prototypes | Fixed in both the runtime and the build plugin |
-| P1 B2: stale closure after unmount attributed `exact` | Fixed for unmounted MFEs (D25). **Open:** a listener leaked from epoch 1 that runs *after a remount* is still `exact` in epoch 2, because telling it apart needs per-listener epoch tagging; listeners are not wrapped, to keep `removeEventListener` identity (Q9). |
+| P1 B2: stale closure after unmount attributed `exact` | Fixed for unmounted MFEs (D25) and, after review 3, for remounts: a wrapped listener registered only in epochs that have ended is attributed to that epoch as `recovered` (and raises `zombie-write`) when it fires after a remount. Listeners are still not wrapped, so `removeEventListener` keeps working. |
 | P1 B3: tier inversion (live timer `unknown`, expired timer `recovered`) | Fixed (D25) |
 | P1 A7: distinct-key storm evicted the rare event | Fixed: family budget; the old `clear()` reset is replaced by pruning only expired windows |
 | P1 A8: disabled path still wrote lifecycle events and scheduled timers | Fixed: `mount`, `unmount` and `lifecycle` short-circuit when inactive |
@@ -169,7 +169,7 @@ See [Review 3 outcome](#review-3-outcome) below. It is filled in after the run.
 | Q6 | Should host approval extend to storage and cache (D9)? | Tech lead and product owner |
 | Q7 | The payload policy in SIT (D3)? | Product owner |
 | Q8 | Should a `data-mfe-id` DOM lookup count as `exact` for delegated events? | Tech lead |
-| Q9 | Per-listener epoch tagging for the remount case (Review 2, B2)? | Tech lead |
+| Q9 | ~~Per-listener epoch tagging for the remount case (Review 2, B2)?~~ Closed after review 3: tracked listener handles carry their epoch, so no wrapping is needed. | Tech lead |
 | Q10 | `vendorAllowlist` is accepted and validated but not yet enforced. Vendor writes are already never blamed on an MFE (D24); enforcing it would also silence their unattributed Info findings. | Tech lead |
 
 ## Consequences
