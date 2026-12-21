@@ -1,5 +1,5 @@
 $ node scripts/proof-exp2-fingerprints.mjs
-# 2026-12-21T18:11:00Z · node v22.24.0 · 006a169
+# 2026-12-21T18:56:16Z · node v22.24.0 · 103a317
 PASS  new session, tab, run and scenario
 PASS  new buildId (redeploy)
 PASS  a different file (emitted chunk path, not the source path)

@@ -1,51 +1,51 @@
 $ npx vitest run
-# 2026-12-21T18:10:07Z · node v22.24.0 · 006a169
+# 2026-12-21T18:56:06Z · node v22.24.0 · 103a317
 
- RUN  v3.2.7 /home/claude/stephaniechuas/crosshairsjs
+ RUN  v3.2.7 /home/user/work/crosshairsjs
 
 stdout | packages/dev-middleware/test/e2e.test.ts
-[crosshairs] session start · s-31297834b517bb48 · boot installed (pre-mount)
+[crosshairs] session start · s-4a4b6dd47627489e · boot installed (pre-mount)
   dropped 0 · queue 0/8
   unknown attribution 0/0 (0%)
   hook p50 0ms p95 0ms · memory 534B
   ┌─────────┬────────────────────────────────────────┬───────────────┐
   │ (index) │ seam                                   │ state         │
   ├─────────┼────────────────────────────────────────┼───────────────┤
-  │ 0       │ [32m'BroadcastChannel.postMessage'[39m         │ [32m'installed'[39m   │
-  │ 1       │ [32m'clearInterval'[39m                        │ [32m'installed'[39m   │
-  │ 2       │ [32m'clearTimeout'[39m                         │ [32m'installed'[39m   │
-  │ 3       │ [32m'CSSStyleDeclaration.getPropertyValue'[39m │ [32m'installed'[39m   │
-  │ 4       │ [32m'CSSStyleSheet.insertRule'[39m             │ [32m'installed'[39m   │
-  │ 5       │ [32m'CSSStyleSheet.replaceSync'[39m            │ [32m'skipped'[39m     │
-  │ 6       │ [32m'Document.adoptedStyleSheets'[39m          │ [32m'skipped'[39m     │
-  │ 7       │ [32m'Element.attachShadow'[39m                 │ [32m'installed'[39m   │
-  │ 8       │ [32m'EventTarget.addEventListener'[39m         │ [32m'installed'[39m   │
-  │ 9       │ [32m'EventTarget.dispatchEvent'[39m            │ [32m'installed'[39m   │
-  │ 10      │ [32m'EventTarget.removeEventListener'[39m      │ [32m'installed'[39m   │
-  │ 11      │ [32m'History.pushState'[39m                    │ [32m'installed'[39m   │
-  │ 12      │ [32m'History.replaceState'[39m                 │ [32m'installed'[39m   │
-  │ 13      │ [32m'IntersectionObserver.disconnect'[39m      │ [32m'unavailable'[39m │
-  │ 14      │ [32m'IntersectionObserver.observe'[39m         │ [32m'unavailable'[39m │
-  │ 15      │ [32m'MessagePort.postMessage'[39m              │ [32m'installed'[39m   │
-  │ 16      │ [32m'MutationObserver.disconnect'[39m          │ [32m'installed'[39m   │
-  │ 17      │ [32m'MutationObserver.observe'[39m             │ [32m'installed'[39m   │
-  │ 18      │ [32m'Node.appendChild'[39m                     │ [32m'installed'[39m   │
-  │ 19      │ [32m'Node.insertBefore'[39m                    │ [32m'installed'[39m   │
-  │ 20      │ [32m'Promise.then'[39m                         │ [32m'installed'[39m   │
-  │ 21      │ [32m'queueMicrotask'[39m                       │ [32m'installed'[39m   │
-  │ 22      │ [32m'requestAnimationFrame'[39m                │ [32m'skipped'[39m     │
-  │ 23      │ [32m'ResizeObserver.disconnect'[39m            │ [32m'unavailable'[39m │
-  │ 24      │ [32m'ResizeObserver.observe'[39m               │ [32m'unavailable'[39m │
-  │ 25      │ [32m'setInterval'[39m                          │ [32m'installed'[39m   │
-  │ 26      │ [32m'setTimeout'[39m                           │ [32m'installed'[39m   │
-  │ 27      │ [32m'ShadowRoot.adoptedStyleSheets'[39m        │ [32m'skipped'[39m     │
-  │ 28      │ [32m'Storage.clear'[39m                        │ [32m'installed'[39m   │
-  │ 29      │ [32m'Storage.getItem'[39m                      │ [32m'installed'[39m   │
-  │ 30      │ [32m'Storage.removeItem'[39m                   │ [32m'installed'[39m   │
-  │ 31      │ [32m'Storage.setItem'[39m                      │ [32m'installed'[39m   │
-  │ 32      │ [32m'window.addEventListener'[39m              │ [32m'skipped'[39m     │
-  │ 33      │ [32m'window.removeEventListener'[39m           │ [32m'skipped'[39m     │
-  │ 34      │ [32m'Worker.postMessage'[39m                   │ [32m'unavailable'[39m │
+  │ 0       │ 'BroadcastChannel.postMessage'         │ 'installed'   │
+  │ 1       │ 'clearInterval'                        │ 'installed'   │
+  │ 2       │ 'clearTimeout'                         │ 'installed'   │
+  │ 3       │ 'CSSStyleDeclaration.getPropertyValue' │ 'installed'   │
+  │ 4       │ 'CSSStyleSheet.insertRule'             │ 'installed'   │
+  │ 5       │ 'CSSStyleSheet.replaceSync'            │ 'skipped'     │
+  │ 6       │ 'Document.adoptedStyleSheets'          │ 'skipped'     │
+  │ 7       │ 'Element.attachShadow'                 │ 'installed'   │
+  │ 8       │ 'EventTarget.addEventListener'         │ 'installed'   │
+  │ 9       │ 'EventTarget.dispatchEvent'            │ 'installed'   │
+  │ 10      │ 'EventTarget.removeEventListener'      │ 'installed'   │
+  │ 11      │ 'History.pushState'                    │ 'installed'   │
+  │ 12      │ 'History.replaceState'                 │ 'installed'   │
+  │ 13      │ 'IntersectionObserver.disconnect'      │ 'unavailable' │
+  │ 14      │ 'IntersectionObserver.observe'         │ 'unavailable' │
+  │ 15      │ 'MessagePort.postMessage'              │ 'installed'   │
+  │ 16      │ 'MutationObserver.disconnect'          │ 'installed'   │
+  │ 17      │ 'MutationObserver.observe'             │ 'installed'   │
+  │ 18      │ 'Node.appendChild'                     │ 'installed'   │
+  │ 19      │ 'Node.insertBefore'                    │ 'installed'   │
+  │ 20      │ 'Promise.then'                         │ 'installed'   │
+  │ 21      │ 'queueMicrotask'                       │ 'installed'   │
+  │ 22      │ 'requestAnimationFrame'                │ 'skipped'     │
+  │ 23      │ 'ResizeObserver.disconnect'            │ 'unavailable' │
+  │ 24      │ 'ResizeObserver.observe'               │ 'unavailable' │
+  │ 25      │ 'setInterval'                          │ 'installed'   │
+  │ 26      │ 'setTimeout'                           │ 'installed'   │
+  │ 27      │ 'ShadowRoot.adoptedStyleSheets'        │ 'skipped'     │
+  │ 28      │ 'Storage.clear'                        │ 'installed'   │
+  │ 29      │ 'Storage.getItem'                      │ 'installed'   │
+  │ 30      │ 'Storage.removeItem'                   │ 'installed'   │
+  │ 31      │ 'Storage.setItem'                      │ 'installed'   │
+  │ 32      │ 'window.addEventListener'              │ 'skipped'     │
+  │ 33      │ 'window.removeEventListener'           │ 'skipped'     │
+  │ 34      │ 'Worker.postMessage'                   │ 'unavailable' │
   └─────────┴────────────────────────────────────────┴───────────────┘
 
 stderr | packages/dev-middleware/test/e2e.test.ts
@@ -54,42 +54,46 @@ stderr | packages/dev-middleware/test/e2e.test.ts
 [crosshairs] YELLOW undeclared-write on storage::local::authToken by remote-react (team-cart) · fp-70832e8456ad
 [crosshairs] RED causal-chain on storage::local::shared:prefs by remote-react (team-cart), crashing remote-angular · fp-aecfe453115a
 
- ✓ packages/dev-middleware/test/e2e.test.ts (9 tests) 645ms
- ✓ packages/cli/test/fleet.test.ts (14 tests) 855ms
+ ✓ packages/dev-middleware/test/e2e.test.ts (9 tests) 877ms
+ ✓ packages/cli/test/fleet.test.ts (14 tests) 1208ms
 stdout | packages/runtime/test/v05.test.ts > kill switch, circuit breaker and fault isolation (§2, §6) > kill switch before boot: nothing installed
 [crosshairs] not started: kill switch (window.__CROSSHAIRS_KILL__)
 
 stderr | packages/runtime/test/v05.test.ts > kill switch, circuit breaker and fault isolation (§2, §6) > kill() at runtime restores hooks, stops sinks and keeps status readable
 [crosshairs] disabled by kill switch: platform incident 42
 
- ✓ packages/runtime/test/v05.test.ts (30 tests) 525ms
- ✓ packages/runtime/test/collector.test.ts (18 tests) 460ms
-   ✓ governance cards & attribution > Yellow zombie write when a timer fires after unmount (epoch mismatch)  346ms
 stderr | packages/runtime/test/stage1.test.ts > Gate 5: kill switch and enabled flag > kill() mid-session is permanent: hooks restored, setEnabled(true) refused
 [crosshairs] disabled by kill switch: test
 
- ✓ packages/dev-middleware/test/stage1-schemas.test.ts (1 test) 362ms
-   ✓ a snapshot, an artifact export and a Stage 1 manifest from every incident class validate  361ms
- ✓ packages/cli/test/artifacts.test.ts (1 test) 495ms
-   ✓ filters, orders and caps artifacts; --json validates against artifact.schema.json  494ms
+ ✓ packages/runtime/test/v05.test.ts (30 tests) 723ms
+ ✓ packages/cli/test/artifacts.test.ts (1 test) 674ms
+   ✓ filters, orders and caps artifacts; --json validates against artifact.schema.json  673ms
+ ✓ packages/dev-middleware/test/stage1-schemas.test.ts (1 test) 485ms
+   ✓ a snapshot, an artifact export and a Stage 1 manifest from every incident class validate  484ms
+ ✓ packages/runtime/test/collector.test.ts (18 tests) 573ms
+   ✓ governance cards & attribution > Yellow zombie write when a timer fires after unmount (epoch mismatch)  353ms
+stderr | packages/runtime/test/review3.test.ts > review 3 P2s > after a kill nothing is wrapped, stamped or queued
+[crosshairs] disabled by kill switch: test
+
+ ✓ packages/runtime/test/stage1.test.ts (47 tests) 4892ms
+   ✓ Gate 2: fail-open and semantic neutrality under injected collector faults > a sink that rejects asynchronously never surfaces as an unhandled rejection  1880ms
+   ✓ Earlier BLOCK review: each finding re-checked against the current code > P1 ledgers: 10 000 distinct keys keep every per-resource map bounded  1681ms
+ ✓ packages/runtime/test/review3.test.ts (21 tests) 285ms
+ ✓ packages/angular-adapter/test/zone.test.ts (6 tests) 192ms
+ ✓ packages/runtime/test/bridge.test.ts (1 test) 4ms
 stderr | packages/runtime/test/stage1-boot-collision.test.ts > Earlier BLOCK review P0: boot registration collision > P0 index.ts: a non-configurable host-owned __CROSSHAIRS__ makes boot return null, without throwing or leaving hooks
 [crosshairs] could not register on window; running without instrumentation Cannot redefine property: __CROSSHAIRS__
 
- ✓ packages/runtime/test/stage1-boot-collision.test.ts (2 tests) 7ms
- ✓ packages/angular-adapter/test/zone.test.ts (6 tests) 126ms
- ✓ packages/runtime/test/bridge.test.ts (1 test) 3ms
- ✓ packages/runtime/test/stage1.test.ts (47 tests) 4045ms
-   ✓ Gate 2: fail-open and semantic neutrality under injected collector faults > a sink that rejects asynchronously never surfaces as an unhandled rejection  1866ms
-   ✓ Earlier BLOCK review: each finding re-checked against the current code > P1 ledgers: 10 000 distinct keys keep every per-resource map bounded  1150ms
- ✓ packages/build-plugin/test/transform.test.ts (6 tests) 27ms
- ✓ packages/runtime/test/redact.test.ts (34 tests) 8ms
- ✓ packages/runtime/test/normalizer.test.ts (6 tests) 8ms
- ✓ packages/cli/test/explain.test.ts (21 tests) 567ms
-   ✓ crosshairs explain: golden output from real sandbox incidents > confirmed-clobber: text and JSON match the golden files and are byte-identical across runs  452ms
+ ✓ packages/runtime/test/stage1-boot-collision.test.ts (2 tests) 9ms
+ ✓ packages/runtime/test/normalizer.test.ts (6 tests) 18ms
+ ✓ packages/build-plugin/test/transform.test.ts (6 tests) 39ms
+ ✓ packages/runtime/test/redact.test.ts (34 tests) 10ms
+ ✓ packages/cli/test/explain.test.ts (21 tests) 748ms
+   ✓ crosshairs explain: golden output from real sandbox incidents > confirmed-clobber: text and JSON match the golden files and are byte-identical across runs  560ms
 
- Test Files  14 passed (14)
-      Tests  196 passed (196)
-   Start at  18:10:07
-   Duration  5.76s (transform 1.17s, setup 0ms, collect 2.77s, tests 8.13s, environment 2.69s, prepare 739ms)
+ Test Files  15 passed (15)
+      Tests  217 passed (217)
+   Start at  18:56:07
+   Duration  8.53s (transform 1.67s, setup 0ms, collect 4.06s, tests 10.74s, environment 4.79s, prepare 1.12s)
 
 # exit code 0
