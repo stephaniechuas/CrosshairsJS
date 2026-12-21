@@ -1,0 +1,85 @@
+# Find the cause of a crash
+
+Use this guide when one micro-frontend crashes and you suspect that another one changed shared state. Run the commands from the folder that holds `.crosshairs/`, or pass `--dir <path>`.
+
+## Get the evidence onto disk
+
+The collector sends the first error of a page load to the sink as an incident. You don't need to do anything for a crash.
+
+When nothing crashed and you want the current state, flush it from the browser console:
+
+```js
+await window.__CROSSHAIRS__.flush();
+```
+
+`flush()` returns `true` when at least one sink confirmed the payload.
+
+## Read the incident
+
+1. Ask `explain` what happened:
+
+	```sh
+	npx crosshairs explain latest
+	```
+
+	The first line gives the `causalityStatus`:
+
+	- `confirmed`: the crashing micro-frontend read a value that another micro-frontend wrote, in the same chain of calls. The output names the writer's function, file, and line, and suggests a fix for the writer's team.
+	- `correlated`: a flagged write came before the crash, but the crashing code never read it. The write may be unrelated.
+	- `unknown`: CrosshairsJS blames no one. The output lists the last events before the error. `explain` exits with `3`.
+
+2. If the attribution says `unknown` or `recovered`, ask `coverage` why:
+
+	```sh
+	npx crosshairs coverage latest
+	```
+
+	`coverage` names the cause, such as a micro-frontend built without the plugin, an `async/await` boundary, Zone.js, a third-party script, or a stylesheet that no micro-frontend tagged. It also gives a lead for each cause.
+
+3. If you need the raw sequence, print the last events before the error:
+
+	```sh
+	npx crosshairs tail -n 30
+	```
+
+## See who else depends on the resource
+
+Run `impact` on the resource from the incident. It shows which micro-frontends read and write it, two steps out by default.
+
+```sh
+npx crosshairs impact storage::local::shared:prefs --depth 2
+```
+
+`explain` also lists readers that use the same resource but haven't failed yet, under **Also affected**. Pass `--no-also-affected` to leave them out.
+
+## File the fix with the owning team
+
+Print the incident as a ticket:
+
+```sh
+npx crosshairs explain latest --ticket
+```
+
+The ticket names the owning team, the fix location, the evidence files, and a dedupe key. For a `confirmed` crash, the owning team is the writer's team, not the team whose code crashed.
+
+## Check the fix
+
+1. Save the snapshot from before the fix, such as a copy of `.crosshairs/latest.json`.
+2. Rebuild with the fix, repeat the same steps in the app, and flush.
+3. Compare the two snapshots:
+
+	```sh
+	npx crosshairs diff before.json .crosshairs/latest.json
+	```
+
+	`diff` lists findings in the first snapshot that it didn't see in the second under `notSeenInB`. A finding can be missing because no step ran that code path. Close the ticket in your tracker after you confirm the fix.
+
+## When nothing crashed
+
+To see the Yellow and Info cards that the current session raised, run:
+
+```sh
+npx crosshairs explain --cards
+```
+
+To see the cards across every stored session, grouped by team, run `npx crosshairs report`.

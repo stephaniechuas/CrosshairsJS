@@ -1,0 +1,63 @@
+# Collect evidence from SIT and UAT
+
+Use this guide to collect sessions from a shared SIT or UAT environment, where testers use the app and no developer has a dev server running. You run a hosted collector, point the host's sink at it, and copy the store to your machine for the CLI.
+
+## Run the collector
+
+Run the collector on a machine that the SIT browsers can reach. List the app's origin with `--allow-origin`.
+
+```sh
+npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
+```
+
+The collector stores sessions under `.crosshairs/` and serves a dashboard on the same port.
+
+## Point the host at the collector
+
+Add the collector as a named sink in the host's `boot()` options. A sink on another origin, and every UAT sink, stays `blocked-egress` until it has `optIn: true` and an approver in `approvedBy`.
+
+```ts
+boot({
+	env: 'sit',
+	manifests,
+	sinks: [{
+		name: 'sit-collector',
+		url: 'https://sit-collector.example.internal:4199/__crosshairs',
+		optIn: true,
+		approvedBy: 'Platform tech lead name',
+	}],
+});
+```
+
+Set `approvedBy` to the name of the person who approved sending this data off the page. CrosshairsJS records the name in the registry and in `crosshairs status`. It doesn't verify who that person is.
+
+To send no values at all, add `dataClass: 'metadata'` to the sink. The collector then strips values before it sends.
+
+## Turn the collector on in a tab
+
+In SIT and UAT, the collector starts only in a tab that opts in. Open the app with `?crosshairs=1`, or set `localStorage.crosshairs = '1'`.
+
+To group the sessions of one test journey, add `?crosshairs-journey=checkout`. `npx crosshairs journey checkout` then shows every session in that journey.
+
+In SIT, the collector keeps keys and types only, with no values. For a tab that needs before and after values, add `?crosshairs-previews=1`. UAT ignores this opt-in.
+
+## Query the store from your machine
+
+1. Copy the collector's store into a local folder:
+
+	```sh
+	npx crosshairs request --from http://sit-collector.example.internal:4199/__crosshairs --dir ./.crosshairs
+	```
+
+2. Run any CLI command against it, offline:
+
+	```sh
+	npx crosshairs report
+	npx crosshairs dashboard --out crosshairs-dashboard.html
+	```
+
+## Stop the collector in an emergency
+
+Use the kill switch to stop recording without a redeploy. Point `killSwitch.url` in the boot options at a file that you control. The collector reads it once after boot. If you set `killSwitch.pollMs`, it reads the file again every `pollMs` milliseconds, and the shortest interval is 30 seconds. When the file contains exactly `{ "disabled": true }`, the collector restores every hook and stops recording. Any other content, or a failed request, changes nothing.
+
+A single tab can also stop it with `localStorage['crosshairs:kill'] = '1'`.
