@@ -3,7 +3,7 @@ $ npx crosshairs report --ticket --rule cross-mfe-clobber
 
 Team: team-cart · MFE: remote-react
 Violated contract: crosshairs.manifest.json of remote-react: rule cross-mfe-clobber on storage::local::shared:prefs (previous writer remote-angular)
-Seen: 2x in 2 session(s), quiet; first 2026-12-21T08:54:04.668Z (s-1be9d91ee17f8119), last 2026-12-21T08:54:06.150Z (s-9f39686fda56cabb)
+Seen: 2x in 2 session(s); first 2026-12-21T08:54:04.668Z (s-1be9d91ee17f8119), last 2026-12-21T08:54:06.150Z (s-9f39686fda56cabb) on build unknown; not present in the writer's latest session (build unknown)
 Incidents: inc-0045-1be9d91e, inc-0045-9f39686f (2 confirmed)
 Suggested fix location: src/Cart.tsx:29 (Cart.savePrefsUsd) (attribution exact). How to fix is the owning team's call.
 Evidence:

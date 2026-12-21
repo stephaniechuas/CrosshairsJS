@@ -22,7 +22,7 @@ export function fmtReport(r: ReportResult): string {
   L.push('', 'Findings');
   for (const x of r.rows.slice(0, 50)) {
     L.push(`  ${x.card.toUpperCase().padEnd(6)} ${x.rule.padEnd(20)} ${x.resource}${x.subKey && x.subKey !== '$' ? ` [${x.subKey}]` : ''}`);
-    L.push(`         ${x.fingerprint} · ${x.status} · ${x.mfe ?? 'unattributed'} (${x.escalationOwner ?? x.ownerTeam ?? '?'}) · ${x.occurrences}x in ${x.sessions} session(s)${x.incidents.length ? ` · incidents ${x.incidents.join(', ')}` : ''}`);
+    L.push(`         ${x.fingerprint} · ${x.seenInLatestSession ? 'in latest session' : 'not in latest session'} · ${x.mfe ?? 'unattributed'} (${x.escalationOwner ?? x.ownerTeam ?? '?'}) · ${x.occurrences}x in ${x.sessions} session(s)${x.incidents.length ? ` · incidents ${x.incidents.join(', ')}` : ''}`);
     L.push(`         fix at ${loc(x.fixLocation)} · confidence ${x.fixLocation.confidence}`);
   }
   if (r.rows.length > 50) L.push(`  … ${r.rows.length - 50} more (use --json)`);
@@ -66,7 +66,7 @@ export function fmtDiff(r: DiffResult): string {
   const L = [`Diff ${r.a.sessionId}#${r.a.seq} -> ${r.b.sessionId}#${r.b.seq}${r.changed ? '' : ' · no changes'}`];
   if (r.newWriters.length) { L.push('', 'New writers'); for (const w of r.newWriters) L.push(`  ${w.resource}: ${w.mfes.join(', ')}`); }
   if (r.newViolations.length) { L.push('', 'New violations'); for (const v of r.newViolations) L.push(`  + ${v.card.toUpperCase()} ${v.rule} ${v.resource} (${v.mfe ?? '?'}) ${v.fingerprint}`); }
-  if (r.resolvedViolations.length) { L.push('', 'No longer seen'); for (const v of r.resolvedViolations) L.push(`  - ${v.card.toUpperCase()} ${v.rule} ${v.resource} (${v.mfe ?? '?'}) ${v.fingerprint}`); }
+  if (r.notSeenInB.length) { L.push('', 'Not seen in b (not a fix: set status in your tracker)'); for (const v of r.notSeenInB) L.push(`  - ${v.card.toUpperCase()} ${v.rule} ${v.resource} (${v.mfe ?? '?'}) ${v.fingerprint}`); }
   if (r.newRemotes.length) L.push('', `New remotes: ${r.newRemotes.join(', ')}`);
   if (r.removedRemotes.length) L.push(`Removed remotes: ${r.removedRemotes.join(', ')}`);
   for (const b of r.buildChanges) L.push(`Build ${b.mfe}: ${b.from} -> ${b.to}`);
@@ -144,7 +144,7 @@ export function ticketFromRow(x: ReportRow): Ticket {
   const body = [
     `Team: ${team ?? 'unknown'}${x.mfe ? ` · MFE: ${x.mfe}` : ''}`,
     `Violated contract: ${contract}`,
-    `Seen: ${x.occurrences}x in ${x.sessions} session(s), ${x.status}; first ${x.firstSeen.startedAt} (${x.firstSeen.sessionId}), last ${x.lastSeen.startedAt} (${x.lastSeen.sessionId})`,
+    `Seen: ${x.occurrences}x in ${x.sessions} session(s); first ${x.firstSeen.startedAt} (${x.firstSeen.sessionId}), last ${x.lastSeen.startedAt} (${x.lastSeen.sessionId}) on build ${x.lastSeenBuildId ?? 'unknown'}; ${x.seenInLatestSession ? 'present' : 'not present'} in the writer's latest session (build ${x.latestBuildId ?? 'unknown'})`,
     ...(x.incidents.length ? [`Incidents: ${x.incidents.join(', ')} (${x.confirmedIncidents} confirmed)`] : []),
     `Suggested fix location: ${fixLocation} (attribution ${x.fixLocation.confidence}). How to fix is the owning team's call.`,
     'Evidence:', ...evidence.map((e) => `- ${e}`),

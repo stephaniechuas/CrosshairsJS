@@ -142,7 +142,7 @@ Fleet (persisted sessions under --dir)
   incidents [--writer M] [--victim M] [--status S] [--journey J]
                                   Incident list; --writer M = incidents where M was the writer
   journey <journeyId>             Everything recorded under one journeyId, across sessions
-  diff <a.json> <b.json>          Snapshot diff: new writers, new and resolved violations, new remotes
+  diff <a.json> <b.json>          Snapshot diff: new writers, violations new in b or not seen in b, new remotes
   status [--session <id>]         Collector health report (start and latest) and registries
   dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents)
 MFE teams

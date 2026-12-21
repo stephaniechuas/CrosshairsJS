@@ -73,6 +73,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-aecfe453115a",
+      "seenInLatestSession": false,
+      "lastSeenBuildId": "unknown",
+      "latestBuildId": "unknown",
       "firstSeen": {
         "seq": 45,
         "sessionId": "s-1be9d91ee17f8119",
@@ -101,7 +104,6 @@ $ npx crosshairs report --json
       "resource": "storage::local::shared:prefs",
       "rule": "causal-chain",
       "sessions": 2,
-      "status": "quiet",
       "subKey": null
     },
     {
@@ -125,6 +127,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-e72c0f7bc229",
+      "seenInLatestSession": false,
+      "lastSeenBuildId": "unknown",
+      "latestBuildId": "unknown",
       "firstSeen": {
         "seq": 43,
         "sessionId": "s-1be9d91ee17f8119",
@@ -153,7 +158,6 @@ $ npx crosshairs report --json
       "resource": "storage::local::shared:prefs",
       "rule": "cross-mfe-clobber",
       "sessions": 2,
-      "status": "quiet",
       "subKey": "currency"
     },
     {
@@ -184,6 +188,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-15f2fef416a6",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "unknown",
+      "latestBuildId": "unknown",
       "firstSeen": {
         "seq": 17,
         "sessionId": "s-1be9d91ee17f8119",
@@ -209,7 +216,6 @@ $ npx crosshairs report --json
       "resource": "css-var::--brand-color",
       "rule": "css-var-collision",
       "sessions": 3,
-      "status": "recurring",
       "subKey": null
     },
     {
@@ -240,6 +246,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-f6fcfb97153a",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "unknown",
+      "latestBuildId": "unknown",
       "firstSeen": {
         "seq": 40,
         "sessionId": "s-1be9d91ee17f8119",
@@ -265,7 +274,6 @@ $ npx crosshairs report --json
       "resource": "css-rule::remote-angular::button",
       "rule": "css-selector-bleed",
       "sessions": 3,
-      "status": "recurring",
       "subKey": null
     },
     {
@@ -282,6 +290,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-0c3d1e931c37",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "wl-2026.12.20",
+      "latestBuildId": "wl-2026.12.20",
       "firstSeen": {
         "seq": 46,
         "sessionId": "s-97b687f2fc3b3898",
@@ -307,7 +318,6 @@ $ npx crosshairs report --json
       "resource": "win::__CART_COUNT__",
       "rule": "undeclared-write",
       "sessions": 1,
-      "status": "new",
       "subKey": null
     },
     {
@@ -324,6 +334,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-1666bd17ca12",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "wl-2026.12.20",
+      "latestBuildId": "wl-2026.12.20",
       "firstSeen": {
         "seq": 47,
         "sessionId": "s-97b687f2fc3b3898",
@@ -349,7 +362,6 @@ $ npx crosshairs report --json
       "resource": "css-var::--rr-accent",
       "rule": "css-var-collision",
       "sessions": 1,
-      "status": "new",
       "subKey": null
     },
     {
@@ -366,6 +378,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-347122b0ddf8",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "wl-2026.12.20",
+      "latestBuildId": "wl-2026.12.20",
       "firstSeen": {
         "seq": 45,
         "sessionId": "s-97b687f2fc3b3898",
@@ -391,7 +406,6 @@ $ npx crosshairs report --json
       "resource": "storage::local::rr:cart",
       "rule": "undeclared-write",
       "sessions": 1,
-      "status": "new",
       "subKey": null
     },
     {
@@ -408,6 +422,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-b075bd3e6f03",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "unknown",
+      "latestBuildId": "unknown",
       "firstSeen": {
         "seq": 61,
         "sessionId": "s-97b687f2fc3b3898",
@@ -433,7 +450,6 @@ $ npx crosshairs report --json
       "resource": "remote::remote-legacy",
       "rule": "unstamped-remote",
       "sessions": 1,
-      "status": "new",
       "subKey": null
     },
     {
@@ -450,6 +466,9 @@ $ npx crosshairs report --json
         }
       ],
       "fingerprint": "fp-dc82ec0c8e2e",
+      "seenInLatestSession": true,
+      "lastSeenBuildId": "wl-2026.12.20",
+      "latestBuildId": "wl-2026.12.20",
       "firstSeen": {
         "seq": 42,
         "sessionId": "s-97b687f2fc3b3898",
@@ -475,7 +494,6 @@ $ npx crosshairs report --json
       "resource": "storage::local::rr:cart",
       "rule": "undeclared-read",
       "sessions": 1,
-      "status": "new",
       "subKey": null
     }
   ],

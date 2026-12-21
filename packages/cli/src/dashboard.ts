@@ -86,15 +86,15 @@ const $ = (id) => document.getElementById(id);
 })();
 // Leaderboard by team, with trend.
 (() => {
-  const trend = {}; for (const r of D.report.rows) { const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { new: 0, recurring: 0, resolved: 0, quiet: 0 }; trend[t][r.status]++; }
+  const trend = {}; for (const r of D.report.rows) { const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { latest: 0, notLatest: 0 }; trend[t][r.seenInLatestSession ? 'latest' : 'notLatest']++; }
   const max = Math.max(1, ...D.report.byTeam.map((t) => t.findings));
-  $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'New / recurring / resolved / quiet', ''], D.report.byTeam.map((t) => el('tr', {},
+  $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'In latest session / not', ''], D.report.byTeam.map((t) => el('tr', {},
     el('td', {}, t.team), el('td', {}, t.mfes.join(', ')), el('td', {}, t.findings), el('td', { class: 'red' }, t.red), el('td', { class: 'yellow' }, t.yellow), el('td', { class: 'info' }, t.info),
-    el('td', {}, (trend[t.team] || {}).new + ' / ' + (trend[t.team] || {}).recurring + ' / ' + (trend[t.team] || {}).resolved + ' / ' + (trend[t.team] || {}).quiet),
+    el('td', {}, ((trend[t.team] || {}).latest || 0) + ' / ' + ((trend[t.team] || {}).notLatest || 0)),
     el('td', { style: 'width:120px' }, el('div', { class: 'bar' + (t.red ? '' : ' bary'), style: 'width:' + Math.round(100 * t.findings / max) + '%' }))))));
-  $('findings').append(table(['Card', 'Rule', 'Resource', 'Writer', 'Status', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {},
+  $('findings').append(table(['Card', 'Rule', 'Resource', 'Writer', 'Latest session', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {},
     el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, (r.mfe || '?') + ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
-    el('td', {}, el('span', { class: 'tag' }, r.status)), el('td', {}, r.occurrences + 'x in ' + r.sessions + ' session(s)'),
+    el('td', {}, el('span', { class: 'tag' }, r.seenInLatestSession ? 'present' : 'not present')), el('td', {}, r.occurrences + 'x in ' + r.sessions + ' session(s)'),
     el('td', {}, r.fixLocation.file ? code(r.fixLocation.file + (r.fixLocation.line != null ? ':' + r.fixLocation.line : '')) : el('span', { class: 'muted' }, r.fixLocation.symbol || 'no function on the stack')),
     el('td', {}, code(r.fingerprint), ' ', r.incidents[0] ? code('npx crosshairs explain ' + r.incidents[0]) : code('npx crosshairs report --ticket'))))));
 })();

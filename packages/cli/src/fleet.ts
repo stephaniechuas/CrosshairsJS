@@ -28,8 +28,14 @@ export interface ReportRow {
   ownerTeam: string | null;
   escalationOwner: string | null;
   policyMode: string;
-  /** new: one session, still present; recurring: 2+ sessions, still present; resolved: gone from the writer's newest session on a newer build; quiet: gone, but the writer's build has not changed. */
-  status: 'new' | 'recurring' | 'resolved' | 'quiet';
+  /**
+   * Observed facts only. Whether a finding is fixed is decided by people in the team's tracker (Jira), never by the
+   * CLI: a missing finding in a new build is not proof of a fix. These say whether it appears in the newest session
+   * that loaded its writer, and which writer build it was last seen on versus that newest build.
+   */
+  seenInLatestSession: boolean;
+  lastSeenBuildId: string | null;
+  latestBuildId: string | null;
   firstSeen: { sessionId: string; startedAt: string; seq: number };
   lastSeen: { sessionId: string; startedAt: string; seq: number };
   sessions: number;
@@ -45,7 +51,7 @@ export interface ReportResult { cliSchemaVersion: typeof V; kind: 'report'; scop
 export function report(store: Store, o: { all?: boolean; writer?: string; team?: string; rule?: string } = {}): ReportResult {
   const rows = new Map<string, ReportRow>();
   let omittedByMode = 0;
-  // The newest session in which each MFE appears decides new/recurring/resolved.
+  // The newest session in which each MFE appears, and the writer's build in each session (observed facts only).
   const lastSessionOf = new Map<string, number>();
   const buildIn = new Map<string, string | null>(); // `${i}|${mfe}` -> buildId
   // An MFE appears in a session when it ran (mfes) or was loaded (compliance rows), even with no stamps.
@@ -70,7 +76,7 @@ export function report(store: Store, o: { all?: boolean; writer?: string; team?:
       if (!r) {
         r = {
           fingerprint: v.fingerprint, rule: v.rule, card: v.card, resource: v.resource, subKey: v.subKey ?? null, mfe: writer, ownerTeam: writerTeam,
-          escalationOwner: v.escalationOwner ?? writerTeam, policyMode: v.policyMode ?? 'report', status: 'recurring', firstSeen: at, lastSeen: at,
+          escalationOwner: v.escalationOwner ?? writerTeam, policyMode: v.policyMode ?? 'report', seenInLatestSession: true, lastSeenBuildId: null, latestBuildId: null, firstSeen: at, lastSeen: at,
           sessions: 0, occurrences: 0, incidents: [], confirmedIncidents: 0,
           fixLocation: writer === v.mfe ? { file: v.offendingFile ?? null, line: v.offendingLine ?? null, symbol: v.offendingSymbol, confidence: v.attributionConfidence } : { file: null, line: null, symbol: null, confidence: 'unknown' },
           previousWriter: v.previousWriter ?? null, evidence: [],
@@ -91,8 +97,9 @@ export function report(store: Store, o: { all?: boolean; writer?: string; team?:
     const newest = r.mfe != null ? lastSessionOf.get(r.mfe) : store.sessions.length - 1;
     const inNewest = newest != null && set.has(newest);
     const lastIdx: number = (r as any)._lastIdx; delete (r as any)._lastIdx;
-    const builtSince = r.mfe != null && newest != null && (buildIn.get(`${newest}|${r.mfe}`) ?? null) !== (buildIn.get(`${lastIdx}|${r.mfe}`) ?? null);
-    r.status = inNewest ? (set.size === 1 ? 'new' : 'recurring') : builtSince ? 'resolved' : 'quiet';
+    r.seenInLatestSession = inNewest;
+    r.lastSeenBuildId = r.mfe != null ? buildIn.get(`${lastIdx}|${r.mfe}`) ?? null : null;
+    r.latestBuildId = r.mfe != null && newest != null ? buildIn.get(`${newest}|${r.mfe}`) ?? null : null;
     for (const { inc } of store.incidents) {
       const c = inc.causalRecord;
       if (!c || c.resource !== r.resource || c.writer.mfe !== r.mfe || (r.rule !== 'causal-chain' && c.writer.rule !== r.rule)) continue;
@@ -280,7 +287,8 @@ export interface DiffResult {
   cliSchemaVersion: typeof V; kind: 'diff'; a: Envelope; b: Envelope;
   newWriters: Array<{ resource: string; mfes: string[] }>;
   newViolations: Array<{ fingerprint: string; rule: string; card: string; resource: string; mfe: string | null }>;
-  resolvedViolations: Array<{ fingerprint: string; rule: string; card: string; resource: string; mfe: string | null }>;
+  /** In a, not seen in b. A fact about these two snapshots only: not a fix (status is set by people in the tracker). */
+  notSeenInB: Array<{ fingerprint: string; rule: string; card: string; resource: string; mfe: string | null }>;
   newRemotes: string[]; removedRemotes: string[];
   buildChanges: Array<{ mfe: string; from: string | null; to: string | null }>;
   health: { aDegraded: boolean; bDegraded: boolean; aUnknownPct: number | null; bUnknownPct: number | null };
@@ -299,7 +307,7 @@ export function diff(a: Snapshot, b: Snapshot): DiffResult {
   const fa = fp(a); const fb = fp(b);
   const row = (v: Violation) => ({ fingerprint: v.fingerprint!, rule: v.rule, card: v.card, resource: v.resource, mfe: v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : v.mfe });
   const newViolations = [...fb.values()].filter((v) => !fa.has(v.fingerprint!)).map(row).sort((x, y) => x.fingerprint.localeCompare(y.fingerprint));
-  const resolvedViolations = [...fa.values()].filter((v) => !fb.has(v.fingerprint!)).map(row).sort((x, y) => x.fingerprint.localeCompare(y.fingerprint));
+  const notSeenInB = [...fa.values()].filter((v) => !fb.has(v.fingerprint!)).map(row).sort((x, y) => x.fingerprint.localeCompare(y.fingerprint));
   const ra = new Set((a.remotes ?? []).map((r) => r.mfe)); const rb = new Set((b.remotes ?? []).map((r) => r.mfe));
   const buildChanges: DiffResult['buildChanges'] = [];
   for (const m of [...new Set([...Object.keys(a.mfes ?? {}), ...Object.keys(b.mfes ?? {})])].sort()) {
@@ -308,12 +316,12 @@ export function diff(a: Snapshot, b: Snapshot): DiffResult {
   }
   const h = (s: Snapshot) => s.health?.latest;
   const res: DiffResult = {
-    cliSchemaVersion: V, kind: 'diff', a: a.envelope, b: b.envelope, newWriters, newViolations, resolvedViolations,
+    cliSchemaVersion: V, kind: 'diff', a: a.envelope, b: b.envelope, newWriters, newViolations, notSeenInB,
     newRemotes: [...rb].filter((m) => !ra.has(m)).sort(), removedRemotes: [...ra].filter((m) => !rb.has(m)).sort(), buildChanges,
     health: { aDegraded: !!h(a)?.degraded, bDegraded: !!h(b)?.degraded, aUnknownPct: h(a)?.attributionUnknown.pct ?? null, bUnknownPct: h(b)?.attributionUnknown.pct ?? null },
     changed: false,
   };
-  res.changed = !!(newWriters.length || newViolations.length || resolvedViolations.length || res.newRemotes.length || res.removedRemotes.length || buildChanges.length);
+  res.changed = !!(newWriters.length || newViolations.length || notSeenInB.length || res.newRemotes.length || res.removedRemotes.length || buildChanges.length);
   return res;
 }
 

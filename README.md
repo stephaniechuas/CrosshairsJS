@@ -11,7 +11,7 @@ Version 0.5.0 (see `CHANGELOG.md`). The decisions, assumptions, error handling a
 ## What's new in 0.5.0
 
 - **It tells you how good its evidence is.** Every session has a health report: which hooks are installed or chained through Zone.js, how many events were dropped, how much attribution is unknown and why. Degraded evidence is said out loud instead of looking like a clean run.
-- **Findings across sessions, not one tab.** Each record carries an identity envelope (session, page load, journey, sequence). The dev middleware keeps every session, and `crosshairs report`, `compliance` and `dashboard` group findings by team and fingerprint with a status: new, recurring, resolved or quiet.
+- **Findings across sessions, not one tab.** Each record carries an identity envelope (session, page load, journey, sequence). The dev middleware keeps every session, and `crosshairs report`, `compliance` and `dashboard` group findings by team and fingerprint, with when and on which build each was first and last seen. Whether a finding is fixed is set by people in your tracker (such as Jira), never by the CLI.
 - **Remotes that skipped the build plugin are visible.** They become an `unstamped-remote` finding for the platform team, and `crosshairs doctor` checks a team's build before it ships.
 - **Safer to run anywhere near real users.** A kill switch, seam circuit breakers, a `boot()` that can't break the host, named sinks with egress approval, and redaction counted at every boundary.
 - **Tickets, not just traces.** `explain --ticket` and `report --ticket` print a paste-ready ticket with the owning team, fix location, evidence and a dedupe key.
@@ -127,5 +127,5 @@ React 18 host on Rsbuild with Module Federation 2, loading every remote through 
 - Closed shadow roots are counted, not inspected. Cross-origin stylesheets are counted, not read.
 - Each tab is its own session; two tabs racing on the same `localStorage` key are two sessions in the fleet views, not one merged trail.
 - `sendBeacon` at `pagehide` can't confirm delivery; the end-of-session health says `drainConfirmed: false`.
-- `resolved` in `crosshairs report` needs the writer's `buildId` to change. Remotes built without a `buildId` stay `quiet` instead.
+- `crosshairs report` never marks a finding fixed. A finding missing from a new build may just not have been exercised, so status lives in your tracker.
 - MVP 2 items (DevTools panel, overlay HUD, Vue/Svelte/Lit adapters) are out of scope. Vue and Svelte are detected, not instrumented.

@@ -253,12 +253,20 @@
             "report"
           ]
         },
-        "status": {
-          "enum": [
-            "new",
-            "recurring",
-            "resolved",
-            "quiet"
+        "seenInLatestSession": {
+          "type": "boolean",
+          "description": "Observed fact only: the finding appears in the newest session that loaded its writer. Status (fixed, open) is owned by the team's tracker, never inferred here."
+        },
+        "lastSeenBuildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latestBuildId": {
+          "type": [
+            "string",
+            "null"
           ]
         },
         "firstSeen": {
@@ -396,7 +404,9 @@
         "ownerTeam",
         "escalationOwner",
         "policyMode",
-        "status",
+        "seenInLatestSession",
+        "lastSeenBuildId",
+        "latestBuildId",
         "firstSeen",
         "lastSeen",
         "sessions",
@@ -1063,7 +1073,7 @@
             "$ref": "#/$defs/diffRow"
           }
         },
-        "resolvedViolations": {
+        "notSeenInB": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/diffRow"
@@ -1151,7 +1161,7 @@
         "b",
         "newWriters",
         "newViolations",
-        "resolvedViolations",
+        "notSeenInB",
         "newRemotes",
         "removedRemotes",
         "buildChanges",

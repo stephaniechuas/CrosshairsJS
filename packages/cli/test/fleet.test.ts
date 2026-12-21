@@ -101,10 +101,10 @@ describe('fleet CLI (§9, §12)', () => {
     const r = await run('report', '--json'); cli(r.json());
     const j = r.json();
     const clobber = j.rows.find((x: any) => x.rule === 'cross-mfe-clobber');
-    expect(clobber).toMatchObject({ mfe: 'remote-react', ownerTeam: 'team-cart', sessions: 2, occurrences: 2, status: 'quiet', fixLocation: { file: 'src/Cart.savePrefs.ts', line: 7 } });
+    expect(clobber).toMatchObject({ mfe: 'remote-react', ownerTeam: 'team-cart', sessions: 2, occurrences: 2, seenInLatestSession: false, fixLocation: { file: 'src/Cart.savePrefs.ts', line: 7 } });
     // Two from these sessions plus the migrated 0.2.0 incident posted above: same writer, contract and resource.
     expect(clobber.incidents).toHaveLength(3);
-    expect(j.rows.find((x: any) => x.rule === 'unstamped-remote')).toMatchObject({ escalationOwner: 'team-platform', sessions: 3, status: 'recurring' });
+    expect(j.rows.find((x: any) => x.rule === 'unstamped-remote')).toMatchObject({ escalationOwner: 'team-platform', sessions: 3, seenInLatestSession: true });
     expect(j.byTeam.map((t: any) => t.team)).toContain('team-cart');
     expect(new Set(j.rows.map((x: any) => x.fingerprint)).size).toBe(j.rows.length);
     expect((await run('report')).out).toMatch(/^Violation report · \d+ finding\(s\) by fingerprint/);
@@ -128,14 +128,21 @@ describe('fleet CLI (§9, §12)', () => {
     expect(j.json().sessions).toHaveLength(2);
     expect((await run('journey', 'nope')).code).toBe(1);
   });
-  it('report status: resolved only when the writer shipped a new build without the finding, quiet otherwise', async () => {
+  it('report never marks a finding resolved or quiet: it states observed facts and leaves status to the tracker (Jira)', async () => {
     const store = await loadStore(dir);
-    const fp = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
-    expect(fp.status).toBe('quiet');
+    const before = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
+    expect(before).not.toHaveProperty('status');
+    expect(before.seenInLatestSession).toBe(false);
     const newest = store.sessions[store.sessions.length - 1].snap as any;
     if (newest.mfes?.['remote-react']) newest.mfes['remote-react'].buildId = 'remote-react-b2';
     else newest.mfes = { ...(newest.mfes ?? {}), 'remote-react': { mfe: 'remote-react', ownerTeam: 'team-cart', buildId: 'remote-react-b2' } };
-    expect(report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!.status).toBe('resolved');
+    // A new writer build without the finding is reported as a fact, never as "resolved".
+    const after = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
+    expect(after).toMatchObject({ seenInLatestSession: false, latestBuildId: 'remote-react-b2' });
+    expect(after).not.toHaveProperty('status');
+    expect(after.lastSeenBuildId).not.toBe('remote-react-b2');
+    const ticket = (await run('report', '--ticket', '--writer', 'remote-react')).out;
+    expect(ticket).not.toMatch(/\b(resolved|quiet)\b/);
   });
   it('coverage explains attribution and status shows the health report', async () => {
     const ix = await readIndex(dir);

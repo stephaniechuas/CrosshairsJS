@@ -25,7 +25,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs tail [-n N]` | The last N trail events, with ring truncation and loss. |
 | `npx crosshairs impact <target> [--depth N] [--no-ownership]` | The seam graph around a resource, function or MFE (depth 2 by default, capped at 6). |
 | `npx crosshairs map` | Which MFE reads and writes which resource, and which resources have several writers. |
-| `npx crosshairs report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team, with status `new`, `recurring`, `resolved` or `quiet`. |
+| `npx crosshairs report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team, with first and last seen, the writer build it was last seen on, and whether it is in the writer's latest session. |
 | `npx crosshairs compliance` | Adoption: unstamped or stale remotes, missing manifests, surfaces that aren't fully active. |
 | `npx crosshairs incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incident list, filtered. |
 | `npx crosshairs journey <journeyId>` | Everything recorded under one journey, across sessions. |
@@ -39,16 +39,19 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs request --from <collector URL>` | Copies a collector's store into `--dir` for offline queries. |
 | `npx crosshairs reset --yes` | Deletes the artifacts in `--dir`. |
 
-### Report status
+### Report facts, not status
 
-A finding's status compares where it was seen with the writer MFE's newest stored session:
+`report` states what was observed and never decides whether a finding is fixed. That is set by people in your tracker (such as Jira), because a finding missing from a new build may just not have been exercised.
 
-| Status | Meaning |
+| Field | Meaning |
 |---|---|
-| `new` | Seen in one session, and in the writer's newest session. |
-| `recurring` | Seen in two or more sessions, and in the writer's newest session. |
-| `resolved` | Not in the writer's newest session, and the writer has shipped a different `buildId` since it was last seen. |
-| `quiet` | Not in the writer's newest session, but the writer's build hasn't changed, so the path may just not have been exercised. |
+| `firstSeen`, `lastSeen` | The session and sequence where the finding was first and last recorded. |
+| `sessions`, `occurrences` | How many stored sessions it appears in, and how many times in all. |
+| `lastSeenBuildId` | The writer's `buildId` in the session where it was last seen. |
+| `latestBuildId` | The writer's `buildId` in its newest stored session. |
+| `seenInLatestSession` | Whether it appears in the writer's newest stored session. |
+
+`diff a.json b.json` lists findings that are in `a` and not seen in `b` as `notSeenInB`, which is also not a fix.
 
 A causal-chain finding belongs to the MFE that wrote the value, not the one that crashed: it is fingerprinted, escalated and reported under the writer, with the writer's fix location.
 
@@ -112,31 +115,31 @@ By team
 
 Findings
   RED    causal-chain         storage::local::shared:prefs
-         fp-aecfe453115a · quiet · remote-react (team-cart) · 2x in 2 session(s) · incidents inc-0045-1be9d91e, inc-0045-9f39686f
+         fp-aecfe453115a · not in latest session · remote-react (team-cart) · 2x in 2 session(s) · incidents inc-0045-1be9d91e, inc-0045-9f39686f
          fix at src/Cart.tsx:29 (Cart.savePrefsUsd) · confidence exact
   YELLOW cross-mfe-clobber    storage::local::shared:prefs [currency]
-         fp-e72c0f7bc229 · quiet · remote-react (team-cart) · 2x in 2 session(s) · incidents inc-0045-1be9d91e, inc-0045-9f39686f
+         fp-e72c0f7bc229 · not in latest session · remote-react (team-cart) · 2x in 2 session(s) · incidents inc-0045-1be9d91e, inc-0045-9f39686f
          fix at src/Cart.tsx:29 (Cart.savePrefsUsd) · confidence exact
   YELLOW css-var-collision    css-var::--brand-color
-         fp-15f2fef416a6 · recurring · remote-react (team-cart) · 3x in 3 session(s)
+         fp-15f2fef416a6 · in latest session · remote-react (team-cart) · 3x in 3 session(s)
          fix at (no function on the stack) · confidence unknown
   YELLOW css-selector-bleed   css-rule::remote-angular::button
-         fp-f6fcfb97153a · recurring · remote-angular (team-checkout) · 3x in 3 session(s)
+         fp-f6fcfb97153a · in latest session · remote-angular (team-checkout) · 3x in 3 session(s)
          fix at (no function on the stack) · confidence inherited
   YELLOW undeclared-write     win::__CART_COUNT__
-         fp-0c3d1e931c37 · new · remote-wishlist (team-wishlist) · 1x in 1 session(s)
+         fp-0c3d1e931c37 · in latest session · remote-wishlist (team-wishlist) · 1x in 1 session(s)
          fix at src/Wishlist.tsx:62 (Wishlist.globalOverride) · confidence exact
   YELLOW css-var-collision    css-var::--rr-accent
-         fp-1666bd17ca12 · new · remote-wishlist (team-wishlist) · 1x in 1 session(s)
+         fp-1666bd17ca12 · in latest session · remote-wishlist (team-wishlist) · 1x in 1 session(s)
          fix at src/Wishlist.tsx:8 (addStyle) · confidence exact
   YELLOW undeclared-write     storage::local::rr:cart
-         fp-347122b0ddf8 · new · remote-wishlist (team-wishlist) · 1x in 1 session(s)
+         fp-347122b0ddf8 · in latest session · remote-wishlist (team-wishlist) · 1x in 1 session(s)
          fix at src/Wishlist.tsx:38 (Wishlist.resetCartCount) · confidence exact
   YELLOW unstamped-remote     remote::remote-legacy
-         fp-b075bd3e6f03 · new · remote-legacy (team-platform) · 1x in 1 session(s)
+         fp-b075bd3e6f03 · in latest session · remote-legacy (team-platform) · 1x in 1 session(s)
          fix at (no function on the stack) · confidence exact
   INFO   undeclared-read      storage::local::rr:cart
-         fp-dc82ec0c8e2e · new · remote-wishlist (team-wishlist) · 1x in 1 session(s)
+         fp-dc82ec0c8e2e · in latest session · remote-wishlist (team-wishlist) · 1x in 1 session(s)
          fix at src/Wishlist.tsx:4 (readJson) · confidence exact
 # exit code 0
 ```
@@ -151,7 +154,7 @@ $ npx crosshairs report --ticket --rule cross-mfe-clobber
 
 Team: team-cart · MFE: remote-react
 Violated contract: crosshairs.manifest.json of remote-react: rule cross-mfe-clobber on storage::local::shared:prefs (previous writer remote-angular)
-Seen: 2x in 2 session(s), quiet; first 2026-12-21T08:54:04.668Z (s-1be9d91ee17f8119), last 2026-12-21T08:54:06.150Z (s-9f39686fda56cabb)
+Seen: 2x in 2 session(s); first 2026-12-21T08:54:04.668Z (s-1be9d91ee17f8119), last 2026-12-21T08:54:06.150Z (s-9f39686fda56cabb) on build unknown; not present in the writer's latest session (build unknown)
 Incidents: inc-0045-1be9d91e, inc-0045-9f39686f (2 confirmed)
 Suggested fix location: src/Cart.tsx:29 (Cart.savePrefsUsd) (attribution exact). How to fix is the owning team's call.
 Evidence:
