@@ -46,14 +46,16 @@ export const MAX_LEDGER_RESOURCES = 2048;
 export const MAX_VIOLATION_RESOURCES = 1024;
 export const MAX_SUBKEYS_PER_RESOURCE = 64;
 export const MAX_REGISTERED_MFES = 256;
+export const MAX_TRACKED_EPOCHS = 64;
+export const MAX_SINGLETONS = 128;
 /** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
 /** String form of an argument without running page code (no toString/Symbol.toPrimitive on objects). */
 function safeKey(v: unknown): string {
   const t = typeof v;
   if (v === null || t === 'string' || t === 'number' || t === 'boolean' || t === 'undefined' || t === 'bigint') return String(v);
-  if (t === 'symbol') return '[symbol]';
-  return '[object]';
+  return UNOBSERVABLE_KEY;
 }
+const UNOBSERVABLE_KEY = '\u0000crosshairs:unobservable-key';
 function lruSet<K, V>(m: Map<K, V>, k: K, v: V, max: number): number {
   m.delete(k); m.set(k, v);
   let evicted = 0;
@@ -216,7 +218,10 @@ export class Crosshairs {
   private routeEpoch = 0;
   private teardownGraceMs: number;
   private tombstones = new Map<number, { mfe: string; ts: number }>();
-  private ledgerDrops = { ledger: 0, violations: 0, mfes: 0 };
+  private ledgerDrops = { ledger: 0, violations: 0, mfes: 0, singletons: 0 };
+  private epochRaces = 0;
+  private unobservedKeys = 0;
+  private runtimeCopies: string[] = [];
   private bootManifestsDone = false;
   private epochRaceUntil = new Map<string, number>();
   private dualInstanceMfes = new Set<string>();
@@ -497,7 +502,7 @@ export class Crosshairs {
     this.lastRoute = path;
     this.routeEpoch++;
     this.safe('lifecycle.singletons', () => this.checkSingletons('route'));
-    this.push({ kind: 'lifecycle', op: 'route', resource: null, mfe: null, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null, note: `${how} ${path}` });
+    this.record({ kind: 'lifecycle', op: 'route', resource: null, mfe: null, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null, note: `${how} ${path}` });
     this.scheduleFlush('route');
   }
 
@@ -651,8 +656,9 @@ export class Crosshairs {
     this.active = false;
     delete g.__CROSSHAIRS_WRAP__; delete g.__CROSSHAIRS_WRAP_METHODS__; delete g.__CROSSHAIRS_BIND__; delete g.__CROSSHAIRS_BOOT__;
     try { delete g.__CROSSHAIRS_STAMPS__; } catch { /* ignore */ }
-    if (g.__CROSSHAIRS__ === this) delete g.__CROSSHAIRS__;
-    if (g[HOST_KEY] === this) { try { delete g[HOST_KEY]; } catch { /* ignore */ } }
+    const mine = (v: unknown) => v === this || (v != null && v === (this as any).__facade);
+    try { if (mine(g.__CROSSHAIRS__)) delete g.__CROSSHAIRS__; } catch { /* ignore */ }
+    try { if (mine(g[HOST_KEY])) delete g[HOST_KEY]; } catch { /* ignore */ }
     try { delete g[INSTALLED]; } catch { g[INSTALLED] = undefined; }
     if (this.killPoll) { try { this.n.clearTimeout(this.killPoll); } catch { /* ignore */ } this.killPoll = null; }
   }
@@ -675,6 +681,11 @@ export class Crosshairs {
    * in `registries.contracts.errors`, malformed entries inside a valid one are dropped. Returns false on reject.
    */
   registerManifest(input: CrosshairsManifest): boolean {
+    // Manifests are parsed from MFE-supplied objects: a throwing getter must never reach the caller.
+    return this.safeCall('manifest.register', () => this.registerManifestUnsafe(input)) ?? false;
+  }
+
+  private registerManifestUnsafe(input: CrosshairsManifest): boolean {
     const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
     if (!m) return false;
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
@@ -687,6 +698,13 @@ export class Crosshairs {
       if (m.role === 'host') {
         delete (m as { role?: string }).role;
         if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
+      }
+      // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
+      // MFE's contract or team, or opt itself into skew noop. A new buildId (canary) is a separate entry.
+      const sameBuild = cur && (m.buildId ?? null) === (cur.buildId ?? null);
+      if (cur && sameBuild && this.env !== 'dev') {
+        if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: manifest for this build is already registered; runtime replacement ignored outside dev`);
+        return false;
       }
     }
     // Stage 1 version skew: a major other than 1 degrades this MFE's ruleset to noop (logged, never thrown).
@@ -733,9 +751,15 @@ export class Crosshairs {
 
   /** Adapter lifecycle: starts a new mount epoch. Checkpoint. */
   mount(mfe: string, info?: { buildId?: string }): number {
+    if (!this.active) return 0;
     const s = this.mfeState(mfe);
     // Overlapping mount of an already-mounted MFE (StrictMode double mount, concurrent teardown): ambiguous epochs.
-    if (s.activeEpoch != null) this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000));
+    // The replaced epoch is tombstoned and checked like an unmount, so its handles are never orphaned.
+    if (s.activeEpoch != null) {
+      this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000));
+      this.epochRaces++;
+      this.endEpoch(mfe, s.activeEpoch);
+    }
     const epoch = ++this.epochCounter;
     s.activeEpoch = epoch; s.lastEpoch = epoch; s.mountCount++;
     if (info?.buildId && !s.buildId) s.buildId = info.buildId;
@@ -745,24 +769,28 @@ export class Crosshairs {
   }
 
   unmount(mfe: string, epoch?: number): void {
+    if (!this.active) return;
     const s = this.mfeState(mfe);
     const ended = epoch ?? s.activeEpoch;
-    if (epoch !== undefined && s.activeEpoch != null && s.activeEpoch !== epoch) this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000));
+    if (epoch !== undefined && s.activeEpoch != null && s.activeEpoch !== epoch) { this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000)); this.epochRaces++; }
     if (epoch === undefined || s.activeEpoch === epoch) s.activeEpoch = null;
-    if (ended != null) {
-      this.tombstones.set(ended, { mfe, ts: this.n.now() });
-      if (this.tombstones.size > 200) this.tombstones.delete(this.tombstones.keys().next().value as number);
-      // Class 1 and 3 checks run once T_grace has passed (pristine timer: never recorded, never attributed).
-      const ep = ended;
-      this.n.setTimeout(() => this.safe('lifecycle.retention', () => this.afterTeardown(mfe, ep)), this.graceFor(mfe) + 1);
-    }
+    if (ended != null && !this.tombstones.has(ended)) this.endEpoch(mfe, ended);
     this.lifecycle('unmount', mfe, { epoch: epoch ?? null });
     this.checkpoint('unmount');
   }
 
+  /** Tombstones an epoch and schedules its class 1/3 teardown checks once T_grace has passed. */
+  private endEpoch(mfe: string, ended: number): void {
+    this.tombstones.set(ended, { mfe, ts: this.n.now() });
+    if (this.tombstones.size > 200) this.tombstones.delete(this.tombstones.keys().next().value as number);
+    // Pristine timer: never recorded, never attributed.
+    this.n.setTimeout(() => this.safe('lifecycle.retention', () => this.afterTeardown(mfe, ended)), this.graceFor(mfe) + 1);
+  }
+
   private lifecycle(op: string, mfe: string | null, extra: { epoch?: number | null; note?: string }): void {
+    if (!this.active) return;
     this.safe('lifecycle', () => {
-      this.push({
+      this.record({
         kind: 'lifecycle', op, resource: mfe ? `mfe::${mfe}` : null, mfe, epoch: extra.epoch ?? null,
         offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none',
         attributionConfidence: mfe ? 'exact' : 'unknown', chainId: null, ...(extra.note ? { note: extra.note } : {}),
@@ -848,8 +876,22 @@ export class Crosshairs {
       }
     }
     if (mfe && epoch == null && !top && !this.asyncParent) epoch = this.activeEpoch(mfe);
+    // Ownership tiers (Stage 1): a build-stamped frame on the stack names its MFE exactly, even with no component;
+    // a live continuation of that MFE inherits it. Only expiry (route or mount) downgrades to recovered.
+    if (conf === 'unknown' && mfe) {
+      if (top) { conf = 'exact'; source = 'fn-meta-stack'; }
+      else if (this.asyncParent && !this.asyncParent.expired) { conf = 'inherited'; source = 'async-parent'; }
+    }
     // A continuation that outlived its route or mount keeps its owner but no longer claims inherited/exact.
-    if (!top && this.asyncParent?.expired && conf === 'unknown' && mfe) conf = this.asyncParent.expired;
+    if (!top && this.asyncParent?.expired && mfe && (conf === 'unknown' || conf === 'inherited')) conf = this.asyncParent.expired;
+    // Component code running after its MFE unmounted (a leaked listener or callback) is stale past T_grace.
+    if (top && mfe && conf === 'exact' && (top.meta.kind === 'component' || top.meta.enclosingComponent)) {
+      const st = this.mfes.get(mfe);
+      if (st && st.mountCount > 0 && st.activeEpoch == null) {
+        const tomb = st.lastEpoch != null ? this.tombstones.get(st.lastEpoch) : undefined;
+        if (!tomb || this.n.now() - tomb.ts > this.graceFor(mfe)) conf = 'recovered';
+      }
+    }
     return {
       mfe, epoch, offendingSymbol: top?.fnId ?? null, enclosingComponent: top?.meta.enclosingComponent ?? null,
       callingComponent, attributionSource: source, attributionConfidence: conf, chainId: this.currentChain(),
@@ -958,11 +1000,14 @@ export class Crosshairs {
   }
 
   wrapMethods(Cls: any, metas: Record<string, FnMeta>): void {
-    if (!Cls || !Cls.prototype) return;
+    try { if (!Cls || !Cls.prototype) return; } catch { return; }
     for (const [name, meta] of Object.entries(metas)) {
-      const d = Object.getOwnPropertyDescriptor(Cls.prototype, name);
-      if (!d || typeof d.value !== 'function') continue;
-      Object.defineProperty(Cls.prototype, name, { ...d, value: this.wrapFn(d.value, meta) });
+      // A frozen or non-configurable prototype keeps its own method: never throw into the MFE's module evaluation.
+      try {
+        const d = Object.getOwnPropertyDescriptor(Cls.prototype, name);
+        if (!d || typeof d.value !== 'function') continue;
+        Object.defineProperty(Cls.prototype, name, { ...d, value: this.wrapFn(d.value, meta) });
+      } catch (e) { this.safe('wrapMethods', () => { throw e; }); }
     }
   }
 
@@ -1003,6 +1048,12 @@ export class Crosshairs {
     this.limitations.add(`Seam family "${fam}" tripped after ${TRIP_AFTER_FAULTS} collector faults and was restored for the rest of the session.`);
   }
 
+  /** Drops expired coalescing windows (never resets live counters); oldest first if still over the cap. */
+  private pruneCoalesce(now: number): void {
+    for (const [k, w] of this.coalesceWindow) if (now - w.start >= 1000) this.coalesceWindow.delete(k);
+    while (this.coalesceWindow.size > 2000) this.coalesceWindow.delete(this.coalesceWindow.keys().next().value as string);
+  }
+
   private safeCall<T>(hook: string, fn: () => T): T | null {
     try { return fn(); } catch (e) {
       if (this.instrumentationErrors.length < 50) this.instrumentationErrors.push({ hook, message: truncate(String((e as Error)?.message ?? e)), seq: this.seq });
@@ -1010,19 +1061,22 @@ export class Crosshairs {
     }
   }
 
-  private push(ev: Omit<TrailEvent, 'seq' | 't'>): TrailEvent {
+  private record(ev: Omit<TrailEvent, 'seq' | 't'>): TrailEvent {
     const now = this.n.now();
     // Storm coalescing: identical events (kind, op, resource, MFE) beyond coalescePerSecond in one second fold into
     // the last one kept, so a resize/rAF loop can't evict rare events from the 512 slots.
     if (this.coalescePerSecond > 0 && ev.kind !== 'lifecycle' && ev.kind !== 'error') {
-      const key = `${ev.kind}|${ev.op}|${ev.resource ?? ''}|${ev.mfe ?? ''}`;
-      const w = this.coalesceWindow.get(key);
-      if (w && now - w.start < 1000) {
-        if (w.count >= this.coalescePerSecond) { w.last.coalesced = (w.last.coalesced ?? 0) + 1; this.coalescedTotal++; return w.last; }
-        w.count++;
-      } else {
-        if (this.coalesceWindow.size > 2000) this.coalesceWindow.clear();
-        this.coalesceWindow.set(key, { start: now, count: 1, last: null as unknown as TrailEvent });
+      // Two budgets: per resource, and per (kind, op, MFE) family so a storm over distinct keys is folded too.
+      for (const key of [`${ev.kind}|${ev.op}|${ev.resource ?? ''}|${ev.mfe ?? ''}`, `F|${ev.kind}|${ev.op}|${ev.mfe ?? ''}`]) {
+        const budget = key.startsWith('F|') ? this.coalescePerSecond * 4 : this.coalescePerSecond;
+        const w = this.coalesceWindow.get(key);
+        if (w && now - w.start < 1000) {
+          if (w.count >= budget && w.last) { w.last.coalesced = (w.last.coalesced ?? 0) + 1; this.coalescedTotal++; return w.last; }
+          w.count++;
+        } else {
+          if (this.coalesceWindow.size > 2000) this.pruneCoalesce(now);
+          this.coalesceWindow.set(key, { start: now, count: 1, last: null as unknown as TrailEvent });
+        }
       }
     }
     const full = { seq: ++this.seq, t: Math.round(now * 1000) / 1000, ...ev } as TrailEvent;
@@ -1031,6 +1085,8 @@ export class Crosshairs {
     if (this.coalescePerSecond > 0 && ev.kind !== 'lifecycle' && ev.kind !== 'error') {
       const w = this.coalesceWindow.get(`${ev.kind}|${ev.op}|${ev.resource ?? ''}|${ev.mfe ?? ''}`);
       if (w) w.last = full;
+      const f = this.coalesceWindow.get(`F|${ev.kind}|${ev.op}|${ev.mfe ?? ''}`);
+      if (f) f.last = full;
     }
     // attributionUnknown is measured over the surfaces governance depends on (state writes/reads, CSS,
     // CustomEvents, errors). Remote handshakes and message sends are bookkeeping, not attribution evidence.
@@ -1245,7 +1301,7 @@ export class Crosshairs {
     const pv = this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue;
     try { before = pv(keyForSecrets, beforeRaw); after = pv(keyForSecrets, afterRaw); }
     catch (e) { this.redactionFailures++; throw e; }
-    const ev = this.push({ kind, op, resource, ...a, before, after });
+    const ev = this.record({ kind, op, resource, ...a, before, after });
     const subKeys = changedSubKeys(beforeRaw, afterRaw);
     const mfe = a.mfe;
     // Red: sensitive key written into shared window / Web Storage (value never logged).
@@ -1298,7 +1354,7 @@ export class Crosshairs {
     const observedWriteSeq = this.lastWrite.get(resource)?.seq ?? null;
     let after: string;
     try { after = (this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue)(keyForSecrets, valueRaw); } catch (e) { this.redactionFailures++; throw e; }
-    const ev = this.push({ kind, op, resource, ...a, after, observedWriteSeq });
+    const ev = this.record({ kind, op, resource, ...a, after, observedWriteSeq });
     if (a.chainId != null) {
       const list = this.chainReads.get(a.chainId) ?? [];
       if (list.length < 50) list.push({ seq: ev.seq, resource, mfe: a.mfe, observedWriteSeq, symbol: a.offendingSymbol, component: a.callingComponent });
@@ -1348,6 +1404,8 @@ export class Crosshairs {
       const area = this.storageArea(self);
       if (!area) return call();
       const key = safeKey(args[0]);
+      // An object key is coerced by the page's own code; we can't name it without running that code: unobserved.
+      if (key === UNOBSERVABLE_KEY) { this.unobservedKeys++; return call(); }
       const before = getRaw(self, key);
       const r = call();
       this.safe('storage.setItem', () => { this.onWrite('storage', 'write', id.storage(area, key), before, safeKey(args[1]), key); });
@@ -1357,13 +1415,14 @@ export class Crosshairs {
       const r = call();
       const area = this.storageArea(self);
       const key = safeKey(args[0]);
-      if (area && key !== 'crosshairs') this.safe('storage.getItem', () => { this.onRead('storage', id.storage(area, key), r, key); });
+      if (area && key !== 'crosshairs' && key !== UNOBSERVABLE_KEY) this.safe('storage.getItem', () => { this.onRead('storage', id.storage(area, key), r, key); });
       return r;
     }));
     this.hook(proto, 'removeItem', 'Storage.removeItem', (inner) => this.guarded('storage.remove', inner, (self, args, call) => {
       const area = this.storageArea(self);
       if (!area) return call();
       const key = safeKey(args[0]);
+      if (key === UNOBSERVABLE_KEY) { this.unobservedKeys++; return call(); }
       const before = getRaw(self, key);
       const r = call();
       this.safe('storage.removeItem', () => { this.onWrite('storage', 'remove', id.storage(area, key), before, null, key); });
@@ -1461,7 +1520,7 @@ export class Crosshairs {
           const a = cx.resolve();
           const depth = cx.dispatchStack.length + 1;
           const resource = id.event(type);
-          const ev = cx.push({ kind: 'event', op: 'dispatch', resource, ...a, causalDepth: depth, causalSource: cx.dispatchStack.slice(-cx.maxEventDepth), after: previewValue(type, (event as CustomEvent).detail) });
+          const ev = cx.record({ kind: 'event', op: 'dispatch', resource, ...a, causalDepth: depth, causalSource: cx.dispatchStack.slice(-cx.maxEventDepth), after: previewValue(type, (event as CustomEvent).detail) });
           if (cx.dispatchStack.includes(type)) cx.addViolation(ev, { card: 'yellow', rule: 'event-cycle', resource });
           else if (depth > cx.maxEventDepth) cx.addViolation(ev, { card: 'yellow', rule: 'event-depth-exceeded', resource });
         });
@@ -1533,7 +1592,7 @@ export class Crosshairs {
       return function (this: any, message: unknown, ...rest: unknown[]) {
         if (cx.active) cx.safe('message.' + name, () => {
           const a = cx.resolve();
-          cx.push({ kind: 'message', op: 'send', resource: `message::${name}`, ...a, after: previewValue(null, message) });
+          cx.record({ kind: 'message', op: 'send', resource: `message::${name}`, ...a, after: previewValue(null, message) });
         });
         return inner.call(this, message, ...rest);
       };
@@ -1678,7 +1737,7 @@ export class Crosshairs {
         const prev = owners.get(prop);
         if (prev && prev.mfe !== mfe && prev.value !== value) {
           const resource = id.cssClass(part, prop);
-          const ev = this.push({ kind: 'css', op: 'define', resource, ...a, before: previewValue(prop, prev.value), after: previewValue(prop, value), note: truncate(part, 60) });
+          const ev = this.record({ kind: 'css', op: 'define', resource, ...a, before: previewValue(prop, prev.value), after: previewValue(prop, value), note: truncate(part, 60) });
           this.addViolation(ev, { card: 'yellow', rule: 'css-class-collision', resource, previousWriter: prev.mfe, selector: truncate(part, 120), before: ev.before, after: ev.after });
         }
         if (!prev) owners.set(prop, { mfe, value, seq: this.seq });
@@ -1698,7 +1757,7 @@ export class Crosshairs {
       const value = this.cssValue(rule.style, prop);
       const resource = id.cssVar(prop);
       const prev = this.cssVars.get(prop);
-      const ev = this.push({ kind: 'css', op: 'define', resource, ...a, chainId: a.chainId, before: prev ? previewValue(prop, prev.value) : undefined, after: previewValue(prop, value), note: truncate(sel, 60) });
+      const ev = this.record({ kind: 'css', op: 'define', resource, ...a, chainId: a.chainId, before: prev ? previewValue(prop, prev.value) : undefined, after: previewValue(prop, value), note: truncate(sel, 60) });
       if (prev && prev.mfe !== mfe && prev.value !== value && isRootSel) {
         this.addViolation(ev, { card: 'yellow', rule: 'css-var-collision', resource, previousWriter: prev.mfe, selector: truncate(sel, 120), before: ev.before, after: ev.after });
       } else if (mfe && !this.declared(mfe, resource, 'write') && isRootSel) {
@@ -1718,7 +1777,7 @@ export class Crosshairs {
       const foreign = others.some((o) => part.includes(o));
       if (bare || foreign) {
         const resource = id.cssRule(mfe, part);
-        const ev = this.push({ kind: 'css', op: 'rule', resource, ...a, after: truncate(part, 120) });
+        const ev = this.record({ kind: 'css', op: 'rule', resource, ...a, after: truncate(part, 120) });
         this.addViolation(ev, { card: 'yellow', rule: 'css-selector-bleed', resource, selector: truncate(part, 120) });
       }
     }
@@ -1745,6 +1804,7 @@ export class Crosshairs {
   }
 
   private trackHandle(h: TrackedHandle): void {
+    if (!this.handles.has(h.epoch) && this.handles.size >= MAX_TRACKED_EPOCHS) { this.handleDrops++; return; }
     const list = this.handles.get(h.epoch) ?? [];
     if (list.length >= MAX_TRACKED_HANDLES) { this.handleDrops++; return; }
     list.push(h);
@@ -1858,7 +1918,7 @@ export class Crosshairs {
       for (const h of live.slice(0, 10)) {
         const tgt = h.kind === 'listener' ? (h.target?.deref() === g ? 'window' : h.target?.deref() === doc ? 'document' : h.target?.deref() === doc?.body ? 'body' : 'element') : mfe;
         const resource = `${h.kind}::${tgt}::${h.label}`;
-        const ev = this.push({
+        const ev = this.record({
           kind: 'lifecycle', op: 'retained', resource, mfe, epoch, chainId: null, ...h.attribution,
           // Tombstone evidence: the owner is known from registration, the handle outlived the mount.
           attributionConfidence: 'recovered', note: `${h.kind} alive ${this.graceFor(mfe)}ms after unmount of epoch ${epoch}`,
@@ -1875,6 +1935,15 @@ export class Crosshairs {
    * Registers a module-level store for bleed detection. `read` must return the store's current state and must not
    * mutate it; it is called only at route changes and teardown checks. Only hashes are kept, never values.
    */
+  /** A second copy of the runtime (another bundle or a split shared chunk) found this collector already bound. */
+  noteRuntimeCopy(version: unknown): void {
+    this.safe('runtime.copy', () => {
+      const v = typeof version === 'string' ? version.slice(0, 20) : 'unknown';
+      if (this.runtimeCopies.length < 20) this.runtimeCopies.push(v);
+      this.lifecycle('runtime-copy', null, { note: `another Crosshairs runtime ${v} found the collector already bound (this collector is ${RUNTIME_VERSION})` });
+    });
+  }
+
   registerSingleton(spec: { mfe: string; name: string; read: () => unknown; resetOnUnmount?: boolean; allowedCrossRouteKeys?: string[] }): boolean {
     let ok = false;
     this.safe('singleton.register', () => {
@@ -1885,6 +1954,7 @@ export class Crosshairs {
       // Same canonical identity registered from two module instances (split or aliased chunks): dualInstance.
       if (prev && prev.readerId !== rid) { this.dualInstanceMfes.add(spec.mfe); this.lifecycle('dual-instance', spec.mfe, { note: `singleton ${spec.name} registered by two module instances` }); return; }
       if (prev) { ok = true; return; }
+      if (this.singletons.size >= MAX_SINGLETONS) { this.ledgerDrops.singletons++; return; }
       const decl = this.manifestFor(spec.mfe)?.state?.esmSingletons?.find((x) => x.name === spec.name);
       const snap = this.hashState(spec.read);
       if (!snap) return;
@@ -1924,12 +1994,12 @@ export class Crosshairs {
           ? changedSinceRouteStart.filter((k) => nonDefault.includes(k) && !rec.allowedCrossRouteKeys.includes(k))
           : mutatedWhole ? ['$'] : []);
         if (bleed.length) {
-          const ev = this.push({ kind: 'lifecycle', op: 'singleton-bleed', resource, ...attribution, note: `keys ${bleed.slice(0, 10).join(', ')} kept state across route epoch ${this.routeEpoch - 1} -> ${this.routeEpoch}` });
+          const ev = this.record({ kind: 'lifecycle', op: 'singleton-bleed', resource, ...attribution, note: `keys ${bleed.slice(0, 10).join(', ')} kept state across route epoch ${this.routeEpoch - 1} -> ${this.routeEpoch}` });
           this.addViolation(ev, { card: 'yellow', rule: 'esm-singleton-bleed', resource, subKey: bleed.slice(0, 10).join(','), sinkKind: 'esm.singleton' });
         }
         rec.routeStartHash = cur.hash; rec.routeStartKeys = cur.keys;
       } else if (rec.resetOnUnmount && cur.hash !== rec.defaultHash) {
-        const ev = this.push({ kind: 'lifecycle', op: 'singleton-not-reset', resource, ...attribution, note: `keys ${nonDefault.slice(0, 10).join(', ')} not reset after unmount` });
+        const ev = this.record({ kind: 'lifecycle', op: 'singleton-not-reset', resource, ...attribution, note: `keys ${nonDefault.slice(0, 10).join(', ')} not reset after unmount` });
         this.addViolation(ev, { card: 'yellow', rule: 'esm-singleton-not-reset', resource, subKey: nonDefault.slice(0, 10).join(','), sinkKind: 'esm.singleton' });
       }
     }
@@ -1950,7 +2020,7 @@ export class Crosshairs {
     const matches = (sel: string) => { try { return node.matches(sel); } catch { return false; } };
     if (!allowed.some(matches)) {
       const resource = `layout::body::${desc}`;
-      const ev = this.push({ kind: 'css', op: 'portal', resource, ...a, rootKind: 'document', after: desc });
+      const ev = this.record({ kind: 'css', op: 'portal', resource, ...a, rootKind: 'document', after: desc });
       this.addViolation(ev, { card: 'yellow', rule: 'layout-portal-escape', resource, selector: desc });
     }
     const max = m?.layout?.maxZIndex;
@@ -1959,7 +2029,7 @@ export class Crosshairs {
       try { z = parseInt(g.getComputedStyle(node).zIndex, 10); } catch { /* ignore */ }
       if (Number.isFinite(z) && z > max) {
         const resource = `layout::z-index::${desc}`;
-        const ev = this.push({ kind: 'css', op: 'z-index', resource, ...a, rootKind: 'document', after: `z-index ${z} > budget ${max}` });
+        const ev = this.record({ kind: 'css', op: 'z-index', resource, ...a, rootKind: 'document', after: `z-index ${z} > budget ${max}` });
         this.addViolation(ev, { card: 'yellow', rule: 'layout-zindex-budget', resource, selector: desc, after: `${z}` });
       }
     }
@@ -2015,7 +2085,7 @@ export class Crosshairs {
       if (this.watchedGlobals.has(k)) this.watchedGlobals.delete(k);
       const resource = id.win(k);
       if (this.hostPolicy.hostAllows(resource)) continue;
-      const ev = this.push({ kind: 'win', op: 'delete', resource, ...this.unknownAttribution(), note: 'detected at checkpoint (delete site unobserved)' });
+      const ev = this.record({ kind: 'win', op: 'delete', resource, ...this.unknownAttribution(), note: 'detected at checkpoint (delete site unobserved)' });
       this.addViolation(ev, { card: 'info', rule: 'global-delete', resource });
     }
     for (const k of keys) {
@@ -2028,7 +2098,7 @@ export class Crosshairs {
       try { if (v && typeof (v as any).get === 'function' && typeof (v as any).init === 'function') continue; } catch { /* ignore */ }
       this.detectedGlobals.add(k);
       if (this.detectedGlobals.size > 500) this.detectedGlobals.delete(this.detectedGlobals.values().next().value as string);
-      const ev = this.push({ kind: 'win', op: 'define', resource: id.win(k), ...this.unknownAttribution(), after: (this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue)(k, v), note: 'detected at checkpoint (write site unobserved)' });
+      const ev = this.record({ kind: 'win', op: 'define', resource: id.win(k), ...this.unknownAttribution(), after: (this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue)(k, v), note: 'detected at checkpoint (write site unobserved)' });
       if (isSensitiveKey(k)) this.addViolation(ev, { card: 'red', rule: 'secret-write', resource: id.win(k), enforceable: true, causalityStatus: 'confirmed', before: REDACTED, after: REDACTED });
       // Class 2: an undeclared global with an unobserved write site. Owner unknown, so Info (fleet noise is counted, not ticketed).
       else if (!this.hostPolicy.hostAllows(id.win(k))) this.addViolation(ev, { card: 'info', rule: 'undeclared-write', resource: id.win(k) });
@@ -2078,7 +2148,7 @@ export class Crosshairs {
     const isolatedFrame = opts.targetWindow ? opts.targetWindow !== g : undefined;
     this.activity(mfe).isolatedFrame = !!isolatedFrame;
     const rec = (op: string, note?: string, card?: CardTier) => this.safe('remote.' + op, () => {
-      const ev = this.push({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
+      const ev = this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
       if (card) ev.card = card;
     });
     rec('loaded');
@@ -2123,14 +2193,14 @@ export class Crosshairs {
   recordRemote(mfe: string, entryUrl: string, op: string, note?: string): void {
     if (op === 'get') this.activity(mfe).gets++;
     this.safe('remote.' + op, () => {
-      this.push({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(note ? { note: truncate(scrubString(note)) } : {}) });
+      this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(note ? { note: truncate(scrubString(note)) } : {}) });
     });
   }
 
   remoteLoadFailed(mfe: string, entryUrl: string, message: string): void {
     this.activity(mfe).loadErrors++;
     this.safe('remote.fail', () => {
-      const ev = this.push({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
+      const ev = this.record({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
       ev.card = 'yellow';
     });
   }
@@ -2188,7 +2258,7 @@ export class Crosshairs {
     for (const r of this.compliance()) {
       if (r.stamp !== 'unstamped' || r.isolatedFrame || this.unstampedCarded.has(r.mfe)) continue;
       this.unstampedCarded.add(r.mfe);
-      const ev = this.push({ kind: 'remote', op: 'unstamped', resource: `remote::${r.mfe}`, mfe: r.mfe, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'exact', chainId: null, note: 'remote code ran without build-plugin stamps' });
+      const ev = this.record({ kind: 'remote', op: 'unstamped', resource: `remote::${r.mfe}`, mfe: r.mfe, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'exact', chainId: null, note: 'remote code ran without build-plugin stamps' });
       this.addViolation(ev, { card: 'yellow', rule: 'unstamped-remote', resource: `remote::${r.mfe}` });
     }
   }
@@ -2230,7 +2300,7 @@ export class Crosshairs {
     const mfe = typeof data.mfe === 'string' ? data.mfe : null;
     const resource = typeof payload?.resource === 'string' ? payload.resource : `frame::${mfe}`;
     const key2 = resource.split('::').pop() ?? '';
-    const ev = this.push({
+    const ev = this.record({
       kind: payload?.kind === 'error' ? 'error' : 'message', op: `bridge:${String(payload?.op ?? 'event').slice(0, 20)}`, resource,
       mfe, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null,
       isolatedFrame: true, frameSeq: data.seq, after: withBoundary('bridge', () => previewValue(key2, payload?.value)), entryUrl: typeof data.entryUrl === 'string' ? truncate(data.entryUrl, 200) : undefined,
@@ -2263,7 +2333,7 @@ export class Crosshairs {
       const chainId = tag?.chainId ?? a.chainId;
       const mfe = info.mfe ?? a.mfe;
       const e = err as Error;
-      const ev = this.push({ kind: 'error', op: info.source, resource: mfe ? `mfe::${mfe}` : null, ...a, mfe, chainId, after: truncate(scrubString(`${e?.name ?? 'Error'}: ${e?.message ?? String(err)}`)) });
+      const ev = this.record({ kind: 'error', op: info.source, resource: mfe ? `mfe::${mfe}` : null, ...a, mfe, chainId, after: truncate(scrubString(`${e?.name ?? 'Error'}: ${e?.message ?? String(err)}`)) });
       const { status, record } = this.evaluateCausality(chainId, ev.seq, mfe, a);
       if (status !== 'unknown' && record) {
         const v = this.addViolation(ev, {
@@ -2443,7 +2513,10 @@ export class Crosshairs {
         preBootQueue: { ...this.preBoot }, routeEpoch: this.routeEpoch, teardownGraceMs: this.teardownGraceMs,
         manifestSchemaSkew: [...this.skewMfes.entries()].map(([mfe, version]) => ({ mfe, version })).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed,
         retention: { tracked: [...this.handles.values()].reduce((n, l) => n + l.length, 0), checks: this.retentionChecks, dropped: this.handleDrops },
-        ledger: { resources: this.lastWriters.size, evicted: this.ledgerDrops.ledger, violationResourcesDropped: this.ledgerDrops.violations, mfesDropped: this.ledgerDrops.mfes },
+        ledger: { resources: this.lastWriters.size, evicted: this.ledgerDrops.ledger, violationResourcesDropped: this.ledgerDrops.violations, mfesDropped: this.ledgerDrops.mfes, singletonsDropped: this.ledgerDrops.singletons },
+        epochRaces: this.epochRaces,
+        unobservedStorageKeys: this.unobservedKeys,
+        runtimeCopies: this.runtimeCopies.slice(),
         singletons: this.singletons.size, dualInstance: [...this.dualInstanceMfes].sort(),
         hostPolicy: { configured: this.hostPolicy.configured, policyVersion: this.hostPolicy.version },
         payloadPolicy: this.payloadPolicy,

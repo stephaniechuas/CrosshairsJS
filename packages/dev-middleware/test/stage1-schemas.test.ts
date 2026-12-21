@@ -5,9 +5,9 @@ import { boot } from '../../runtime/src/index.js';
 import { validateArtifact } from '../src/index.js';
 it('a snapshot, an artifact export and a Stage 1 manifest from every incident class validate', async () => {
   const meta = (mfe: string, symbol: string, extra: any = {}) => ({ mfe, file: `src/${symbol}.ts`, line: 12, symbol, buildId: `${mfe}-b1`, ...extra });
-  const cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 5, hostPolicy: { policyVersion: 'pol_1', grants: [{ mfe: 'cart', resource: 'win::__T__', access: 'write', state: 'approved', repoRef: 'org/cart@abc1234' }] }, manifests: [
+  const cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 5, hostPolicy: { policyVersion: 'pol_1', grants: [{ mfe: 'cart', resource: 'win::__T__', access: 'write', state: 'approved', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] }, manifests: [
     { mfe: 'host', ownerTeam: 'platform', role: 'host', schemaVersion: '1.0.0', layout: { allowedPortalSelectors: ['#modal-root'] } } as any,
-    { mfe: 'cart', ownerTeam: 'c', schemaVersion: '1.1.0', globals: { writes: ['__C__'], requestedPermissions: [{ key: '__T__', access: 'write', reason: 'x', repoRef: 'org/cart@abc1234' }] }, watchGlobals: ['__C__', '__T__'], lifecycle: { maxRetainedHandles: 0, teardownGraceMs: 5, allowedPersistentSubscriptions: [] }, state: { esmSingletons: [{ name: 'f', resetOnUnmount: true, allowedCrossRouteKeys: [] }] }, layout: { maxZIndex: 10, allowedPortalSelectors: [], styleScopeMode: 'prefix' }, crossRouteRetention: false, vendorAllowlist: ['lodash'] } as any,
+    { mfe: 'cart', ownerTeam: 'c', schemaVersion: '1.1.0', globals: { writes: ['__C__'], requestedPermissions: [{ key: '__T__', access: 'write', reason: 'x', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] }, watchGlobals: ['__C__', '__T__'], lifecycle: { maxRetainedHandles: 0, teardownGraceMs: 5, allowedPersistentSubscriptions: [] }, state: { esmSingletons: [{ name: 'f', resetOnUnmount: true, allowedCrossRouteKeys: [] }] }, layout: { maxZIndex: 10, allowedPortalSelectors: [], styleScopeMode: 'prefix' }, crossRouteRetention: false, vendorAllowlist: ['lodash'] } as any,
     { mfe: 'future', ownerTeam: 'f', schemaVersion: '2.0.0' } as any,
   ] })!;
   const ep = cx.mount('cart'); cx.mount('cart');
@@ -28,7 +28,7 @@ it('a snapshot, an artifact export and a Stage 1 manifest from every incident cl
   const arts = cx.exportArtifacts({ limit: 512 });
   expect(arts.artifacts.length).toBeGreaterThan(0);
   expect(validateArtifact('artifact', arts)).toEqual({ ok: true, errors: [] });
-  const manifest = { schemaVersion: '1.1.0', mfeId: 'cart', team: 'c', globals: { requestedPermissions: [{ key: '__T__', access: 'write', repoRef: 'org/cart@abc1234' }] }, lifecycle: { teardownGraceMs: 250 } };
+  const manifest = { schemaVersion: '1.1.0', mfeId: 'cart', team: 'c', globals: { requestedPermissions: [{ key: '__T__', access: 'write', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] }, lifecycle: { teardownGraceMs: 250 } };
   expect(validateArtifact('manifest', manifest)).toEqual({ ok: true, errors: [] });
   expect(validateArtifact('manifest', { ...manifest, schemaVersion: 'two' }).ok).toBe(false);
   cx.reset();

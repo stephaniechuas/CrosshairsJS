@@ -4,15 +4,31 @@ export const INSTALLED = Symbol.for('crosshairs.installed');
 export const HOST_KEY = Symbol.for('crosshairs.host.v1');
 export const HOOK_MARK = Symbol.for('crosshairs.hook');
 
+// Pre-buffer key redaction: a resource id is built from page-supplied key names, which can themselves carry a
+// token or an email. Those parts are replaced before the id reaches the ring, a ledger or an artifact.
+const KEY_SECRET_RES = [
+  /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*/g, // JWT
+  /\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{6,}/g, // API keys
+  /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, // email
+  /\b[A-Fa-f0-9]{32,}\b/g, // long hex tokens
+  /\b[A-Za-z0-9+/_-]{40,}={0,2}/g, // long base64-ish tokens
+];
+export function scrubKey(k: string): string {
+  let out = String(k);
+  for (const re of KEY_SECRET_RES) out = out.replace(re, '[REDACTED]');
+  return out.length > 300 ? out.slice(0, 299) + '…' : out;
+}
+const stripQuery = (u: string) => { const i = u.search(/[?#]/); return i < 0 ? u : u.slice(0, i); };
+
 export const id = {
   fn: (mfe: string, relPath: string, symbol: string) => `${mfe}::${relPath}#${symbol}`,
   cssVar: (token: string) => `css-var::${token}`,
   cssRule: (mfe: string, selector: string) => `css-rule::${mfe}::${selector}`,
   cssClass: (selector: string, prop: string) => `css-class::${selector}::${prop}`,
-  storage: (area: 'local' | 'session', key: string) => `storage::${area}::${key}`,
-  cache: (cacheName: string, requestUrl: string) => `cache::${cacheName}::${requestUrl}`,
-  win: (prop: string) => `win::${prop}`,
-  event: (name: string) => `custom-event::${name}`,
+  storage: (area: 'local' | 'session', key: string) => `storage::${area}::${scrubKey(key)}`,
+  cache: (cacheName: string, requestUrl: string) => `cache::${scrubKey(cacheName)}::${scrubKey(stripQuery(requestUrl))}`,
+  win: (prop: string) => `win::${scrubKey(prop)}`,
+  event: (name: string) => `custom-event::${scrubKey(name)}`,
 };
 
 /** Glob match for manifest resource patterns: `*` matches any run of characters. */

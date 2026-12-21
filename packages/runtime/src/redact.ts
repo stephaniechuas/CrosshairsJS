@@ -128,10 +128,11 @@ export function isSensitiveKey(key: string): boolean {
 const JWT_RE = /eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{0,}/g;
 const BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const KEYLIKE_RE = /\b(sk|pk|rk)_(live|test)_[A-Za-z0-9]{6,}/g;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 /** Value-level scrub for strings that look like credentials regardless of their key. */
 export function scrubString(s: string): string {
-  const out = s.replace(JWT_RE, REDACTED).replace(BEARER_RE, `$1 ${REDACTED}`).replace(KEYLIKE_RE, REDACTED);
+  const out = s.replace(JWT_RE, REDACTED).replace(BEARER_RE, `$1 ${REDACTED}`).replace(KEYLIKE_RE, REDACTED).replace(EMAIL_RE, REDACTED);
   if (out !== s) removed();
   return out;
 }

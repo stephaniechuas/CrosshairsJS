@@ -57,7 +57,13 @@ export interface HealthReport {
     routeEpoch: number; teardownGraceMs: number;
     manifestSchemaSkew: Array<{ mfe: string; version: string }>; skewSuppressed: number;
     retention: { tracked: number; checks: number; dropped: number };
-    ledger: { resources: number; evicted: number; violationResourcesDropped: number; mfesDropped: number };
+    ledger: { resources: number; evicted: number; violationResourcesDropped: number; mfesDropped: number; singletonsDropped: number };
+    /** Overlapping or mismatched mount/unmount pairs (StrictMode, concurrent teardown). */
+    epochRaces: number;
+    /** Storage calls with a non-primitive key, left unobserved rather than guessing the key. */
+    unobservedStorageKeys: number;
+    /** Versions of other runtime copies that found this collector already bound (shared-chunk split). */
+    runtimeCopies: string[];
     singletons: number; dualInstance: string[];
     hostPolicy: { configured: boolean; policyVersion: string | null };
     payloadPolicy: 'previews' | 'keys-and-types-only';

@@ -25,11 +25,11 @@ async function start() {
       hostPolicy: {
         policyVersion: 'sandbox-2026.12.21',
         grants: [
-          { mfe: 'remote-react', resource: 'win::__SHARED_THEME__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6' },
-          { mfe: 'remote-angular', resource: 'win::__SHARED_THEME__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6' },
-          { mfe: 'remote-react', resource: 'win::__CART_COUNT__', access: 'write', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6' },
-          { mfe: 'remote-angular', resource: 'win::__CART_COUNT__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6' },
-          { mfe: 'remote-wishlist', resource: 'win::__WISHLIST_COUNT__', access: 'write', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6' },
+          { mfe: 'remote-react', resource: 'win::__SHARED_THEME__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
+          { mfe: 'remote-angular', resource: 'win::__SHARED_THEME__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
+          { mfe: 'remote-react', resource: 'win::__CART_COUNT__', access: 'write', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
+          { mfe: 'remote-angular', resource: 'win::__CART_COUNT__', access: 'read', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
+          { mfe: 'remote-wishlist', resource: 'win::__WISHLIST_COUNT__', access: 'write', state: 'approved', repoRef: 'stephaniechuas/crosshairsjs@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
         ],
       },
     });

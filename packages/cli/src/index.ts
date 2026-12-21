@@ -217,7 +217,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (str('mfe')) filter.mfeId = str('mfe');
         if (str('fingerprint')) filter.fingerprint = str('fingerprint');
         const r = exportArtifacts((await needLatest()).snap, filter);
-        const lines = r.artifacts.map((a) => `${a.violatedContract.card.toUpperCase().padEnd(6)} ${a.incidentClass.padEnd(24)} ${a.owner.mfeId} · ${a.sink.target} · ${a.fingerprint.slice(0, 19)}`);
+        const lines = r.artifacts.map((a) => `${a.governance.card.toUpperCase().padEnd(6)} ${a.incidentClass.padEnd(24)} ${a.owner.mfeId} · ${a.sink.target} · ${a.fingerprint.slice(0, 19)}`);
         io.out(json ? JSON.stringify(sortKeys(r), null, 2) : `${r.matched} artifact(s)${r.truncated ? `, showing ${r.artifacts.length}` : ''}\n${lines.join('\n')}`.trimEnd());
         return r.matched ? EXIT.ok : EXIT.notFound;
       }

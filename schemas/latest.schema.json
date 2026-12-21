@@ -1876,13 +1876,18 @@
                 "mfesDropped": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "singletonsDropped": {
+                  "type": "integer",
+                  "minimum": 0
                 }
               },
               "required": [
                 "resources",
                 "evicted",
                 "violationResourcesDropped",
-                "mfesDropped"
+                "mfesDropped",
+                "singletonsDropped"
               ]
             },
             "singletons": {
@@ -1920,6 +1925,22 @@
                 "previews",
                 "keys-and-types-only"
               ]
+            },
+            "epochRaces": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unobservedStorageKeys": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "runtimeCopies": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "maxLength": 20
+              }
             }
           },
           "required": [
@@ -1936,7 +1957,10 @@
             "singletons",
             "dualInstance",
             "hostPolicy",
-            "payloadPolicy"
+            "payloadPolicy",
+            "epochRaces",
+            "unobservedStorageKeys",
+            "runtimeCopies"
           ]
         }
       },

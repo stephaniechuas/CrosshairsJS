@@ -27,9 +27,25 @@ afterEach(() => {
 describe('Slice 1: host registration, pre-boot queue, kill switch, ring buffer', () => {
   it('binds Symbol.for("crosshairs.host.v1") and never overwrites an active collector', () => {
     cx = boot({ env: 'sit', enabled: true, console: false })!;
-    expect((window as any)[HOST_KEY]).toBe(cx);
-    expect(boot({ env: 'sit', enabled: true, console: false })).toBe(cx);
+    const onWindow = (window as any)[HOST_KEY];
+    expect(onWindow === (window as any).__CROSSHAIRS__).toBe(true);
+    expect(boot({ env: 'sit', enabled: true, console: false }) === cx).toBe(true);
     expect(Symbol.for('crosshairs.host.v1')).toBe(HOST_KEY);
+    // The page sees a facade: record and read methods, no host controls.
+    expect(typeof onWindow.snapshot).toBe('function');
+    for (const k of ['setHostPolicy', 'kill', 'setEnabled', 'reset', '__debug', 'record']) expect(onWindow[k]).toBeUndefined();
+    expect(Object.isFrozen(onWindow)).toBe(true);
+    // A late MFE's queue idiom in strict-mode ESM neither throws nor replaces the collector.
+    expect(() => { 'use strict'; (window as any).__CROSSHAIRS__ = (window as any).__CROSSHAIRS__ || []; }).not.toThrow();
+    expect((window as any).__CROSSHAIRS__ === onWindow).toBe(true);
+    // ...and its queue push dispatches allowlisted calls only (no forged ring events).
+    onWindow.push({ kind: 'storage', mfe: 'victim', attributionConfidence: 'exact' }, ['setHostPolicy', { allow: ['win::*'] }], ['setJourney', 'late-j']);
+    expect(cx.envelope().journeyId).toBe('late-j');
+    expect(cx.snapshot().trail.some((e) => e.mfe === 'victim')).toBe(false);
+    expect(cx.health().stage1!.hostPolicy.configured).toBe(false);
+    // Assigning a fresh array drains it as queue calls.
+    (window as any).__CROSSHAIRS__ = [['setJourney', 'assigned-j']];
+    expect(cx.envelope().journeyId).toBe('assigned-j');
   });
   it('drains the window.__CROSSHAIRS__ pre-boot queue (bounded, unknown methods rejected, no self-approved policy)', () => {
     (window as any).__CROSSHAIRS__ = [];
@@ -164,9 +180,9 @@ describe('Gate 3: manifest schema skew and (mfeId, buildId) scoping', () => {
   it('host policy precedence is monotonic: a denial or revocation beats any approval, in any order', () => {
     const p = new HostPolicyRegistry();
     p.set({ policyVersion: 'pol_1', grants: [
-      { mfe: 'm', resource: 'win::__a', access: 'write', state: 'approved', repoRef: 'org/repo@1a2b3c4d' },
+      { mfe: 'm', resource: 'win::__a', access: 'write', state: 'approved', repoRef: 'org/repo@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' },
       { mfe: 'm', resource: 'win::__a', access: 'write', state: 'revoked' },
-      { mfe: 'm', resource: 'win::__b', access: 'write', state: 'approved' }, // no SHA-pinned repoRef: ignored
+      { mfe: 'm', resource: 'win::__b', access: 'write', state: 'approved', repoRef: 'org/repo@deadbee' }, // not a full commit SHA: ignored
     ] });
     expect(p.decision('m', 'win::__a', 'write')).toBe('revoked');
     expect(p.decision('m', 'win::__b', 'write')).toBe(null);
@@ -348,8 +364,8 @@ describe('Slice 4: incident classes 2, 3 and 4', () => {
   it('class 2: a remote cannot self-authorize a global; host grants clear it; deletes are seen', () => {
     cx = boot({ env: 'sit', enabled: true, console: false, manifests: [
       { mfe: 'host', ownerTeam: 'platform', role: 'host', approved: { write: ['win::__HOST_THEME__'] } },
-      remote('cart', { globals: { writes: ['__CART_COUNT__'], requestedPermissions: [{ key: '__CART_TOTAL__', access: 'write', reason: 'badge', repoRef: 'org/cart@abc1234' }] }, watchGlobals: ['__CART_COUNT__', '__CART_TOTAL__', '__OTHER__'] }),
-    ], hostPolicy: { policyVersion: 'pol_7', grants: [{ mfe: 'cart', resource: 'win::__CART_TOTAL__', access: 'write', state: 'approved', repoRef: 'org/cart@abc1234' }] } })!;
+      remote('cart', { globals: { writes: ['__CART_COUNT__'], requestedPermissions: [{ key: '__CART_TOTAL__', access: 'write', reason: 'badge', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] }, watchGlobals: ['__CART_COUNT__', '__CART_TOTAL__', '__OTHER__'] }),
+    ], hostPolicy: { policyVersion: 'pol_7', grants: [{ mfe: 'cart', resource: 'win::__CART_TOTAL__', access: 'write', state: 'approved', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] } })!;
     const w = cx.wrapFn((k: string) => { (window as any)[k] = 1; }, meta('cart', 'sync'));
     w('__CART_COUNT__'); w('__CART_TOTAL__'); w('__OTHER__');
     const vs = all(cx).filter((v) => v.rule === 'undeclared-write');
@@ -443,9 +459,13 @@ describe('Earlier BLOCK review: each finding re-checked against the current code
   it('P1 self-authorization: MFE code cannot claim the host role or replace the host manifest after boot', () => {
     cx = boot({ env: 'sit', enabled: true, console: false, manifests: [{ mfe: 'shell', ownerTeam: 'platform', role: 'host' } as any, remote('cart')] })!;
     expect(cx.registerManifest({ mfe: 'shell', ownerTeam: 'evil', approved: { write: ['*'] } } as any)).toBe(false);
-    cx.registerManifest({ mfe: 'cart', ownerTeam: 'team-cart', role: 'host', globals: { writes: ['__X__'] }, watchGlobals: ['__X__'] } as any);
-    cx.wrapFn(() => { (window as any).__X__ = 1; }, meta('cart', 'w'))();
-    expect(all(cx).find((v) => v.resource === 'win::__X__')).toMatchObject({ card: 'info', approvalState: 'pending-review' });
+    // Outside dev, a registered build's manifest can't be swapped at runtime (no team spoofing, no opting into skew noop).
+    expect(cx.registerManifest({ mfe: 'cart', ownerTeam: 'spoofed', schemaVersion: '2.0.0', approved: { write: ['storage::local::*'] } } as any)).toBe(false);
+    expect(cx.health().stage1!.manifestSchemaSkew).toEqual([]);
+    // A new MFE registered later can't claim the host role.
+    cx.registerManifest({ mfe: 'late', ownerTeam: 'team-late', role: 'host', globals: { writes: ['__X__'] }, watchGlobals: ['__X__'] } as any);
+    cx.wrapFn(() => { (window as any).__X__ = 1; }, meta('late', 'w'))();
+    expect(all(cx).find((v) => v.resource === 'win::__X__')).toMatchObject({ mfe: 'late', card: 'info', approvalState: 'pending-review' });
     delete (window as any).__X__;
   });
   it('P1 dualInstance: two builds of one MFE in the page are reported, not silently merged', () => {
@@ -461,5 +481,94 @@ describe('Earlier BLOCK review: each finding re-checked against the current code
     expect(e).toMatchObject({ mfe: null, offendingSymbol: null, attributionConfidence: 'unknown' });
     const v: Violation = { ...(all(cx)[0] ?? {}), rule: 'undeclared-write', resource: 'storage::local::x', mfe: 'm', card: 'yellow', seq: 1, t: 1, ownerTeam: null, buildId: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionConfidence: 'unknown' } as Violation;
     expect(buildArtifact(v, null)!.fixLocation).toMatchObject({ sourceMapStatus: 'unavailable', mapOrigin: 'none', file: null, line: null, symbol: null });
+  });
+});
+
+describe('Fresh-context audit (BLOCK): each reproduction re-run as a regression test', () => {
+  it('A2: a manifest with a throwing getter never throws into the caller, directly or via a second boot', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false })!;
+    const hostile = { get mfe(): string { throw new Error('getter'); } };
+    expect(() => cx.registerManifest(hostile as any)).not.toThrow();
+    expect(() => boot({ env: 'sit', enabled: true, console: false, manifests: [hostile as any] })).not.toThrow();
+  });
+  it('A7: a storm over 2 000 distinct keys is folded by the family budget and the rare exact event survives', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('st')] })!;
+    cx.wrapFn(() => localStorage.setItem('st:rare', 'x'), meta('st', 'Rare', { kind: 'component' }))();
+    const w = cx.wrapFn((i: number) => localStorage.setItem(`st:loop:${i}`, '1'), meta('st', 'loop'));
+    for (let i = 0; i < 2000; i++) w(i);
+    const s = cx.snapshot();
+    expect(s.trail.find((e) => e.resource === 'storage::local::st:rare')).toMatchObject({ attributionConfidence: 'exact' });
+    expect(s.health.latest.stage1!.coalescedEvents).toBeGreaterThan(1500);
+  });
+  it('A8: while disabled, mount, unmount and lifecycle write nothing and schedule nothing', async () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 5 })!;
+    const seq = cx.snapshot().seq;
+    cx.setEnabled(false);
+    expect(cx.mount('m')).toBe(0);
+    cx.unmount('m'); cx.checkpoint('x');
+    await wait(20);
+    cx.setEnabled(true);
+    expect(cx.snapshot().seq).toBe(seq); // nothing was recorded while disabled
+  });
+  it('A12: wrapMethods on a frozen prototype keeps the class working and throws nothing', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false })!;
+    class C { m() { return 7; } }
+    Object.freeze(C.prototype);
+    expect(() => cx.wrapMethods(C, { m: meta('x', 'm') })).not.toThrow();
+    expect(new C().m()).toBe(7);
+  });
+  it('B2: a leaked component callback that runs after unmount + T_grace is recovered, not exact', async () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 10, manifests: [remote('lk')] })!;
+    const ep = cx.mount('lk');
+    const onResize = cx.wrapFn(() => localStorage.setItem('lk:size', '1'), meta('lk', 'Panel.onResize', { enclosingComponent: 'Panel' }));
+    onResize();
+    cx.unmount('lk', ep);
+    await wait(30);
+    onResize();
+    const writes = cx.snapshot().trail.filter((e) => e.resource === 'storage::local::lk:size');
+    expect(writes.map((e) => e.attributionConfidence)).toEqual(['exact', 'recovered']);
+  });
+  it('B3: a live timer without a component is inherited; only expiry downgrades it', async () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 10, manifests: [remote('tm')] })!;
+    const ep = cx.mount('tm');
+    cx.wrapFn(() => { setTimeout(() => localStorage.setItem('tm:a', '1'), 0); setTimeout(() => localStorage.setItem('tm:b', '1'), 60); }, meta('tm', 'schedule'))();
+    await wait(5); cx.unmount('tm', ep); await wait(80);
+    const c = (k: string) => cx.snapshot().trail.find((e) => e.resource === `storage::local::tm:${k}`)?.attributionConfidence;
+    expect([c('a'), c('b')]).toEqual(['inherited', 'recovered']);
+  });
+  it('B4: a mount with no unmount tombstones the replaced epoch, and tracked epochs are capped', async () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 5, manifests: [remote('re')] })!;
+    for (let i = 0; i < 100; i++) { cx.mount('re'); cx.wrapFn(() => document.addEventListener('scroll', () => undefined), meta('re', 'Fx', { kind: 'component' }))(); }
+    expect(cx.health().stage1!.epochRaces).toBe(99);
+    await wait(40);
+    expect(cx.health().stage1!.retention.tracked).toBeLessThanOrEqual(64);
+  });
+  it('C1/A10: tokens and emails in key names are replaced before the ring; emails in previews too', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('pk')] })!;
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl';
+    cx.wrapFn(() => { localStorage.setItem(`cache:${jwt}`, '1'); localStorage.setItem('cart:jane.doe@example.com', JSON.stringify({ email: 'jane@example.com' })); }, meta('pk', 'w'))();
+    const text = JSON.stringify(cx.snapshot()) + JSON.stringify(cx.exportArtifacts({ limit: 512 }));
+    expect(findLeaks(text, [jwt, 'jane.doe@example.com', 'jane@example.com'])).toEqual([]);
+    expect(text).toContain('storage::local::cart:[REDACTED]');
+  });
+  it('C2: an object storage key is left unobserved instead of collapsing into a false clobber', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false, manifests: [remote('o1'), remote('o2')] })!;
+    cx.wrapFn(() => localStorage.setItem({ toString: () => 'a-key' } as any, '1'), meta('o1', 'w'))();
+    cx.wrapFn(() => localStorage.setItem({ toString: () => 'b-key' } as any, '1'), meta('o2', 'w'))();
+    expect(all(cx).filter((v) => v.rule === 'cross-mfe-clobber')).toEqual([]);
+    expect(cx.health().stage1!.unobservedStorageKeys).toBe(2);
+    expect(localStorage.getItem('a-key')).toBe('1');
+  });
+  it('runtime copies: a second runtime that finds the collector bound is recorded in health', () => {
+    cx = boot({ env: 'sit', enabled: true, console: false })!;
+    (window as any).__CROSSHAIRS__.noteRuntimeCopy('0.4.9');
+    expect(cx.health().stage1!.runtimeCopies).toEqual(['0.4.9']);
+  });
+  it('governance stays out of the contract and both ids: pending vs approved changes neither fingerprint nor artifactId', () => {
+    const base: Violation = { card: 'info', rule: 'undeclared-write', resource: 'win::__a', seq: 1, t: 1, mfe: 'm', ownerTeam: 't', buildId: 'b', offendingSymbol: 'm::a.ts#s', enclosingComponent: null, callingComponent: null, attributionConfidence: 'exact', offendingFile: 'a.ts', offendingLine: 3, approvalState: 'pending-review' } as Violation;
+    const a = buildArtifact(base, null)!; const b = buildArtifact({ ...base, card: 'yellow', approvalState: 'host-default', hostDecision: 'revoked' }, null)!;
+    expect([a.fingerprint, a.artifactId]).toEqual([b.fingerprint, b.artifactId]);
+    expect(a.governance).toMatchObject({ card: 'info', approvalState: 'pending-review' });
+    expect('card' in a.violatedContract).toBe(false);
   });
 });

@@ -36,8 +36,9 @@ export interface ArtifactEnvelope {
   confidence: AttributionConfidence;
   seam: { status: 'direct' | 'vendor' | 'unstamped' | 'expired'; vendorScript: string | null; reason: SeamReason | null; dualInstance: boolean; epochRace: boolean; hookTiming: 'pre-host' | 'post-host' };
   owner: { mfeId: string; team: string | null; buildId: string | null; manifestVersion: string | null };
-  governance: { approvalState: ApprovalState; hostDecision: 'denied' | 'revoked' | null };
-  violatedContract: { ruleId: string; manifestPath: string; summary: string; card: string; legacyRule: string };
+  /** Host-side triage state: changes with review and policy, so it is never part of the fingerprint or the contract. */
+  governance: { approvalState: ApprovalState; hostDecision: 'denied' | 'revoked' | null; card: string };
+  violatedContract: { ruleId: string; manifestPath: string; summary: string; legacyRule: string };
   sink: { kind: string; target: string; mountEpoch: number | null; routeEpoch: number | null; rootKind: RootKind };
   fixLocation: { sourceMapStatus: SourceMapStatus; mapOrigin: MapOrigin; file: string | null; line: number | null; column: number | null; symbol: string | null };
   redaction: { payloadPolicy: 'keys-and-types-only'; urlPolicy: 'parameterized-path-only' };
@@ -223,14 +224,16 @@ export function buildArtifact(v: Violation, envelope: Envelope | null, extra: { 
       hookTiming: v.hookTiming ?? 'pre-host',
     },
     owner: { mfeId, team: owner === v.mfe ? v.ownerTeam : v.escalationOwner ?? null, buildId: owner === v.mfe ? v.buildId : null, manifestVersion: v.manifestVersion ?? null },
-    governance: { approvalState: v.approvalState ?? (v.manifestVersion ? 'host-default' : 'unmanifested'), hostDecision: v.hostDecision ?? null },
-    violatedContract: { ruleId: c.ruleId, manifestPath: c.manifestPath, summary: summary(v, target, mfeId), card: v.card, legacyRule: v.rule },
+    governance: { approvalState: v.approvalState ?? (v.manifestVersion ? 'host-default' : 'unmanifested'), hostDecision: v.hostDecision ?? null, card: v.card },
+    violatedContract: { ruleId: c.ruleId, manifestPath: c.manifestPath, summary: summary(v, target, mfeId), legacyRule: v.rule },
     sink: { kind: sinkKind, target, mountEpoch: v.epoch ?? null, routeEpoch: v.routeEpoch ?? null, rootKind: v.rootKind ?? 'document' },
     fixLocation: { sourceMapStatus, mapOrigin, file, line, column: null, symbol: sym },
     redaction: { payloadPolicy: 'keys-and-types-only' as const, urlPolicy: 'parameterized-path-only' as const },
   };
-  // artifactId covers the canonical artifact (everything except meta): identical findings share one id.
-  const artifactId = 'sha256:' + sha256Hex(canonicalJson(core));
+  // artifactId covers the observed finding (everything except meta and governance, which change with review and
+  // policy): identical findings share one id whatever their approval state.
+  const { governance: _governance, ...observed } = core;
+  const artifactId = 'sha256:' + sha256Hex(canonicalJson(observed));
   return {
     ...core, artifactId,
     meta: {
@@ -295,7 +298,7 @@ export class HostPolicyRegistry {
     this.grants = (Array.isArray(p.grants) ? p.grants : []).filter((g) => g && typeof g.mfe === 'string' && typeof g.resource === 'string'
       && ['read', 'write', 'readwrite'].includes(g.access) && ['approved', 'denied', 'revoked'].includes(g.state)
       // An approval only counts with an immutable commit reference (CI-approved request).
-      && (g.state !== 'approved' || (typeof g.repoRef === 'string' && /^[0-9a-f]{7,40}$/i.test(g.repoRef.split('@').pop() ?? '')))).slice(0, 2000);
+      && (g.state !== 'approved' || (typeof g.repoRef === 'string' && /^[0-9a-f]{40}$/i.test(g.repoRef.split('@').pop() ?? '')))).slice(0, 2000);
   }
   get configured(): boolean { return this.version != null || this.allow.length > 0 || this.grants.length > 0; }
   hostAllows(resource: string): boolean { return this.allow.some((p) => matchResource(p, resource)); }

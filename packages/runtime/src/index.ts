@@ -1,5 +1,6 @@
 import { Crosshairs } from './collector.js';
 import { HOST_KEY, INSTALLED } from './ids.js';
+import { RUNTIME_VERSION } from './version.js';
 import { DEFAULT_PREBOOT_QUEUE_LIMIT } from './collector.js';
 import type { BootOptions, Env } from './types.js';
 
@@ -73,16 +74,62 @@ export function crosshairsCall(method: string, ...args: unknown[]): void {
   } catch { /* fail-open */ }
 }
 
+/**
+ * What page code sees on window (`__CROSSHAIRS__` and `Symbol.for('crosshairs.host.v1')`): read, record and
+ * register methods only. Host controls (policy, kill switch, enable, reset, fault injection) stay on the object
+ * that boot() returns to the host. This keeps casual or accidental governance changes off the global; it is not a
+ * sandbox against hostile same-origin code, which can always patch the page.
+ */
+const FACADE_METHODS = [
+  'activeEpoch', 'attachRemote', 'bindContext', 'checkpoint', 'compliance', 'coverage', 'endSession', 'envelope', 'export',
+  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy',
+  'recordProfile', 'recordRemote', 'registerAdapter', 'registerManifest', 'registerRemote', 'registerSingleton', 'registerStamp',
+  'registries', 'remoteLoadFailed', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
+  'trackSubscription', 'unmount', 'watchGlobal', 'wrapFn', 'wrapMethods',
+] as const;
+
+function makeFacade(cx: Crosshairs, withDebug: boolean): object {
+  const f: Record<string, unknown> = {};
+  for (const name of FACADE_METHODS) {
+    const fn = (cx as any)[name];
+    if (typeof fn === 'function') Object.defineProperty(f, name, { value: (...a: unknown[]) => fn.apply(cx, a), enumerable: true });
+  }
+  Object.defineProperty(f, 'version', { get: () => cx.version, enumerable: true });
+  Object.defineProperty(f, 'env', { get: () => cx.env, enumerable: true });
+  Object.defineProperty(f, 'enabled', { get: () => cx.enabled, enumerable: true });
+  // Queue-compatible: a late MFE's `__CROSSHAIRS__.push(['registerManifest', m])` dispatches, nothing else does.
+  Object.defineProperty(f, 'push', {
+    value: (...entries: unknown[]) => {
+      for (const entry of entries) {
+        try {
+          const [method, ...args] = Array.isArray(entry) ? entry : [];
+          if (typeof method === 'string' && QUEUEABLE.has(method)) (cx as any)[method](...args);
+        } catch { /* fail-open */ }
+      }
+      return 0;
+    },
+  });
+  if (withDebug) Object.defineProperty(f, '__debug', { get: () => cx.__debug });
+  return Object.freeze(f);
+}
+
+let current: Crosshairs | null = null;
+
 export function boot(options: BootOptions = {}): Crosshairs | null {
   // Never overwrite an active collector, including one bound by another copy of this runtime.
-  if (g[HOST_KEY] && typeof g[HOST_KEY].registerManifest === 'function') {
-    for (const m of options.manifests ?? []) g[HOST_KEY].registerManifest(m);
-    return g[HOST_KEY] as Crosshairs;
-  }
-  if (g[INSTALLED] && g.__CROSSHAIRS__ && !Array.isArray(g.__CROSSHAIRS__) && typeof g.__CROSSHAIRS__.registerManifest === 'function') {
-    for (const m of options.manifests ?? []) g.__CROSSHAIRS__.registerManifest(m);
-    return g.__CROSSHAIRS__ as Crosshairs;
-  }
+  try {
+    if (current && g[HOST_KEY] === (current as any).__facade) {
+      for (const m of options.manifests ?? []) current.registerManifest(m);
+      return current;
+    }
+    const bound = g[HOST_KEY] ?? (g[INSTALLED] && !Array.isArray(g.__CROSSHAIRS__) ? g.__CROSSHAIRS__ : null);
+    if (bound && typeof bound.registerManifest === 'function') {
+      // Another copy of this runtime bound first (e.g. a split shared chunk): use it, and say so in its health.
+      try { bound.noteRuntimeCopy?.(RUNTIME_VERSION); } catch { /* ignore */ }
+      for (const m of options.manifests ?? []) { try { bound.registerManifest(m); } catch { /* fail-open */ } }
+      return bound as Crosshairs;
+    }
+  } catch { return null; }
   const env: Env = options.env ?? (g.__CROSSHAIRS_ENV__ as Env) ?? 'dev';
   // dev is always on; sit and uat are opt-in.
   // Stage 1 safe rollout: `enabled: false` never starts the collector. Absent, dev is on and sit/uat need the tab's opt-in.
@@ -105,19 +152,25 @@ export function boot(options: BootOptions = {}): Crosshairs | null {
   try {
     if (Array.isArray(g.__CROSSHAIRS__)) { queued = g.__CROSSHAIRS__.slice(); enqueueDropped = Number((g.__CROSSHAIRS__ as any)[PREBOOT_DROPPED]) || 0; }
   } catch { /* hostile getter: treat as empty */ }
+  const facade = makeFacade(cx, env === 'dev' || g.__CROSSHAIRS_PLAYWRIGHT__ === true);
   // Registration can collide with a host-owned, non-configurable property: never throw into the SPA.
   try {
     Object.defineProperty(g, INSTALLED, { value: true, configurable: true, writable: true, enumerable: false });
-    Object.defineProperty(g, '__CROSSHAIRS__', { value: cx, configurable: true, writable: false, enumerable: false });
-    Object.defineProperty(g, HOST_KEY, { value: cx, configurable: true, writable: false, enumerable: false });
+    Object.defineProperty(cx, '__facade', { value: facade });
+    // Accessors, not read-only values: a late MFE's `window.__CROSSHAIRS__ = window.__CROSSHAIRS__ || []` must not
+    // throw in strict-mode ESM. Assigning an array drains it as queue calls; any other assignment is ignored.
+    const set = (v: unknown) => { try { if (Array.isArray(v)) (facade as any).push(...v); } catch { /* fail-open */ } };
+    Object.defineProperty(g, '__CROSSHAIRS__', { get: () => facade, set, configurable: true, enumerable: false });
+    Object.defineProperty(g, HOST_KEY, { get: () => facade, set, configurable: true, enumerable: false });
     g.__CROSSHAIRS_WRAP__ = (fn: Function, meta: any) => cx.wrapFn(fn, meta);
     g.__CROSSHAIRS_WRAP_METHODS__ = (Cls: any, metas: any) => cx.wrapMethods(Cls, metas);
     g.__CROSSHAIRS_BIND__ = (cb: Function) => cx.bindContext(cb, 'build-plugin');
-    // Re-entry point used by the idempotency acceptance test (calling it again is a no-op).
-    g.__CROSSHAIRS_BOOT__ = boot;
+    // Re-entry point used by the idempotency acceptance test (calling it again is a no-op). Page code gets the
+    // facade back, never the host's full object.
+    g.__CROSSHAIRS_BOOT__ = (o?: BootOptions) => { const r = boot(o); return r === cx ? facade : r; };
   } catch (e) {
-    try { if (g[HOST_KEY] === cx) delete g[HOST_KEY]; } catch { /* ignore */ }
-    try { if (g.__CROSSHAIRS__ === cx) delete g.__CROSSHAIRS__; } catch { /* ignore */ }
+    try { if (g[HOST_KEY] === (cx as any).__facade) delete g[HOST_KEY]; } catch { /* ignore */ }
+    try { if (g.__CROSSHAIRS__ === (cx as any).__facade) delete g.__CROSSHAIRS__; } catch { /* ignore */ }
     try { delete g[INSTALLED]; } catch { /* ignore */ }
     for (const k of ['__CROSSHAIRS_WRAP__', '__CROSSHAIRS_WRAP_METHODS__', '__CROSSHAIRS_BIND__', '__CROSSHAIRS_BOOT__']) { try { delete g[k]; } catch { /* ignore */ } }
     try { g.console?.warn?.('[crosshairs] could not register on window; running without instrumentation', String((e as Error)?.message ?? e)); } catch { /* ignore */ }
@@ -139,11 +192,15 @@ export function boot(options: BootOptions = {}): Crosshairs | null {
       cx.preBoot.drained++;
     } catch { cx.preBoot.rejected++; }
   }
+  current = cx;
   return cx;
 }
 
 export function getCrosshairs(): Crosshairs | null {
   try {
+    // This copy of the runtime booted the collector: the full object (host controls included).
+    if (current && g[HOST_KEY] === (current as any).__facade) return current;
+    // Otherwise (an adapter or remote bundling its own copy): the page-facing facade, typed for its methods.
     const c = g[HOST_KEY] ?? g.__CROSSHAIRS__;
     return c && !Array.isArray(c) && typeof c.snapshot === 'function' ? (c as Crosshairs) : null;
   } catch { return null; }

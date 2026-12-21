@@ -375,7 +375,7 @@ export interface BootOptions {
   payloadPolicy?: 'previews' | 'keys-and-types-only';
   /** Teardown grace after an unmount before late callbacks and live handles count (default 250 ms; a manifest's lifecycle.teardownGraceMs wins). */
   teardownGraceMs?: number;
-  /** Max calls buffered in window.__CROSSHAIRS__ before boot (default 256; oldest dropped and counted). */
+  /** Max queued calls drained from window.__CROSSHAIRS__ at boot (default 256). The earliest calls are kept (manifests register first); the overflow is counted in health. crosshairsCall() always enqueues at most 256. */
   preBootQueueLimit?: number;
   /** Storm coalescing: identical events (kind, op, resource, MFE) beyond `perSecond` in one second are folded (default 32; 0 = off). */
   coalesce?: { perSecond?: number };

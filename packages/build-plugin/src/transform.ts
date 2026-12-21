@@ -185,8 +185,8 @@ export function transformSource(code: string, opts: TransformOptions): { code: s
   const prelude =
     `const __cxBase = ${base};\n` +
     `try { ((globalThis as any).__CROSSHAIRS_STAMPS__ = (globalThis as any).__CROSSHAIRS_STAMPS__ || []).push(__cxBase); } catch (e) {}\n` +
-    `const __cxW = (f${any}, m${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP__; if (w) return w(f, m); try { Object.defineProperty(f, Symbol.for('crosshairs.fnMeta'), { value: m, configurable: true }); } catch (e) {} return f; };\n` +
-    `const __cxM = (C${any}, ms${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP_METHODS__; if (w) w(C, ms); };\n` +
+    `const __cxW = (f${any}, m${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP__; if (w) { try { return w(f, m); } catch (e) {} } try { Object.defineProperty(f, Symbol.for('crosshairs.fnMeta'), { value: m, configurable: true }); } catch (e) {} return f; };\n` +
+    `const __cxM = (C${any}, ms${any}) => { try { const w = (globalThis as any).__CROSSHAIRS_WRAP_METHODS__; if (w) w(C, ms); } catch (e) {} };\n` +
     `const __cxB = (f${any}) => { const b = (globalThis as any).__CROSSHAIRS_BIND__; return b ? b(f) : f; };\n`;
   s.prepend(isTs ? prelude : prelude.replace(/\(globalThis as any\)/g, 'globalThis'));
   return { code: s.toString(), map: s.generateMap({ hires: true, source: opts.relPath, includeContent: true }) };

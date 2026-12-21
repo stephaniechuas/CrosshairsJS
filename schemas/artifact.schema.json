@@ -168,11 +168,19 @@
                 "revoked",
                 null
               ]
+            },
+            "card": {
+              "enum": [
+                "red",
+                "yellow",
+                "info"
+              ]
             }
           },
           "required": [
             "approvalState",
-            "hostDecision"
+            "hostDecision",
+            "card"
           ]
         },
         "violatedContract": {
@@ -191,13 +199,6 @@
               "type": "string",
               "maxLength": 300
             },
-            "card": {
-              "enum": [
-                "red",
-                "yellow",
-                "info"
-              ]
-            },
             "legacyRule": {
               "type": "string",
               "maxLength": 60
@@ -207,7 +208,6 @@
             "ruleId",
             "manifestPath",
             "summary",
-            "card",
             "legacyRule"
           ]
         },
