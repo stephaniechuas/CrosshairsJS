@@ -12,7 +12,7 @@
  *  - Redaction before storage: every preview passes the token-aware matcher and the bounded serializer before it
  *    enters the ring buffer; snapshots, incidents and bridge envelopes are re-redacted on the way out.
  */
-import { FN_META, HOST_KEY, INSTALLED, id, matchResource } from './ids.js';
+import { FN_META, HOST_KEY, INSTALLED, id, matchResource, scrubKey } from './ids.js';
 import { RingBuffer, percentile } from './ring.js';
 import {
   previewValue, shapePreview, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
@@ -280,7 +280,7 @@ export class Crosshairs {
   private hooks: HookRecord[] = [];
   private latencies: number[] = [];
   private hookCalls = 0;
-  private profiler: Record<string, { commits: number; actualMs: number; maxMs: number }> = {};
+  private profiler: Record<string, { commits: number; actualMs: number; maxMs: number }> = Object.create(null);
   private remotes = new Map<string, NormalizedRemoteDescriptor>();
   /** buildId stamped by the build plugin (fnMeta) per MFE: highest precedence for remote descriptors. */
   private fnBuildIds = new Map<string, string>();
@@ -496,6 +496,8 @@ export class Crosshairs {
     this.transport.disableAll('kill switch');
     this.bootStatus = 'killed';
     this.active = false;
+    // Build-plugin output falls back to plain functions once these are gone: nothing is wrapped or stamped after a kill.
+    for (const k of ['__CROSSHAIRS_WRAP__', '__CROSSHAIRS_WRAP_METHODS__', '__CROSSHAIRS_BIND__']) { try { delete g[k]; } catch { /* ignore */ } }
     try { this.n.console.warn(`[crosshairs] disabled by kill switch: ${this.killedReason}`); } catch { /* ignore */ }
   }
 
@@ -867,6 +869,9 @@ export class Crosshairs {
   }
 
   recordProfile(mfe: string, actualMs: number): void {
+    if (typeof mfe !== 'string' || !Number.isFinite(actualMs)) return;
+    // Page code can call this with any name: cap the number of profiled MFEs.
+    if (!(mfe in this.profiler) && Object.keys(this.profiler).length >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return; }
     const p = (this.profiler[mfe] ??= { commits: 0, actualMs: 0, maxMs: 0 });
     p.commits++; p.actualMs = Math.round((p.actualMs + actualMs) * 100) / 100; p.maxMs = Math.max(p.maxMs, Math.round(actualMs * 100) / 100);
   }
@@ -1024,7 +1029,7 @@ export class Crosshairs {
   // ------------------------------------------------------------------ fnMeta wrappers (called by build-plugin output)
 
   wrapFn<F extends Function>(fn: F, meta: FnMeta): F {
-    if (typeof fn !== 'function') return fn;
+    if (typeof fn !== 'function' || this.bootStatus === 'killed') return fn;
     if ((fn as any)[FN_META] && (fn as any).__crosshairsWrapped) return fn;
     const self = this;
     const fnId = id.fn(meta.mfe, meta.file, meta.symbol);
@@ -1859,7 +1864,7 @@ export class Crosshairs {
       } else if (mfe && !this.declared(mfe, resource, 'write') && isRootSel) {
         this.addViolation(ev, { card: 'yellow', rule: 'undeclared-write', resource, selector: truncate(sel, 120) });
       }
-      if (!prev || isRootSel) this.cssVars.set(prop, { mfe, value, seq: ev.seq });
+      if (!prev || isRootSel) lruSet(this.cssVars, prop, { mfe, value, seq: ev.seq }, 2000);
     }
     if (!isRootSel) this.processClassCollision(rule, sel, a);
     // Cross-MFE selector bleed.
@@ -2152,7 +2157,12 @@ export class Crosshairs {
   watchGlobal(name: string): void {
     if (this.watchedGlobals.has(name)) return;
     const desc = Object.getOwnPropertyDescriptor(g, name);
-    if (desc && !desc.configurable) return;
+    // Never replace a global the page defined as an accessor or read-only: its getter/setter or strict-mode
+    // semantics would change. Those stay covered by the checkpoint diff.
+    if (desc && (!desc.configurable || desc.get || desc.set || desc.writable === false)) {
+      if (this.limitations.size < 50) this.limitations.add(`window.${String(name).slice(0, 40)} is an accessor or read-only global: not intercepted; checkpoint diff only.`);
+      return;
+    }
     this.watchedGlobals.set(name, desc);
     this.globalValues.set(name, desc && 'value' in desc ? desc.value : desc?.get ? desc.get.call(g) : undefined);
     const cx = this;
@@ -2188,7 +2198,7 @@ export class Crosshairs {
     }
     for (const k of keys) {
       if (this.baselineGlobals.has(k) || this.watchedGlobals.has(k) || k.startsWith('__CROSSHAIRS') || k.startsWith('__zone_symbol__') || k === 'Zone' || /^webpackChunk|^__webpack/.test(k)) continue;
-      this.baselineGlobals.add(k);
+      if (this.baselineGlobals.size < 20_000) this.baselineGlobals.add(k);
       if (FRAMEWORK_GLOBALS.test(k) || this.ignoredGlobals.some((p) => matchResource(p, k))) continue;
       let v: unknown; try { v = g[k]; } catch { v = undefined; }
       if (typeof v === 'function') continue;
@@ -2822,7 +2832,8 @@ export function changedSubKeys(before: unknown, after: unknown): string[] {
   const out: string[] = [];
   for (const k of keys) {
     const x = b ? b[k] : undefined; const y = a[k];
-    if (!b || boundedStringify(x, 400) !== boundedStringify(y, 400)) out.push(k);
+    // Object keys are page data too (a phone number or user id used as a key): scrubbed like resource keys.
+    if (!b || boundedStringify(x, 400) !== boundedStringify(y, 400)) { const sk = scrubKey(k); if (!out.includes(sk)) out.push(sk); }
     if (out.length >= 10) break;
   }
   return out.length ? out : [];

@@ -60,6 +60,7 @@ const QUEUEABLE = new Set(['registerManifest', 'registerSingleton', 'setJourney'
  */
 export function crosshairsCall(method: string, ...args: unknown[]): void {
   try {
+    if (killSwitchEngaged()) return; // a killed page queues and calls nothing
     const h = g[HOST_KEY] ?? (g[INSTALLED] ? g.__CROSSHAIRS__ : null);
     if (h && typeof h[method] === 'function') { h[method](...args); return; }
     if (!QUEUEABLE.has(method)) return;
@@ -92,7 +93,9 @@ function makeFacade(cx: Crosshairs, withDebug: boolean): object {
   const f: Record<string, unknown> = {};
   for (const name of FACADE_METHODS) {
     const fn = (cx as any)[name];
-    if (typeof fn === 'function') Object.defineProperty(f, name, { value: (...a: unknown[]) => fn.apply(cx, a), enumerable: true });
+    // Page code calls these: a collector fault must never throw into an MFE. Wrappers hand back the original function.
+    const passThrough = name === 'wrapFn' || name === 'bindContext';
+    if (typeof fn === 'function') Object.defineProperty(f, name, { value: (...a: unknown[]) => { try { return fn.apply(cx, a); } catch { return passThrough ? a[0] : undefined; } }, enumerable: true });
   }
   Object.defineProperty(f, 'version', { get: () => cx.version, enumerable: true });
   Object.defineProperty(f, 'env', { get: () => cx.env, enumerable: true });
@@ -114,6 +117,11 @@ function makeFacade(cx: Crosshairs, withDebug: boolean): object {
 }
 
 let current: Crosshairs | null = null;
+
+function restoreQueue(q: unknown[] | null): void {
+  if (!q) return;
+  try { if (g.__CROSSHAIRS__ === undefined) g.__CROSSHAIRS__ = q; } catch { /* ignore */ }
+}
 
 export function boot(options: BootOptions = {}): Crosshairs | null {
   // Never overwrite an active collector, including one bound by another copy of this runtime.
@@ -156,8 +164,9 @@ export function boot(options: BootOptions = {}): Crosshairs | null {
   // Pre-boot queue left by MFEs that ran first (bounded; unknown methods rejected).
   let queued: unknown[] = [];
   let enqueueDropped = 0;
+  let origQueue: unknown[] | null = null; // put back if boot rolls back, so queued calls survive a later boot
   try {
-    if (Array.isArray(g.__CROSSHAIRS__)) { queued = g.__CROSSHAIRS__.slice(); enqueueDropped = Number((g.__CROSSHAIRS__ as any)[PREBOOT_DROPPED]) || 0; }
+    if (Array.isArray(g.__CROSSHAIRS__)) { origQueue = g.__CROSSHAIRS__; queued = g.__CROSSHAIRS__.slice(); enqueueDropped = Number((g.__CROSSHAIRS__ as any)[PREBOOT_DROPPED]) || 0; }
   } catch { /* hostile getter: treat as empty */ }
   const facade = makeFacade(cx, env === 'dev' || g.__CROSSHAIRS_PLAYWRIGHT__ === true);
   // Registration can collide with a host-owned, non-configurable property: never throw into the SPA.
@@ -180,11 +189,13 @@ export function boot(options: BootOptions = {}): Crosshairs | null {
     try { if (g.__CROSSHAIRS__ === (cx as any).__facade) delete g.__CROSSHAIRS__; } catch { /* ignore */ }
     try { delete g[INSTALLED]; } catch { /* ignore */ }
     for (const k of ['__CROSSHAIRS_WRAP__', '__CROSSHAIRS_WRAP_METHODS__', '__CROSSHAIRS_BIND__', '__CROSSHAIRS_BOOT__']) { try { delete g[k]; } catch { /* ignore */ } }
+    restoreQueue(origQueue);
     try { g.console?.warn?.('[crosshairs] could not register on window; running without instrumentation', String((e as Error)?.message ?? e)); } catch { /* ignore */ }
     return null;
   }
   try { cx.install(); } catch (e) {
     try { cx.reset(); } catch { /* ignore */ }
+    restoreQueue(origQueue);
     try { g.console?.warn?.('[crosshairs] install failed; hooks restored', String((e as Error)?.message ?? e)); } catch { /* ignore */ }
     return null;
   }

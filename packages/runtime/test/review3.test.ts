@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Regression tests for the third review's findings (P0 glob hang, P1s). Each test reproduces the reviewer's probe.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { boot, getCrosshairs, matchResource } from '../src/index.js';
+import { boot, getCrosshairs, matchResource, crosshairsCall, changedSubKeys } from '../src/index.js';
 
 const remote = (mfe: string, extra: Record<string, unknown> = {}) => ({ mfe, ownerTeam: `team-${mfe}`, approved: { write: [`storage::local::${mfe}:*`] }, ...extra });
 const meta = (mfe: string, symbol: string, extra: Record<string, unknown> = {}) => ({ mfe, file: `src/${symbol}.ts`, line: 12, symbol, buildId: `${mfe}-b1`, ...extra });
@@ -175,5 +175,58 @@ describe('review 3 P1 (Q9): a listener leaked before a remount', () => {
     expect(f).toMatchObject({ epoch: e2, attributionConfidence: 'exact' });
     expect(all(cx).some((v) => v.rule === 'zombie-write' && v.resource === 'storage::local::w:leaked')).toBe(true);
     document.removeEventListener('ping', leaked); document.removeEventListener('pong', fresh);
+  });
+});
+
+describe('review 3 P2s', () => {
+  it('JSON object keys are scrubbed before they become subKeys (phone numbers, UUIDs)', () => {
+    const ks = changedSubKeys('{}', JSON.stringify({ '+6591234567': 1, 'a1b2c3d4-0000-4000-8000-0123456789ab': 2, theme: 'dark' }));
+    expect(ks).toContain('theme');
+    expect(ks.join(' ')).not.toMatch(/91234567|a1b2c3d4-0000/);
+  });
+  it('after a kill nothing is wrapped, stamped or queued', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const warn = console.warn; console.warn = () => {};
+    cx.kill('test');
+    console.warn = warn;
+    expect((window as any).__CROSSHAIRS_WRAP__).toBeUndefined();
+    const f = () => 1;
+    expect(cx.wrapFn(f, meta('late', 'f'))).toBe(f);
+    expect(cx.registries().attribution.entries.some((e: any) => e.mfe === 'late')).toBe(false);
+    (window as any).__CROSSHAIRS_KILL__ = true;
+    try { delete (window as any).__CROSSHAIRS__; } catch { /* accessor */ }
+    crosshairsCall('setJourney', 'x');
+    expect(Array.isArray((window as any).__CROSSHAIRS__)).toBe(false);
+  });
+  it('a failed install puts the pre-boot queue back', () => {
+    (window as any).__CROSSHAIRS__ = [];
+    crosshairsCall('setJourney', 'q1');
+    const q = (window as any).__CROSSHAIRS__;
+    Object.defineProperty(window, 'History', { configurable: true, get() { throw new Error('host getter'); } });
+    const warn = console.warn; console.warn = () => {};
+    try { expect(boot({ env: 'sit', enabled: true, console: false })).toBeNull(); }
+    finally { console.warn = warn; delete (window as any).History; }
+    expect((window as any).__CROSSHAIRS__).toBe(q);
+    expect(q).toEqual([['setJourney', 'q1']]);
+    delete (window as any).__CROSSHAIRS__;
+  });
+  it('the facade never throws into page code and never replaces accessor or read-only globals', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    let set = 0;
+    Object.defineProperty(window, '__lazy', { configurable: true, get() { throw new Error('not ready'); }, set() { set++; } });
+    expect(() => (window as any).__CROSSHAIRS__.watchGlobal('__lazy')).not.toThrow();
+    (window as any).__lazy = 5;
+    expect(set).toBe(1);
+    Object.defineProperty(window, '__ro', { configurable: true, writable: false, value: 1 });
+    (window as any).__CROSSHAIRS__.watchGlobal('__ro');
+    expect(Object.getOwnPropertyDescriptor(window, '__ro')).toMatchObject({ writable: false, value: 1 });
+    expect(cx.coverage().limitations.join('\n')).toMatch(/__lazy is an accessor or read-only global/);
+    delete (window as any).__lazy; delete (window as any).__ro;
+  });
+  it('recordProfile is capped and ignores inherited names', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    for (let i = 0; i < 400; i++) cx.recordProfile(`m${i}`, 1);
+    cx.recordProfile('toString', 1);
+    expect(Object.keys(cx.snapshot().profiler).length).toBeLessThanOrEqual(256);
   });
 });

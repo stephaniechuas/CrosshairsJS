@@ -12,6 +12,9 @@ const KEY_SECRET_RES = [
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, // email
   /\b[A-Fa-f0-9]{32,}\b/g, // long hex tokens
   /\b[A-Za-z0-9+/_-]{40,}={0,2}/g, // long base64-ish tokens
+  /\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b/g, // UUID (user, order, session ids)
+  /\+\d[\d\s().-]{6,}\d/g, // international phone number
+  /\d{8,}/g, // long digit runs (phone, card, account or national id numbers)
 ];
 export function scrubKey(k: string): string {
   let out = String(k);
