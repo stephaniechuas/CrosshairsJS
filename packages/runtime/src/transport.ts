@@ -71,8 +71,11 @@ export class Transport {
     try {
       const u = new URL(url, this.d.origin ?? 'http://localhost');
       if (!/^https?:$/.test(u.protocol)) throw new Error('bad protocol');
-      kind = this.d.origin && u.origin === this.d.origin ? 'same-origin' : url.startsWith('/') ? 'same-origin' : 'external';
-      url = url.startsWith('/') ? url.replace(/\/$/, '') : u.href.replace(/\/$/, '');
+      // Classify by where the URL actually resolves. A path-only URL starts with one '/' followed by something other
+      // than '/' or '\\': '//host/x' and '/\\host/x' are protocol-relative and resolve to another host.
+      const pathOnly = /^\/(?![\/\\])/.test(url);
+      kind = this.d.origin ? (u.origin === this.d.origin ? 'same-origin' : 'external') : pathOnly ? 'same-origin' : 'external';
+      url = pathOnly ? url.replace(/\/$/, '') : u.href.replace(/\/$/, '');
     } catch {
       const s: SinkState = { name, url: url.slice(0, 120), kind: 'external', state: 'disabled', dataClass: 'full', approvedBy: null, reason: 'invalid URL', sent: 0, failures: 0, undelivered: 0, lastErrorClass: null };
       this.sinks.push(s); return s;

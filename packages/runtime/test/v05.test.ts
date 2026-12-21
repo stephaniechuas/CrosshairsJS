@@ -292,6 +292,12 @@ describe('transport and egress (§5, §8)', () => {
     const f = vi.fn(async () => new Response('{}'));
     const t = new Transport(deps(f));
     expect(t.register({ name: 'apm', url: 'https://collector.example.com/x' }).state).toBe('blocked-egress');
+    // Protocol-relative URLs resolve to another host, so they are external too (review feedback on 0.5.0).
+    for (const url of ['//collector.example.com/path', '/\\collector.example.com/path']) {
+      const s = t.register({ name: `pr-${url}`, url });
+      expect(s).toMatchObject({ kind: 'external', state: 'blocked-egress' });
+      expect(s.url).toBe('http://collector.example.com/path');
+    }
     expect(t.register({ name: 'apm2', url: 'https://collector.example.com/y', optIn: true, approvedBy: 'Platform TL' }).state).toBe('enabled');
     expect(new Transport(deps(f, 'uat')).register({ name: 'dev', url: '/__crosshairs' }).state).toBe('blocked-egress');
     t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
