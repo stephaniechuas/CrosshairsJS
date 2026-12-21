@@ -115,7 +115,13 @@ export class Transport {
     while (this.queue.length && this.inFlight < 2) {
       const item = this.queue.shift()!;
       this.inFlight++;
-      void this.deliver(item).finally(() => { this.inFlight--; this.pump(); });
+      // Delivery is fail-open: a throw anywhere in delivery or cleanup never becomes an unhandled rejection.
+      let p: Promise<void>;
+      try { p = this.deliver(item); } catch { p = Promise.resolve(); }
+      void p.then(undefined, () => undefined).then(() => {
+        this.inFlight--;
+        try { this.pump(); } catch { /* fail-open */ }
+      });
     }
   }
 
@@ -129,7 +135,9 @@ export class Transport {
     const targets = item.only ? this.enabled().filter((s) => item.only!.includes(s.name)) : this.enabled();
     for (const s of targets) {
       const cfg = this.configs.get(s.name)!;
-      const r = await this.post(`${s.url}/${item.kind}`, this.payloadFor(s, item.body), cfg.timeoutMs ?? 4000);
+      let text: string;
+      try { text = this.payloadFor(s, item.body); } catch { s.undelivered++; continue; }
+      const r = await this.post(`${s.url}/${item.kind}`, text, cfg.timeoutMs ?? 4000);
       if (r === 'ok') { s.sent++; continue; }
       s.failures++; s.lastErrorClass = r;
       if (r === 'network' || r === 'timeout' || r === 'http') { retry = true; failed.push(s); } else s.undelivered++;
@@ -137,10 +145,10 @@ export class Transport {
     if (!retry) return;
     item.only = failed.map((s) => s.name);
     if (++item.attempts >= MAX_ATTEMPTS) { for (const s of failed) s.undelivered++; return; }
-    {
+    try {
       await new Promise<void>((res) => this.d.setTimeout(res, 300 * 2 ** item.attempts));
       this.queue.unshift(item);
-    }
+    } catch { for (const s of failed) s.undelivered++; }
   }
 
   private async post(url: string, text: string, timeoutMs: number, keepalive = false): Promise<'ok' | SinkErrorClass> {
@@ -158,7 +166,7 @@ export class Transport {
       return 'http';
     } catch {
       return timedOut ? 'timeout' : 'network';
-    } finally { this.d.clearTimeout(timer); }
+    } finally { try { this.d.clearTimeout(timer); } catch { /* ignore */ } }
   }
 
   /** Waits (bounded) until the queue is empty. Never rejects. */

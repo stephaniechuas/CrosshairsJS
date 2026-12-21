@@ -214,6 +214,36 @@ export function previewValue(key: string | null, value: unknown): string {
   return boundedStringify(value);
 }
 
+/** Byte-length bucket for keys-and-types previews (never the length itself). */
+function byteBucket(n: number): string { return n === 0 ? '0B' : n < 16 ? '<16B' : n < 64 ? '16-63B' : n < 256 ? '64-255B' : n < 1024 ? '256B-1KB' : n < 16384 ? '1-16KB' : '>16KB'; }
+
+function shapeOf(v: unknown, depth: number): unknown {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return depth >= 2 ? `array(${v.length})` : [v.length ? shapeOf(v[0], depth + 1) : 'empty'];
+  if (typeof v === 'object') {
+    if (depth >= 2) return 'object';
+    const o: Record<string, unknown> = {};
+    for (const k of Object.keys(v as object).slice(0, 10)) o[isSensitiveKey(k) ? REDACTED : k] = isSensitiveKey(k) ? REDACTED : shapeOf((v as Record<string, unknown>)[k], depth + 1);
+    return o;
+  }
+  return typeof v;
+}
+
+/**
+ * Keys-and-types-only preview (tech design §2 redaction): the shape of a value without any value in it, e.g.
+ * {"currency":"string","locale":"string"} or string(16-63B). Used when payloadPolicy is 'keys-and-types-only'.
+ */
+export function shapePreview(key: string | null, value: unknown): string {
+  if (key != null && isSensitiveKey(key)) { if (value != null && value !== REDACTED) removed(); return REDACTED; }
+  if (typeof value === 'string') {
+    const t = value.trim();
+    if ((t.startsWith('{') || t.startsWith('[')) && t.length < 1_000_000) { try { return truncate(JSON.stringify(shapeOf(JSON.parse(t), 0))); } catch { /* not JSON */ } }
+    return `string(${byteBucket(value.length)})`;
+  }
+  if (value === undefined) return 'undefined';
+  return truncate(JSON.stringify(shapeOf(value, 0)) ?? typeof value);
+}
+
 /** Deep re-sanitizer for whole artifacts (snapshot, incident) before they leave the page or hit disk. */
 export function redactArtifact<T>(artifact: T, depth = 0): T {
   if (artifact === null || typeof artifact !== 'object') {

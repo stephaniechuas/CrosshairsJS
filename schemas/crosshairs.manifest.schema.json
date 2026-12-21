@@ -63,10 +63,203 @@
       "items": {
         "type": "string"
       }
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "Manifest contract version (semver). Absent means 1.0.0. A major other than 1 makes this runtime log manifest_schema_skew and run the MFE's rules as noop."
+    },
+    "mfeId": {
+      "type": "string",
+      "description": "Alias of mfe (Stage 1 spec name)."
+    },
+    "team": {
+      "type": "string",
+      "description": "Alias of ownerTeam (Stage 1 spec name)."
+    },
+    "role": {
+      "enum": [
+        "host",
+        "remote"
+      ],
+      "description": "Only the host's boot options can set role host; a runtime registration with role host is downgraded to remote."
+    },
+    "globals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Window globals this MFE reads or writes. A remote's own list is a request: only the host policy approves it.",
+      "properties": {
+        "reads": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "writes": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "requestedPermissions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "access"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "readwrite"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "repoRef": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    "vendorAllowlist": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxRetainedHandles": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "teardownGraceMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000
+        },
+        "allowedPersistentSubscriptions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "esmSingletons": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "resetOnUnmount": {
+                "type": "boolean"
+              },
+              "allowedCrossRouteKeys": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxZIndex": {
+          "type": "integer"
+        },
+        "allowedPortalSelectors": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "styleScopeMode": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
+    },
+    "crossRouteRetention": {
+      "type": "boolean",
+      "description": "Async work from this MFE may outlive a route change without losing inherited attribution."
     }
   },
-  "required": [
-    "mfe",
-    "ownerTeam"
+  "required": [],
+  "allOf": [
+    {
+      "anyOf": [
+        {
+          "required": [
+            "mfe"
+          ]
+        },
+        {
+          "required": [
+            "mfeId"
+          ]
+        }
+      ]
+    },
+    {
+      "anyOf": [
+        {
+          "required": [
+            "ownerTeam"
+          ]
+        },
+        {
+          "required": [
+            "team"
+          ]
+        }
+      ]
+    }
   ]
 }

@@ -51,18 +51,19 @@ describe('identity envelope (§3)', () => {
 });
 
 describe('ring buffer, drops and watermark (§3, §4, §5)', () => {
-  it('holds 200 events; evictions after an export are not drops, evictions before one are', () => {
-    cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!;
-    expect(TRAIL_CAPACITY).toBe(200);
-    for (let i = 0; i < 150; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
+  it('holds 512 events (FIFO); evictions after an export are not drops, evictions before one are', () => {
+    cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, coalesce: { perSecond: 0 } })!;
+    expect(TRAIL_CAPACITY).toBe(512);
+    for (let i = 0; i < 400; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
     cx.snapshot(); // export point
-    for (let i = 0; i < 150; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
+    for (let i = 0; i < 400; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
     let s = cx.snapshot();
-    expect(s.trail.length).toBe(200);
+    expect(s.trail.length).toBe(512);
+    expect(s.trail[0].seq).toBeLessThan(s.trail[511].seq); // oldest first
     expect(s.trailTruncated).toBe(true);
     expect(s.trailDropped).toBeGreaterThan(0);
     expect(s.health.latest.droppedEvents.ringOverflow).toBe(0);
-    for (let i = 0; i < 260; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
+    for (let i = 0; i < 700; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
     s = cx.snapshot();
     expect(s.health.latest.droppedEvents.ringOverflow).toBeGreaterThan(0);
     expect(s.health.latest.degraded).toBe(true);
@@ -73,9 +74,9 @@ describe('ring buffer, drops and watermark (§3, §4, §5)', () => {
     const posted: any[] = [];
     const fetchMock = vi.fn(async (url: string, init: any) => { posted.push({ url, body: JSON.parse(init.body) }); return new Response('{}', { status: 200 }); });
     (window as any).fetch = fetchMock;
-    cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, sinkUrl: '/__crosshairs' })!;
-    for (let r = 0; r < 4; r++) {
-      for (let i = 0; i < 120; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
+    cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, sinkUrl: '/__crosshairs', coalesce: { perSecond: 0 } })!;
+    for (let r = 0; r < 6; r++) {
+      for (let i = 0; i < 250; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
       await tick(20);
     }
     const s = cx.snapshot();

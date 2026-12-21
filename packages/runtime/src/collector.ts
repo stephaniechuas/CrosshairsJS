@@ -12,10 +12,10 @@
  *  - Redaction before storage: every preview passes the token-aware matcher and the bounded serializer before it
  *    enters the ring buffer; snapshots, incidents and bridge envelopes are re-redacted on the way out.
  */
-import { FN_META, INSTALLED, id, matchResource } from './ids.js';
+import { FN_META, HOST_KEY, INSTALLED, id, matchResource } from './ids.js';
 import { RingBuffer, percentile } from './ring.js';
 import {
-  previewValue, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
+  previewValue, shapePreview, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
   configureRedaction, redactionCounters, redactionPolicySummary, withBoundary,
 } from './redact.js';
 import { HookRecord, installMethodHook, installAccessorHook, verifyHook, restoreHook, isCrosshairsHook } from './hooks.js';
@@ -26,6 +26,8 @@ import { Transport, type SinkConfig } from './transport.js';
 import { Detector } from './detect.js';
 import { DEFAULT_THRESHOLDS, evaluateDegradation, logHealth, type HealthReport, type HealthThresholds, type SeamState, type UnknownCause } from './health.js';
 import { cleanCorrelation, instanceInfo, randomId, restoreSession, validJourneyId, writeSession, type Envelope } from './envelope.js';
+import { HostPolicyRegistry, buildArtifact, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
+import { sha1Hex } from './sha1.js';
 import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
   Attribution, AttributionConfidence, AttributionEntry, AttributionSource, BootOptions, CardTier, CausalRecord, CausalityStatus, ComplianceRow, Coverage,
@@ -33,13 +35,84 @@ import type {
   StampInfo, TrailEvent, Violation, WriterEntry,
 } from './types.js';
 
-/** In-browser ring buffer size (0.2.0: 150). Older events are only kept by a sink, which a watermark flush feeds before eviction. */
-export const TRAIL_CAPACITY = 200;
+/**
+ * In-browser ring buffer size: N = 512, FIFO (tech design §0; 0.2.0: 150, 0.5.0 draft: 200). Older events are only
+ * kept by a sink, which a watermark flush feeds before eviction.
+ */
+export const TRAIL_CAPACITY = 512;
+/** Default teardown grace (T_grace) after an unmount before late callbacks or live handles count. */
+/** Cardinality caps for the per-resource ledgers: a noisy page with unbounded keys can't grow them forever. */
+export const MAX_LEDGER_RESOURCES = 2048;
+export const MAX_VIOLATION_RESOURCES = 1024;
+export const MAX_SUBKEYS_PER_RESOURCE = 64;
+export const MAX_REGISTERED_MFES = 256;
+/** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
+/** String form of an argument without running page code (no toString/Symbol.toPrimitive on objects). */
+function safeKey(v: unknown): string {
+  const t = typeof v;
+  if (v === null || t === 'string' || t === 'number' || t === 'boolean' || t === 'undefined' || t === 'bigint') return String(v);
+  if (t === 'symbol') return '[symbol]';
+  return '[object]';
+}
+function lruSet<K, V>(m: Map<K, V>, k: K, v: V, max: number): number {
+  m.delete(k); m.set(k, v);
+  let evicted = 0;
+  while (m.size > max) { m.delete(m.keys().next().value as K); evicted++; }
+  return evicted;
+}
+export const DEFAULT_TEARDOWN_GRACE_MS = 250;
+/** How long an unmounted epoch's tombstone is kept: late work inside it is 'recovered', after it 'unknown'. */
+export const TOMBSTONE_RETENTION_MS = 60_000;
+export const DEFAULT_PREBOOT_QUEUE_LIMIT = 256;
+const MAX_TRACKED_HANDLES = 500;
 const WRITERS_PER_RESOURCE = 5;
 const VIOLATIONS_PER_RESOURCE = 10;
 
 interface Frame { meta: FnMeta; fnId: string; epoch: number | null; args: unknown[]; argsPreview?: string[]; events: TrailEvent[] }
-interface AsyncCtx { mfe: string | null; epoch: number | null; component: string | null; symbol: string | null; chainId: number | null; via: string }
+interface AsyncCtx {
+  mfe: string | null; epoch: number | null; component: string | null; symbol: string | null; chainId: number | null; via: string;
+  /** Route epoch at scheduling time (Stage 1 invalidation). */
+  routeEpoch?: number;
+  /** Set when the continuation runs after its route or mount ended: 'recovered' inside a tombstone, 'unknown' after. */
+  expired?: 'recovered' | 'unknown';
+  file?: string | null; line?: number | null;
+}
+/** A retention-tracked handle (class 1). Holds no strong reference to DOM nodes or closures. */
+interface TrackedHandle {
+  kind: 'listener' | 'interval' | 'timeout' | 'observer' | 'subscription';
+  mfe: string; epoch: number; label: string; sinkKind: string;
+  target?: WeakRefLike<object>; listener?: WeakRefLike<object>; type?: string; capture?: boolean;
+  timerId?: unknown; observer?: WeakRefLike<object>;
+  attribution: Pick<Attribution, 'offendingSymbol' | 'enclosingComponent' | 'callingComponent' | 'attributionSource' | 'attributionConfidence' | 'offendingFile' | 'offendingLine'>;
+  disposed: boolean;
+}
+interface WeakRefLike<T extends object> { deref(): T | undefined }
+interface SingletonRecord {
+  mfe: string; name: string; read: (() => unknown) | null; defaultHash: string; defaultKeys: Record<string, string>;
+  routeStartHash: string; routeStartKeys: Record<string, string>; resetOnUnmount: boolean; allowedCrossRouteKeys: string[]; readerId: number;
+}
+const WR: { new <T extends object>(t: T): WeakRefLike<T> } | undefined = (globalThis as any).WeakRef;
+
+/** Stage 1 sinkKind: the browser API the recorded effect went through (part of the fingerprint). */
+function sinkKindOf(ev: TrailEvent, rule: string): string {
+  const res = ev.resource ?? '';
+  if (rule === 'causal-chain') return res.startsWith('win::') ? 'window.set' : res.startsWith('cache::') ? 'Cache.put' : res.startsWith('storage::session') ? 'sessionStorage.setItem' : 'localStorage.setItem';
+  switch (ev.kind) {
+    case 'storage': {
+      const area = res.startsWith('storage::session') ? 'sessionStorage' : 'localStorage';
+      return `${area}.${ev.op === 'read' ? 'getItem' : ev.op === 'remove' ? 'removeItem' : ev.op === 'clear' ? 'clear' : 'setItem'}`;
+    }
+    case 'cache': return ev.op === 'read' ? 'Cache.match' : ev.op === 'remove' ? 'Cache.delete' : 'Cache.put';
+    case 'win': return ev.op === 'read' ? 'window.get' : ev.op === 'define' ? 'window.define' : ev.op === 'delete' ? 'window.delete' : 'window.set';
+    case 'css': return ev.op === 'portal' ? 'body.appendChild' : ev.op === 'z-index' ? 'style.zIndex' : ev.op === 'read' ? 'css.getPropertyValue' : res.startsWith('css-var::') ? 'css.customProperty' : 'css.rule';
+    case 'event': return 'EventTarget.dispatchEvent';
+    case 'remote': return 'remote.load';
+    case 'lifecycle': return ev.op;
+    default: return `${ev.kind}.${ev.op}`;
+  }
+}
+let readerIds = 0;
+const readerIdOf = new WeakMap<Function, number>();
 interface ErrorTag { chainId: number | null; attribution: Attribution }
 
 type Natives = {
@@ -66,7 +139,8 @@ const g: any = typeof window !== 'undefined' ? window : globalThis;
 /** Seam families: a family whose hooks keep failing is tripped (restored) so a broken seam can't keep costing the app. */
 const SEAM_FAMILIES: Record<string, RegExp> = {
   storage: /^Storage\./, cache: /^(CacheStorage|Cache)\./, event: /^EventTarget\.dispatchEvent$/,
-  async: /^(setTimeout|setInterval|queueMicrotask|requestAnimationFrame|Promise\.then)$/, message: /\.postMessage$/,
+  async: /^(setTimeout|setInterval|clearTimeout|clearInterval|queueMicrotask|requestAnimationFrame|Promise\.then)$/, message: /\.postMessage$/,
+  retention: /^(EventTarget\.(add|remove)EventListener|(Resize|Mutation|Intersection)Observer\.)/,
   css: /^(Node\.|CSSStyleSheet\.|Document\.adopted|ShadowRoot\.adopted|Element\.attachShadow|CSSStyleDeclaration\.)/, route: /^History\./,
 };
 const TRIP_AFTER_FAULTS = 25;
@@ -138,6 +212,30 @@ export class Crosshairs {
   private chainReads = new Map<number, Array<{ seq: number; resource: string; mfe: string | null; observedWriteSeq: number | null; symbol: string | null; component: string | null }>>();
   private incident: Incident | null = null;
   private frozen = false;
+  // Stage 1 (tech design): epochs, tombstones, retention, singletons, host policy, coalescing
+  private routeEpoch = 0;
+  private teardownGraceMs: number;
+  private tombstones = new Map<number, { mfe: string; ts: number }>();
+  private ledgerDrops = { ledger: 0, violations: 0, mfes: 0 };
+  private bootManifestsDone = false;
+  private epochRaceUntil = new Map<string, number>();
+  private dualInstanceMfes = new Set<string>();
+  private skewMfes = new Map<string, string>();
+  private skewSuppressed = 0;
+  private hostPolicy = new HostPolicyRegistry();
+  private handles = new Map<number, Array<TrackedHandle>>();
+  private handleDrops = 0;
+  private retentionChecks = 0;
+  private timerHandles = new Map<unknown, TrackedHandle>();
+  private singletons = new Map<string, SingletonRecord>();
+  private coalesceWindow = new Map<string, { start: number; count: number; last: TrailEvent }>();
+  private coalescePerSecond: number;
+  private coalescedTotal = 0;
+  private payloadPolicy: 'previews' | 'keys-and-types-only';
+  private sheetRootKind: RootKind = 'document';
+  private detectedGlobals = new Set<string>();
+  preBoot = { drained: 0, dropped: 0, rejected: 0 };
+  private killPoll: unknown = null;
   private instrumentationErrors: Array<{ hook: string; message: string; seq: number }> = [];
   private hooks: HookRecord[] = [];
   private latencies: number[] = [];
@@ -192,6 +290,10 @@ export class Crosshairs {
     this.ignoredGlobals = (opts.ignoreGlobals ?? []).filter((x) => typeof x === 'string').slice(0, 100);
     this.watermark = Math.max(10, Math.min(TRAIL_CAPACITY, opts.flush?.watermark ?? Math.floor(TRAIL_CAPACITY * 0.75)));
     this.thresholds = { ...DEFAULT_THRESHOLDS, ...(opts.thresholds ?? {}) };
+    this.teardownGraceMs = Math.max(0, Math.min(10_000, Number.isFinite(opts.teardownGraceMs) ? Number(opts.teardownGraceMs) : DEFAULT_TEARDOWN_GRACE_MS));
+    this.coalescePerSecond = Math.max(0, Math.min(10_000, Number.isFinite(opts.coalesce?.perSecond) ? Number(opts.coalesce!.perSecond) : 32));
+    this.payloadPolicy = opts.payloadPolicy === 'keys-and-types-only' || opts.payloadPolicy === 'previews' ? opts.payloadPolicy : env === 'uat' ? 'keys-and-types-only' : 'previews';
+    this.hostPolicy.set(opts.hostPolicy);
     let consoleParam = false;
     try { consoleParam = new URLSearchParams(g.location?.search ?? '').get('crosshairs-console') === '1'; } catch { /* ignore */ }
     this.consoleOn = opts.console ?? (env === 'dev' || consoleParam);
@@ -243,6 +345,7 @@ export class Crosshairs {
     if (devSink) this.transport.register({ name: 'dev', url: devSink, optIn: true, approvedBy: env === 'uat' ? undefined : 'default-dev-sit-profile' });
     for (const sc of opts.sinks ?? []) this.transport.register(sc as SinkConfig);
     for (const m of opts.manifests ?? []) this.registerManifest(m);
+    this.bootManifestsDone = true;
   }
 
   // ------------------------------------------------------------------ boot / teardown
@@ -284,6 +387,7 @@ export class Crosshairs {
     this.installAsyncHooks();
     this.installMessagingHooks();
     this.installCssHooks();
+    this.installRetentionHooks();
     for (const m of this.manifests.values()) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
     this.installErrorListeners();
     this.installLifecycleTriggers();
@@ -296,8 +400,31 @@ export class Crosshairs {
     this.baselineBytes = estimateBytes(this.trail.toArray());
     this.healthStart = this.health('start');
     this.logHealthOnce('start', this.healthStart);
-    if (this.opts.killSwitch?.url) void this.checkRemoteKillSwitch(this.opts.killSwitch.url, this.opts.killSwitch.timeoutMs ?? 3000);
+    if (this.opts.killSwitch?.url) {
+      const url = this.opts.killSwitch.url; const t = this.opts.killSwitch.timeoutMs ?? 3000;
+      void this.checkRemoteKillSwitch(url, t);
+      // Mid-session kill without a redeploy: optional re-poll (never more often than every 30 s).
+      const every = Number(this.opts.killSwitch.pollMs);
+      if (Number.isFinite(every) && every > 0) {
+        const tick = () => { if (this.bootStatus === 'killed') return; void this.checkRemoteKillSwitch(url, t); this.killPoll = this.n.setTimeout(tick, Math.max(30_000, every)); };
+        this.killPoll = this.n.setTimeout(tick, Math.max(30_000, every));
+      }
+    }
   }
+
+  // ------------------------------------------------------------------ Stage 1 safe rollout switch
+
+  /**
+   * Runtime enable switch (tech design §0 "Safe rollout mode"). While disabled every hook short-circuits on one
+   * boolean check before allocating anything, nothing enters the ring buffer and no sink is called. Unlike kill(),
+   * hooks stay installed so it can be turned back on. A killed collector can't be re-enabled.
+   */
+  setEnabled(on: boolean): boolean {
+    if (this.bootStatus === 'killed') return false;
+    this.active = on === true;
+    return this.active;
+  }
+  get enabled(): boolean { return this.active; }
 
   // ------------------------------------------------------------------ kill switch
 
@@ -364,9 +491,12 @@ export class Crosshairs {
   private lastRoute: string | null = null;
   private routeChanged(how: string): void {
     let path = '';
-    try { path = truncate(String(g.location?.pathname ?? '') + String(g.location?.hash ?? ''), 120); } catch { /* ignore */ }
+    // urlPolicy parameterized-path-only: no query strings, and dynamic segments become :id (hash routes included).
+    try { path = truncate(normalizeUrl(String(g.location?.pathname ?? '')) + (g.location?.hash ? '#' + normalizeUrl(String(g.location.hash).slice(1)) : ''), 120); } catch { /* ignore */ }
     if (path === this.lastRoute) return;
     this.lastRoute = path;
+    this.routeEpoch++;
+    this.safe('lifecycle.singletons', () => this.checkSingletons('route'));
     this.push({ kind: 'lifecycle', op: 'route', resource: null, mfe: null, epoch: null, offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'unknown', chainId: null, note: `${how} ${path}` });
     this.scheduleFlush('route');
   }
@@ -402,10 +532,10 @@ export class Crosshairs {
     this.hiddenEnded = true;
     let h: HealthReport | null = null;
     this.safe('lifecycle.end', () => {
-      this.lifecycle('session-end', null, { note: reason });
+      if (this.active) this.lifecycle('session-end', null, { note: reason });
       this.flushCount++; this.flushReasons[reason] = (this.flushReasons[reason] ?? 0) + 1;
       const snap = this.snapshot('end');
-      this.transport.finalDrain('flush', snap);
+      if (this.active) this.transport.finalDrain('flush', snap);
       // The beaconed artifact can't know how its own delivery went; the in-memory end report does.
       h = this.health('end');
       this.healthEnd = h;
@@ -490,7 +620,13 @@ export class Crosshairs {
       const status: AttributionEntry['status'] = !ACCEPTED_STAMP_VERSIONS.includes(sv) ? 'unsupported' : sv === 0 ? 'legacy'
         : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
       const e = this.stamps.get(st.mfe);
+      // Two different builds of one MFE in the same page (split or aliased singleton chunks): dualInstance.
+      if (e && typeof st.buildId === 'string' && e.buildId && st.buildId.slice(0, 80) !== e.buildId && !this.dualInstanceMfes.has(st.mfe)) {
+        this.dualInstanceMfes.add(st.mfe);
+        this.lifecycle('dual-instance', st.mfe, { note: `${st.mfe} loaded from builds ${e.buildId} and ${st.buildId.slice(0, 80)}` });
+      }
       if (e) { if (!fromFnMeta) e.modules++; return; }
+      if (this.stamps.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return; }
       this.stamps.set(st.mfe, {
         mfe: st.mfe, ownerTeam: typeof st.ownerTeam === 'string' ? st.ownerTeam.slice(0, 60) : null, buildId: typeof st.buildId === 'string' ? st.buildId.slice(0, 80) : null,
         pluginVersion: pv, stampVersion: sv, status, modules: fromFnMeta ? 0 : 1, firstSeenSeq: this.seq,
@@ -516,7 +652,9 @@ export class Crosshairs {
     delete g.__CROSSHAIRS_WRAP__; delete g.__CROSSHAIRS_WRAP_METHODS__; delete g.__CROSSHAIRS_BIND__; delete g.__CROSSHAIRS_BOOT__;
     try { delete g.__CROSSHAIRS_STAMPS__; } catch { /* ignore */ }
     if (g.__CROSSHAIRS__ === this) delete g.__CROSSHAIRS__;
+    if (g[HOST_KEY] === this) { try { delete g[HOST_KEY]; } catch { /* ignore */ } }
     try { delete g[INSTALLED]; } catch { g[INSTALLED] = undefined; }
+    if (this.killPoll) { try { this.n.clearTimeout(this.killPoll); } catch { /* ignore */ } this.killPoll = null; }
   }
 
   private restoreWatchedGlobals(): void {
@@ -539,6 +677,27 @@ export class Crosshairs {
   registerManifest(input: CrosshairsManifest): boolean {
     const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
     if (!m) return false;
+    // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
+    if (this.bootManifestsDone) {
+      const cur = this.manifests.get(m.mfe);
+      if (cur?.role === 'host' || (m.mfe === 'host' && cur)) {
+        if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: the host's manifest is set at boot and can't be replaced at runtime`);
+        return false;
+      }
+      if (m.role === 'host') {
+        delete (m as { role?: string }).role;
+        if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
+      }
+    }
+    // Stage 1 version skew: a major other than 1 degrades this MFE's ruleset to noop (logged, never thrown).
+    const major = Number(String(m.schemaVersion ?? '1.0.0').split('.')[0]);
+    if (major !== MANIFEST_SCHEMA_MAJOR) {
+      this.skewMfes.set(m.mfe, String(m.schemaVersion));
+      this.lifecycle('manifest_schema_skew', m.mfe, { note: `${m.mfe} manifest schemaVersion ${m.schemaVersion}; this runtime reads ${MANIFEST_SCHEMA_MAJOR}.x; rules for ${m.mfe} run as noop` });
+      if (this.manifestErrors.length < 30) this.manifestErrors.push(`manifest_schema_skew: ${m.mfe} schemaVersion ${m.schemaVersion} (reads ${MANIFEST_SCHEMA_MAJOR}.x); ruleset noop`);
+    } else this.skewMfes.delete(m.mfe);
+    if (!this.manifests.has(m.mfe) && this.manifests.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return false; }
+    if (m.buildId) lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
     this.manifests.set(m.mfe, m);
     const st = this.mfeState(m.mfe);
     st.ownerTeam = m.ownerTeam;
@@ -561,7 +720,10 @@ export class Crosshairs {
 
   private mfeState(mfe: string): MfeState {
     let s = this.mfes.get(mfe);
-    if (!s) { s = { mfe, ownerTeam: null, buildId: null, activeEpoch: null, mountCount: 0, lastEpoch: null }; this.mfes.set(mfe, s); }
+    if (!s) {
+      s = { mfe, ownerTeam: null, buildId: null, activeEpoch: null, mountCount: 0, lastEpoch: null };
+      if (this.mfes.size < MAX_REGISTERED_MFES) this.mfes.set(mfe, s); else this.ledgerDrops.mfes++;
+    }
     return s;
   }
 
@@ -572,6 +734,8 @@ export class Crosshairs {
   /** Adapter lifecycle: starts a new mount epoch. Checkpoint. */
   mount(mfe: string, info?: { buildId?: string }): number {
     const s = this.mfeState(mfe);
+    // Overlapping mount of an already-mounted MFE (StrictMode double mount, concurrent teardown): ambiguous epochs.
+    if (s.activeEpoch != null) this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000));
     const epoch = ++this.epochCounter;
     s.activeEpoch = epoch; s.lastEpoch = epoch; s.mountCount++;
     if (info?.buildId && !s.buildId) s.buildId = info.buildId;
@@ -582,7 +746,16 @@ export class Crosshairs {
 
   unmount(mfe: string, epoch?: number): void {
     const s = this.mfeState(mfe);
+    const ended = epoch ?? s.activeEpoch;
+    if (epoch !== undefined && s.activeEpoch != null && s.activeEpoch !== epoch) this.epochRaceUntil.set(mfe, this.n.now() + Math.max(this.graceFor(mfe), 1000));
     if (epoch === undefined || s.activeEpoch === epoch) s.activeEpoch = null;
+    if (ended != null) {
+      this.tombstones.set(ended, { mfe, ts: this.n.now() });
+      if (this.tombstones.size > 200) this.tombstones.delete(this.tombstones.keys().next().value as number);
+      // Class 1 and 3 checks run once T_grace has passed (pristine timer: never recorded, never attributed).
+      const ep = ended;
+      this.n.setTimeout(() => this.safe('lifecycle.retention', () => this.afterTeardown(mfe, ep)), this.graceFor(mfe) + 1);
+    }
     this.lifecycle('unmount', mfe, { epoch: epoch ?? null });
     this.checkpoint('unmount');
   }
@@ -620,10 +793,10 @@ export class Crosshairs {
   private captureContext(via: string): AsyncCtx {
     const top = this.fnStack[this.fnStack.length - 1];
     if (top) {
-      return { mfe: top.meta.mfe, epoch: top.epoch, component: this.stackComponent() ?? this.stackEnclosing() ?? null, symbol: top.fnId, chainId: this.currentChain(), via };
+      return { mfe: top.meta.mfe, epoch: top.epoch, component: this.stackComponent() ?? this.stackEnclosing() ?? null, symbol: top.fnId, chainId: this.currentChain(), via, routeEpoch: this.routeEpoch, file: top.meta.file, line: top.meta.line };
     }
     if (this.asyncParent) return { ...this.asyncParent, via };
-    return { mfe: null, epoch: null, component: null, symbol: null, chainId: this.currentChain(), via };
+    return { mfe: null, epoch: null, component: null, symbol: null, chainId: this.currentChain(), via, routeEpoch: this.routeEpoch };
   }
 
   private stackComponent(): string | null {
@@ -658,7 +831,7 @@ export class Crosshairs {
     const comp = this.stackComponent();
     if (comp) { callingComponent = comp; source = 'fn-meta-stack'; conf = 'exact'; }
     else if (top && this.stackEnclosing()) { callingComponent = this.stackEnclosing(); source = 'fn-meta-enclosing'; conf = 'exact'; }
-    else if (this.asyncParent?.component) { callingComponent = this.asyncParent.component; source = 'async-parent'; conf = 'inherited'; }
+    else if (this.asyncParent?.component) { callingComponent = this.asyncParent.component; source = 'async-parent'; conf = this.asyncParent.expired ?? 'inherited'; }
     else {
       for (const a of this.adapters) {
         const r = this.safeCall('adapter.resolveOwner', () => a.resolveOwner?.() ?? null);
@@ -675,6 +848,8 @@ export class Crosshairs {
       }
     }
     if (mfe && epoch == null && !top && !this.asyncParent) epoch = this.activeEpoch(mfe);
+    // A continuation that outlived its route or mount keeps its owner but no longer claims inherited/exact.
+    if (!top && this.asyncParent?.expired && conf === 'unknown' && mfe) conf = this.asyncParent.expired;
     return {
       mfe, epoch, offendingSymbol: top?.fnId ?? null, enclosingComponent: top?.meta.enclosingComponent ?? null,
       callingComponent, attributionSource: source, attributionConfidence: conf, chainId: this.currentChain(),
@@ -690,6 +865,30 @@ export class Crosshairs {
     try { return fn(); } finally { this.asyncParent = prev; this.fnStack = prevStack; }
   }
 
+  /**
+   * Stage 1 invalidation (tech design §1): a continuation scheduled in route epoch R or mount epoch E runs as
+   * 'inherited' only while both are current, or within T_grace after its MFE unmounted. Past that it is
+   * 'recovered' while the unmounted epoch's tombstone is retained (leak evidence) and 'unknown' after.
+   * A manifest with crossRouteRetention keeps route-spanning work inherited (persistent shell MFEs).
+   */
+  private continuationContext(parent: AsyncCtx): AsyncCtx {
+    if (!parent.mfe || parent.expired) return parent;
+    let expired: AsyncCtx['expired'];
+    const now = this.n.now();
+    if (parent.epoch != null && this.activeEpoch(parent.mfe) !== parent.epoch && (this.mfes.get(parent.mfe)?.mountCount ?? 0) > 0) {
+      const tomb = this.tombstones.get(parent.epoch);
+      if (!tomb) expired = 'unknown';
+      else if (now - tomb.ts > this.graceFor(parent.mfe)) expired = now - tomb.ts <= TOMBSTONE_RETENTION_MS ? 'recovered' : 'unknown';
+    }
+    if (!expired && parent.routeEpoch != null && parent.routeEpoch < this.routeEpoch && !this.manifestFor(parent.mfe)?.crossRouteRetention) expired = 'recovered';
+    return expired ? { ...parent, expired } : parent;
+  }
+
+  private graceFor(mfe: string | null): number {
+    const g2 = mfe ? this.manifestFor(mfe)?.lifecycle?.teardownGraceMs : undefined;
+    return typeof g2 === 'number' && g2 >= 0 ? Math.min(g2, 10_000) : this.teardownGraceMs;
+  }
+
   /** Wraps a callback so it runs with the scheduling context (async-parent). */
   bindContext<F extends Function>(cb: F, via = 'bind'): F {
     if (typeof cb !== 'function' || !this.active) return cb;
@@ -697,7 +896,7 @@ export class Crosshairs {
     const self = this;
     const wrapped = function (this: unknown) {
       const prev = self.asyncParent; const prevStack = self.fnStack; const prevAuto = self.autoChain;
-      self.asyncParent = parent; self.fnStack = []; self.autoChain = null;
+      self.asyncParent = self.active ? self.continuationContext(parent) : parent; self.fnStack = []; self.autoChain = null;
       try { return cb.apply(this, arguments as any); }
       catch (e) { self.tagError(e); throw e; }
       finally { self.asyncParent = prev; self.fnStack = prevStack; self.autoChain = prevAuto; }
@@ -812,7 +1011,27 @@ export class Crosshairs {
   }
 
   private push(ev: Omit<TrailEvent, 'seq' | 't'>): TrailEvent {
-    const full = { seq: ++this.seq, t: Math.round(this.n.now() * 1000) / 1000, ...ev } as TrailEvent;
+    const now = this.n.now();
+    // Storm coalescing: identical events (kind, op, resource, MFE) beyond coalescePerSecond in one second fold into
+    // the last one kept, so a resize/rAF loop can't evict rare events from the 512 slots.
+    if (this.coalescePerSecond > 0 && ev.kind !== 'lifecycle' && ev.kind !== 'error') {
+      const key = `${ev.kind}|${ev.op}|${ev.resource ?? ''}|${ev.mfe ?? ''}`;
+      const w = this.coalesceWindow.get(key);
+      if (w && now - w.start < 1000) {
+        if (w.count >= this.coalescePerSecond) { w.last.coalesced = (w.last.coalesced ?? 0) + 1; this.coalescedTotal++; return w.last; }
+        w.count++;
+      } else {
+        if (this.coalesceWindow.size > 2000) this.coalesceWindow.clear();
+        this.coalesceWindow.set(key, { start: now, count: 1, last: null as unknown as TrailEvent });
+      }
+    }
+    const full = { seq: ++this.seq, t: Math.round(now * 1000) / 1000, ...ev } as TrailEvent;
+    if (this.routeEpoch) full.routeEpoch = this.routeEpoch;
+    if (full.kind === 'css' && this.sheetRootKind !== 'document' && !full.rootKind) full.rootKind = this.sheetRootKind;
+    if (this.coalescePerSecond > 0 && ev.kind !== 'lifecycle' && ev.kind !== 'error') {
+      const w = this.coalesceWindow.get(`${ev.kind}|${ev.op}|${ev.resource ?? ''}|${ev.mfe ?? ''}`);
+      if (w) w.last = full;
+    }
     // attributionUnknown is measured over the surfaces governance depends on (state writes/reads, CSS,
     // CustomEvents, errors). Remote handshakes and message sends are bookkeeping, not attribution evidence.
     if (full.kind !== 'lifecycle' && full.kind !== 'instrumentation') {
@@ -883,13 +1102,60 @@ export class Crosshairs {
     } catch { return 'unclassified'; }
   }
 
-  private manifestFor(mfe: string | null): CrosshairsManifest | undefined { return mfe ? this.manifests.get(mfe) : undefined; }
+  /**
+   * Manifest lookup scoped by (mfeId, buildId): during a canary or blue/green deploy two builds of one MFE can be
+   * live, each with its own manifest. Falls back to the newest manifest registered for the MFE.
+   */
+  private manifestFor(mfe: string | null, buildId?: string | null): CrosshairsManifest | undefined {
+    if (!mfe) return undefined;
+    const b = buildId ?? this.mfes.get(mfe)?.buildId ?? null;
+    return (b ? this.manifestsByBuild.get(`${mfe}@${b}`) : undefined) ?? this.manifests.get(mfe);
+  }
+  private manifestsByBuild = new Map<string, CrosshairsManifest>();
 
   private declared(mfe: string, resource: string, mode: 'read' | 'write'): boolean {
-    const m = this.manifests.get(mfe);
+    const m = this.manifestFor(mfe);
     if (!m) return false;
+    // Window globals (incident class 2): an MFE's own manifest is a request, never an approval. Only the host's
+    // default allowlist, the host's own manifest, or a CI-approved host grant clears the access (no self-authorization).
+    if (resource.startsWith('win::') && m.role !== 'host' && !this.isHostMfe(mfe)) {
+      if (this.hostPolicy.hostAllows(resource)) return true;
+      return this.hostPolicy.decision(mfe, resource, mode) === 'approved'
+        || (mode === 'read' && this.hostPolicy.decision(mfe, resource, 'write') === 'approved');
+    }
+    return this.requested(m, resource, mode);
+  }
+
+  /** What the MFE's manifest asks for (approved.* for storage/cache/CSS/events; globals.* and requestedPermissions for window globals). */
+  private requested(m: CrosshairsManifest, resource: string, mode: 'read' | 'write'): boolean {
+    const winKey = resource.startsWith('win::') ? resource.slice(5) : null;
     const pats = mode === 'read' ? [...(m.approved?.read ?? []), ...(m.approved?.write ?? [])] : m.approved?.write ?? [];
-    return pats.some((p) => matchResource(p, resource));
+    if (pats.some((p) => matchResource(p, resource))) return true;
+    if (winKey) {
+      const g2 = m.globals;
+      const keys = mode === 'read' ? [...(g2?.reads ?? []), ...(g2?.writes ?? [])] : g2?.writes ?? [];
+      if (keys.some((k) => matchResource(k, winKey))) return true;
+      if ((g2?.requestedPermissions ?? []).some((r) => matchResource(r.key, winKey) && (r.access === 'readwrite' || r.access === mode || mode === 'read'))) return true;
+    }
+    return false;
+  }
+
+  private isHostMfe(mfe: string | null): boolean {
+    if (!mfe) return false;
+    const m = this.manifests.get(mfe);
+    if (m?.role === 'host') return true;
+    return mfe === 'host' && ![...this.manifests.values()].some((x) => x.role === 'host');
+  }
+
+  /** Stage 1 governance.approvalState for an access by `mfe` (never part of ruleId or the fingerprint). */
+  private approvalOf(mfe: string | null, resource: string, mode: 'read' | 'write'): { state: Violation['approvalState']; decision: Violation['hostDecision'] } {
+    const m = mfe ? this.manifestFor(mfe) : undefined;
+    if (!m) return { state: 'unmanifested', decision: null };
+    const d = this.hostPolicy.decision(mfe!, resource, mode);
+    if (d === 'denied' || d === 'revoked') return { state: 'host-default', decision: d };
+    if (this.hostPolicy.anyApproved(mfe!, resource)) return { state: 'approved-partial', decision: null };
+    if (this.requested(m, resource, mode)) return { state: 'pending-review', decision: null };
+    return { state: 'host-default', decision: null };
   }
 
   private multiWriter(resource: string): boolean {
@@ -907,9 +1173,14 @@ export class Crosshairs {
       ...(ev.offendingFile != null ? { offendingFile: ev.offendingFile, offendingLine: ev.offendingLine ?? null } : {}),
       ...v,
     };
-    full.card = this.policy.card(v.rule, v.card);
+    // A window global that is only awaiting host review (or written by nobody we can name) stays Info:
+    // the rule's configured tier applies to accesses nobody asked for.
+    full.card = v.rule === 'undeclared-write' && v.card === 'info' ? 'info' : this.policy.card(v.rule, v.card);
     // A causal-chain record sits on the victim's error, but the finding belongs to the writer that caused it.
     const writer = v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : ev.mfe;
+    // Major schema skew: this MFE's ruleset is noop (never blocks, never throws). Secret redaction findings stay on.
+    if (writer && this.skewMfes.has(writer) && v.rule !== 'secret-write') { this.skewSuppressed++; return full; }
+    this.safe('stage1.annotate', () => this.annotateStage1(full, ev, writer, v0.rule === 'undeclared-read' ? 'read' : 'write'));
     full.fingerprint = fingerprint({ rule: v.rule, resource: v.resource, writer, subKey: v.subKey ?? null });
     full.policyMode = this.policy.mode(v.rule, this.env);
     const writerTeam = writer === ev.mfe ? full.ownerTeam : this.mfes.get(writer ?? '')?.ownerTeam ?? this.manifestFor(writer)?.ownerTeam ?? null;
@@ -921,9 +1192,10 @@ export class Crosshairs {
       const by = writer !== ev.mfe ? `${writer} (${full.escalationOwner ?? '?'}), crashing ${ev.mfe ?? 'unattributed'}` : `${ev.mfe ?? 'unattributed'}${full.ownerTeam ? ` (${full.ownerTeam})` : ''}`;
       try { this.n.console.warn(`[crosshairs] ${full.card.toUpperCase()} ${v.rule} on ${truncate(v.resource, 80)} by ${by} · ${full.fingerprint}`); } catch { /* ignore */ }
     }
-    const list = this.violations.get(v.resource) ?? [];
-    if (list.length < VIOLATIONS_PER_RESOURCE) list.push(full); // sticky: first N kept for the session
-    this.violations.set(v.resource, list);
+    const list = this.violations.get(v.resource);
+    if (list) { if (list.length < VIOLATIONS_PER_RESOURCE) list.push(full); } // sticky: first N kept for the session
+    else if (this.violations.size < MAX_VIOLATION_RESOURCES) this.violations.set(v.resource, [full]);
+    else this.ledgerDrops.violations++; // findings are sticky: new resources past the cap are counted, not stored
     if (v.card === 'red') {
       if (full.enforceable !== false) this.cards.red++;
       if (this.redCards.length < 20) this.redCards.push(full);
@@ -937,11 +1209,41 @@ export class Crosshairs {
     return full;
   }
 
+  /** Stage 1 artifact inputs (tech design §1–2), recorded once per violation; no values. */
+  private annotateStage1(full: Violation, ev: TrailEvent, writer: string | null, mode: 'read' | 'write'): void {
+    full.sinkKind = full.sinkKind ?? sinkKindOf(ev, full.rule);
+    full.routeEpoch = ev.routeEpoch ?? this.routeEpoch;
+    if (full.epoch === undefined) full.epoch = ev.epoch ?? null;
+    full.rootKind = ev.rootKind ?? 'document';
+    const now = this.n.now();
+    const race = writer ? (this.epochRaceUntil.get(writer) ?? 0) >= now : false;
+    if (race || ev.epochRace) full.epochRace = true;
+    if (writer && this.dualInstanceMfes.has(writer)) full.dualInstance = true;
+    full.hookTiming = this.bootPhase === 'pre-mount' ? 'pre-host' : 'post-host';
+    const m = this.manifestFor(writer);
+    full.manifestVersion = m ? m.schemaVersion ?? '1.0.0' : null;
+    const seam = ev.seamReason ?? (ev.unknownCause === 'third-party-script' ? 'third-party-vendor' : ev.unknownCause === 'untagged-mfe' ? 'uninstrumented-esm'
+      : (full.attributionConfidence === 'recovered' || full.attributionConfidence === 'unknown') && ev.attributionSource === 'async-parent' ? 'epoch-expired'
+      : writer && !m ? 'missing-manifest' : undefined);
+    if (seam) full.seamReason = seam;
+    // Fix location: build-time stamps replace runtime source maps (ADR-0001 D14).
+    const stamped = writer ? this.stamps.get(writer) : undefined;
+    const ownFile = full.fixFile ?? (writer === ev.mfe ? ev.offendingFile : null);
+    full.sourceMapStatus = ownFile ? 'resolved' : stamped ? 'partial-fleet' : 'unavailable';
+    full.mapOrigin = ownFile ? (this.isHostMfe(writer) ? 'local' : 'remote-artifact') : 'none';
+    const ap = this.approvalOf(writer, full.resource, mode);
+    full.approvalState = ap.state;
+    if (ap.decision) full.hostDecision = ap.decision;
+    full.policyVersion = this.hostPolicy.version;
+    // The sha256 artifact fingerprint is computed off the hot path (snapshot/export), not here.
+  }
+
   /** Shared classification for every mutation on a shared-space resource. */
   private onWrite(kind: TrailEvent['kind'], op: string, resource: string, beforeRaw: unknown, afterRaw: unknown, keyForSecrets: string): TrailEvent {
     const a = this.resolve();
     let before: string; let after: string;
-    try { before = previewValue(keyForSecrets, beforeRaw); after = previewValue(keyForSecrets, afterRaw); }
+    const pv = this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue;
+    try { before = pv(keyForSecrets, beforeRaw); after = pv(keyForSecrets, afterRaw); }
     catch (e) { this.redactionFailures++; throw e; }
     const ev = this.push({ kind, op, resource, ...a, before, after });
     const subKeys = changedSubKeys(beforeRaw, afterRaw);
@@ -953,12 +1255,17 @@ export class Crosshairs {
     if (mfe) {
       const active = this.activeEpoch(mfe);
       const everMounted = (this.mfes.get(mfe)?.mountCount ?? 0) > 0;
-      if (everMounted && a.epoch != null && a.epoch !== active) {
+      const tomb = a.epoch != null ? this.tombstones.get(a.epoch) : undefined;
+      const inGrace = !!tomb && this.n.now() - tomb.ts <= this.graceFor(mfe);
+      if (everMounted && a.epoch != null && a.epoch !== active && !inGrace) {
         ev.zombie = true;
         this.addViolation(ev, { card: 'yellow', rule: 'zombie-write', resource, epoch: a.epoch, activeEpoch: active, before: ev.before, after: ev.after });
       }
       if (!this.declared(mfe, resource, 'write')) {
-        this.addViolation(ev, { card: 'yellow', rule: 'undeclared-write', resource, before: ev.before, after: ev.after });
+        // A window global the MFE requested but the host hasn't approved yet is pending review: Info, not Yellow.
+        const m = this.manifestFor(mfe);
+        const pending = resource.startsWith('win::') && !!m && this.requested(m, resource, 'write');
+        this.addViolation(ev, { card: pending ? 'info' : 'yellow', rule: 'undeclared-write', resource, before: ev.before, after: ev.after });
       } else if (!this.multiWriter(resource)) {
         const writers = this.subKeyWriters.get(resource);
         for (const sk of subKeys) {
@@ -975,14 +1282,14 @@ export class Crosshairs {
     const entry: WriterEntry = { mfe, seq: ev.seq, subKey: subKeys.join(',') || '$', epoch: a.epoch };
     const lw = this.lastWriters.get(resource) ?? [];
     lw.push(entry); if (lw.length > WRITERS_PER_RESOURCE) lw.splice(0, lw.length - WRITERS_PER_RESOURCE);
-    this.lastWriters.set(resource, lw);
+    this.ledgerDrops.ledger += lruSet(this.lastWriters, resource, lw, MAX_LEDGER_RESOURCES);
     if (op === 'clear' || op === 'remove') this.subKeyWriters.delete(resource);
     else {
       const m = this.subKeyWriters.get(resource) ?? new Map<string, WriterEntry>();
-      for (const sk of subKeys) m.set(sk, entry);
-      this.subKeyWriters.set(resource, m);
+      for (const sk of subKeys) lruSet(m, sk, entry, MAX_SUBKEYS_PER_RESOURCE);
+      lruSet(this.subKeyWriters, resource, m, MAX_LEDGER_RESOURCES);
     }
-    this.lastWrite.set(resource, { seq: ev.seq });
+    lruSet(this.lastWrite, resource, { seq: ev.seq }, MAX_LEDGER_RESOURCES);
     return ev;
   }
 
@@ -990,7 +1297,7 @@ export class Crosshairs {
     const a = this.resolve();
     const observedWriteSeq = this.lastWrite.get(resource)?.seq ?? null;
     let after: string;
-    try { after = previewValue(keyForSecrets, valueRaw); } catch (e) { this.redactionFailures++; throw e; }
+    try { after = (this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue)(keyForSecrets, valueRaw); } catch (e) { this.redactionFailures++; throw e; }
     const ev = this.push({ kind, op, resource, ...a, after, observedWriteSeq });
     if (a.chainId != null) {
       const list = this.chainReads.get(a.chainId) ?? [];
@@ -1015,11 +1322,20 @@ export class Crosshairs {
     return function (this: any, ...args: any[]) {
       if (!cx.active || cx.inside[name] > 0) return inner.apply(this, args);
       cx.inside[name] = (cx.inside[name] ?? 0) + 1;
+      let called = false; let result: any; let innerThrew = false; let innerError: unknown;
+      const call = () => {
+        called = true;
+        try { result = inner.apply(this, args); } catch (e) { innerThrew = true; innerError = e; throw e; }
+        return result;
+      };
       try {
-        let called = false; let result: any;
-        const call = () => { called = true; result = inner.apply(this, args); return result; };
         const r = body(this, args, call);
         return called ? result : r;
+      } catch (e) {
+        // The page's own call threw: rethrow exactly that error. Our code threw: count it and behave natively.
+        if (innerThrew) throw innerError;
+        cx.safe(`${name}.guard`, () => { throw e; });
+        return called ? result : inner.apply(this, args);
       } finally { cx.inside[name]--; }
     };
   }
@@ -1031,22 +1347,23 @@ export class Crosshairs {
     this.hook(proto, 'setItem', 'Storage.setItem', (inner) => this.guarded('storage.set', inner, (self, args, call) => {
       const area = this.storageArea(self);
       if (!area) return call();
-      const key = String(args[0]);
+      const key = safeKey(args[0]);
       const before = getRaw(self, key);
       const r = call();
-      this.safe('storage.setItem', () => { this.onWrite('storage', 'write', id.storage(area, key), before, String(args[1]), key); });
+      this.safe('storage.setItem', () => { this.onWrite('storage', 'write', id.storage(area, key), before, safeKey(args[1]), key); });
       return r;
     }));
     this.hook(proto, 'getItem', 'Storage.getItem', (inner) => this.guarded('storage.get', inner, (self, args, call) => {
       const r = call();
       const area = this.storageArea(self);
-      if (area && String(args[0]) !== 'crosshairs') this.safe('storage.getItem', () => { this.onRead('storage', id.storage(area, String(args[0])), r, String(args[0])); });
+      const key = safeKey(args[0]);
+      if (area && key !== 'crosshairs') this.safe('storage.getItem', () => { this.onRead('storage', id.storage(area, key), r, key); });
       return r;
     }));
     this.hook(proto, 'removeItem', 'Storage.removeItem', (inner) => this.guarded('storage.remove', inner, (self, args, call) => {
       const area = this.storageArea(self);
       if (!area) return call();
-      const key = String(args[0]);
+      const key = safeKey(args[0]);
       const before = getRaw(self, key);
       const r = call();
       this.safe('storage.removeItem', () => { this.onWrite('storage', 'remove', id.storage(area, key), before, null, key); });
@@ -1082,8 +1399,9 @@ export class Crosshairs {
     try {
       const raw = typeof req === 'string' ? req : (req as Request)?.url ?? String(req);
       const u = new URL(raw, g.location?.href);
-      return u.origin === g.location?.origin ? u.pathname + u.search : u.href;
-    } catch { return String(req); }
+      // urlPolicy parameterized-path-only: query strings and dynamic ids never enter the buffer.
+      return u.origin === g.location?.origin ? normalizeUrl(u.pathname) : u.origin + normalizeUrl(u.pathname);
+    } catch { return normalizeUrl(String(req)); }
   }
 
   private installCacheHooks(): void {
@@ -1161,9 +1479,19 @@ export class Crosshairs {
       return function (this: any, cb: unknown, ...rest: unknown[]) {
         if (!cx.active || typeof cb !== 'function' || cx.inside[name] > 0) return inner.call(this, cb, ...rest);
         let wrapped: unknown = cb;
-        cx.safe('async.' + name, () => { wrapped = cx.bindContext(cb as Function, name); });
+        let handle: TrackedHandle | null = null;
+        cx.safe('async.' + name, () => {
+          wrapped = cx.bindContext(cb as Function, name);
+          // Class 1: timers scheduled inside a live mount must be cleared by teardown (a fired timeout disposes itself).
+          const c = WR ? cx.retentionContext() : null;
+          if (c) {
+            const h: TrackedHandle = { kind: name === 'setInterval' ? 'interval' : 'timeout', mfe: c.mfe, epoch: c.epoch, label: name, sinkKind: name, attribution: c.attribution, disposed: false };
+            handle = h; cx.trackHandle(h);
+            if (name === 'setTimeout') { const w = wrapped as Function; wrapped = function (this: unknown) { h.disposed = true; cx.timerHandles.delete(h.timerId); return w.apply(this, arguments as any); }; }
+          }
+        });
         cx.inside[name] = (cx.inside[name] ?? 0) + 1;
-        try { return inner.call(this, wrapped, ...rest); } finally { cx.inside[name]--; }
+        try { const id = inner.call(this, wrapped, ...rest); if (handle) cx.safe('async.track', () => cx.trackTimer(name === 'setInterval' ? 'interval' : 'timeout', id, handle)); return id; } finally { cx.inside[name]--; }
       };
     };
     this.hook(g, 'setTimeout', 'setTimeout', timer('setTimeout'));
@@ -1229,8 +1557,14 @@ export class Crosshairs {
     const insert = (name: 'appendChild' | 'insertBefore') => (inner: Function) => {
       const cx = this;
       return function (this: any, node: any, ...rest: unknown[]) {
-        if (cx.active && node && (node.nodeName === 'STYLE' || node.nodeName === 'LINK')) cx.safe('css.' + name, () => tagStyle(node));
-        return inner.call(this, node, ...rest);
+        if (!cx.active || !node) return inner.call(this, node, ...rest);
+        if (node.nodeName === 'STYLE' || node.nodeName === 'LINK') cx.safe('css.' + name, () => tagStyle(node));
+        const r = inner.call(this, node, ...rest);
+        // Class 4: an element an MFE puts straight on document.body (portal escape, z-index budget).
+        if (node.nodeType === 1 && this === g.document?.body && node.nodeName !== 'STYLE' && node.nodeName !== 'LINK' && node.nodeName !== 'SCRIPT' && (cx.fnStack.length || cx.asyncParent)) {
+          cx.safe('layout.' + name, () => cx.layoutCheck(node));
+        }
+        return r;
       };
     };
     this.hook(g.Node?.prototype, 'appendChild', 'Node.appendChild', insert('appendChild'));
@@ -1390,6 +1724,261 @@ export class Crosshairs {
     }
   }
 
+  // ------------------------------------------------------------------ Stage 1 incident class 1: unbounded retention
+
+  /** Context of the current call for retention tracking: only MFE code running inside a live mount epoch. */
+  private retentionContext(): { mfe: string; epoch: number; attribution: TrackedHandle['attribution'] } | null {
+    const top = this.fnStack[this.fnStack.length - 1];
+    const mfe = top?.meta.mfe ?? this.asyncParent?.mfe ?? null;
+    if (!mfe || this.isHostMfe(mfe)) return null;
+    const epoch = top ? top.epoch : this.asyncParent?.epoch ?? null;
+    const active = this.activeEpoch(mfe);
+    if (active == null || (epoch != null && epoch !== active)) return null;
+    return {
+      mfe, epoch: active,
+      attribution: {
+        offendingSymbol: top?.fnId ?? this.asyncParent?.symbol ?? null, enclosingComponent: top?.meta.enclosingComponent ?? null,
+        callingComponent: this.asyncParent?.component ?? null, attributionSource: top ? 'fn-meta-stack' : 'async-parent',
+        attributionConfidence: top ? 'exact' : 'inherited', offendingFile: top?.meta.file ?? this.asyncParent?.file ?? null, offendingLine: top?.meta.line ?? this.asyncParent?.line ?? null,
+      },
+    };
+  }
+
+  private trackHandle(h: TrackedHandle): void {
+    const list = this.handles.get(h.epoch) ?? [];
+    if (list.length >= MAX_TRACKED_HANDLES) { this.handleDrops++; return; }
+    list.push(h);
+    this.handles.set(h.epoch, list);
+  }
+  private listenerHandles = new WeakMap<object, TrackedHandle[]>();
+
+  private installRetentionHooks(): void {
+    if (!WR) { this.limitations.add('WeakRef unavailable: retained-handle tracking (incident class 1) is off.'); return; }
+    const ET = g.EventTarget?.prototype;
+    const cx = this;
+    const addHook = (inner: Function) => function (this: any, type: string, listener: any, options?: any) {
+      if (cx.active && listener && (cx.fnStack.length || cx.asyncParent)) cx.safe('retention.listen', () => {
+        // once-listeners and AbortSignal-managed listeners are disposed by the platform, not by teardown code.
+        if (options && typeof options === 'object' && (options.once || options.signal)) return;
+        const c = cx.retentionContext(); if (!c) return;
+        const capture = typeof options === 'boolean' ? options : !!options?.capture;
+        const h: TrackedHandle = { kind: 'listener', mfe: c.mfe, epoch: c.epoch, label: String(type).slice(0, 40), sinkKind: 'EventTarget.addEventListener', target: new WR!(this), listener: new WR!(listener), type: String(type), capture, attribution: c.attribution, disposed: false };
+        cx.trackHandle(h);
+        const arr = cx.listenerHandles.get(listener) ?? []; arr.push(h); cx.listenerHandles.set(listener, arr);
+      });
+      return inner.call(this, type, listener, options);
+    };
+    const removeHook = (inner: Function) => function (this: any, type: string, listener: any, options?: any) {
+      if (cx.active && listener) cx.safe('retention.unlisten', () => {
+        const arr = cx.listenerHandles.get(listener); if (!arr) return;
+        const capture = typeof options === 'boolean' ? options : !!options?.capture;
+        for (const h of arr) if (!h.disposed && h.type === String(type) && h.capture === capture && h.target?.deref() === this) h.disposed = true;
+      });
+      return inner.call(this, type, listener, options);
+    };
+    this.hook(ET, 'addEventListener', 'EventTarget.addEventListener', addHook);
+    this.hook(ET, 'removeEventListener', 'EventTarget.removeEventListener', removeHook);
+    // Some environments (jsdom) give window its own copies instead of inheriting EventTarget.prototype's.
+    if (Object.prototype.hasOwnProperty.call(g, 'addEventListener')) {
+      this.hook(g, 'addEventListener', 'window.addEventListener', addHook);
+      this.hook(g, 'removeEventListener', 'window.removeEventListener', removeHook);
+    }
+    const clear = (name: 'clearTimeout' | 'clearInterval') => (inner: Function) => function (this: any, id: unknown) {
+      if (cx.active && id != null) cx.safe('async.' + name, () => { const h = cx.timerHandles.get(id); if (h) { h.disposed = true; cx.timerHandles.delete(id); } });
+      return inner.call(this, id);
+    };
+    this.hook(g, 'clearTimeout', 'clearTimeout', clear('clearTimeout'));
+    this.hook(g, 'clearInterval', 'clearInterval', clear('clearInterval'));
+    for (const Ctor of ['ResizeObserver', 'MutationObserver', 'IntersectionObserver']) {
+      const P = g[Ctor]?.prototype;
+      this.hook(P, 'observe', `${Ctor}.observe`, (inner) => function (this: any, ...args: unknown[]) {
+        if (cx.active && (cx.fnStack.length || cx.asyncParent)) cx.safe('retention.observe', () => {
+          if (cx.observerHandles.has(this)) return;
+          const c = cx.retentionContext(); if (!c) return;
+          const h: TrackedHandle = { kind: 'observer', mfe: c.mfe, epoch: c.epoch, label: Ctor, sinkKind: `${Ctor}.observe`, observer: new WR!(this), attribution: c.attribution, disposed: false };
+          cx.trackHandle(h); cx.observerHandles.set(this, h);
+        });
+        return inner.apply(this, args);
+      });
+      this.hook(P, 'disconnect', `${Ctor}.disconnect`, (inner) => function (this: any) {
+        if (cx.active) cx.safe('retention.disconnect', () => { const h = cx.observerHandles.get(this); if (h) { h.disposed = true; cx.observerHandles.delete(this); } });
+        return inner.call(this);
+      });
+    }
+  }
+  private observerHandles = new WeakMap<object, TrackedHandle>();
+
+  /** Called from the setTimeout/setInterval hook: tracks timers scheduled inside a live mount. */
+  private trackTimer(kind: 'interval' | 'timeout', id: unknown, h: TrackedHandle | null): void {
+    if (!h || id == null) return;
+    h.timerId = id;
+    this.timerHandles.set(id, h);
+    if (this.timerHandles.size > 5000) { const k = this.timerHandles.keys().next().value; this.timerHandles.delete(k); }
+    void kind;
+  }
+
+  /**
+   * Store subscription handle for incident class 1 (`subscribe()` handles that must be disposed on unmount).
+   * Returns a disposer; call it from the subscription's own unsubscribe. Fail-open: always returns a function.
+   */
+  trackSubscription(mfe: string, name: string): () => void {
+    let h: TrackedHandle | null = null;
+    this.safe('retention.subscribe', () => {
+      if (!this.active || typeof mfe !== 'string') return;
+      const epoch = this.activeEpoch(mfe); if (epoch == null) return;
+      h = { kind: 'subscription', mfe, epoch, label: String(name).slice(0, 80), sinkKind: 'store.subscribe', attribution: { offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none', attributionConfidence: 'exact', offendingFile: null, offendingLine: null }, disposed: false };
+      this.trackHandle(h);
+    });
+    return () => { if (h) (h as TrackedHandle).disposed = true; };
+  }
+
+  /** After unmount + T_grace: handles still alive are retention evidence; singletons declared resetOnUnmount must be back to default. */
+  private afterTeardown(mfe: string, epoch: number): void {
+    this.retentionChecks++;
+    const list = this.handles.get(epoch) ?? [];
+    this.handles.delete(epoch);
+    if (!this.active) return;
+    const m = this.manifestFor(mfe);
+    const allowedSubs = m?.lifecycle?.allowedPersistentSubscriptions ?? [];
+    const doc = g.document;
+    const live = list.filter((h) => {
+      if (h.disposed) return false;
+      if (h.kind === 'listener') {
+        const t = h.target?.deref() as any; const l = h.listener?.deref();
+        if (!t || !l) return false;
+        // A listener on a detached node dies with the node; only page-lifetime targets keep it (and its closure) alive.
+        return t === g || t === doc || t === doc?.body || t === doc?.documentElement || t.isConnected === true;
+      }
+      if (h.kind === 'observer') return !!h.observer?.deref();
+      if (h.kind === 'subscription') return !allowedSubs.some((p) => matchResource(p, h.label));
+      return true; // interval or pending timeout
+    });
+    const max = m?.lifecycle?.maxRetainedHandles ?? 0;
+    if (live.length > max) {
+      for (const h of live.slice(0, 10)) {
+        const tgt = h.kind === 'listener' ? (h.target?.deref() === g ? 'window' : h.target?.deref() === doc ? 'document' : h.target?.deref() === doc?.body ? 'body' : 'element') : mfe;
+        const resource = `${h.kind}::${tgt}::${h.label}`;
+        const ev = this.push({
+          kind: 'lifecycle', op: 'retained', resource, mfe, epoch, chainId: null, ...h.attribution,
+          // Tombstone evidence: the owner is known from registration, the handle outlived the mount.
+          attributionConfidence: 'recovered', note: `${h.kind} alive ${this.graceFor(mfe)}ms after unmount of epoch ${epoch}`,
+        });
+        this.addViolation(ev, { card: 'yellow', rule: 'retained-handle', resource, epoch, sinkKind: h.sinkKind });
+      }
+    }
+    this.checkSingletons('unmount', mfe);
+  }
+
+  // ------------------------------------------------------------------ Stage 1 incident class 3: ES-module singleton bleed
+
+  /**
+   * Registers a module-level store for bleed detection. `read` must return the store's current state and must not
+   * mutate it; it is called only at route changes and teardown checks. Only hashes are kept, never values.
+   */
+  registerSingleton(spec: { mfe: string; name: string; read: () => unknown; resetOnUnmount?: boolean; allowedCrossRouteKeys?: string[] }): boolean {
+    let ok = false;
+    this.safe('singleton.register', () => {
+      if (!spec || typeof spec.mfe !== 'string' || typeof spec.name !== 'string' || typeof spec.read !== 'function') return;
+      const key = `${spec.mfe}::${spec.name}`;
+      let rid = readerIdOf.get(spec.read); if (rid === undefined) { rid = ++readerIds; readerIdOf.set(spec.read, rid); }
+      const prev = this.singletons.get(key);
+      // Same canonical identity registered from two module instances (split or aliased chunks): dualInstance.
+      if (prev && prev.readerId !== rid) { this.dualInstanceMfes.add(spec.mfe); this.lifecycle('dual-instance', spec.mfe, { note: `singleton ${spec.name} registered by two module instances` }); return; }
+      if (prev) { ok = true; return; }
+      const decl = this.manifestFor(spec.mfe)?.state?.esmSingletons?.find((x) => x.name === spec.name);
+      const snap = this.hashState(spec.read);
+      if (!snap) return;
+      this.singletons.set(key, {
+        mfe: spec.mfe, name: spec.name.slice(0, 80), read: spec.read, defaultHash: snap.hash, defaultKeys: snap.keys, routeStartHash: snap.hash, routeStartKeys: snap.keys,
+        resetOnUnmount: decl?.resetOnUnmount ?? spec.resetOnUnmount === true, allowedCrossRouteKeys: [...(decl?.allowedCrossRouteKeys ?? []), ...(spec.allowedCrossRouteKeys ?? [])].slice(0, 50), readerId: rid,
+      });
+      ok = true;
+    });
+    return ok;
+  }
+
+  private hashState(read: () => unknown): { hash: string; keys: Record<string, string> } | null {
+    let v: unknown;
+    const prevActive = this.inside.singleton ?? 0;
+    this.inside.singleton = prevActive + 1;
+    try { v = read(); } catch { return null; } finally { this.inside.singleton = prevActive; }
+    const enc = (x: unknown) => { try { const t = JSON.stringify(x); return t === undefined ? 'undefined' : t.length > 200_000 ? `len:${t.length}` : t; } catch { return 'unserializable'; } };
+    const keys: Record<string, string> = {};
+    if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of Object.keys(v as object).slice(0, 100)) keys[k] = sha1Hex(enc((v as Record<string, unknown>)[k])).slice(0, 16);
+    return { hash: sha1Hex(enc(v)).slice(0, 16), keys };
+  }
+
+  private checkSingletons(reason: 'route' | 'unmount', onlyMfe?: string): void {
+    for (const rec of this.singletons.values()) {
+      if (onlyMfe && rec.mfe !== onlyMfe) continue;
+      if (!rec.read) continue;
+      const cur = this.hashState(rec.read);
+      if (!cur) continue;
+      const resource = `esm::${rec.mfe}::${rec.name}`;
+      const changedSinceRouteStart = Object.keys({ ...cur.keys, ...rec.routeStartKeys }).filter((k) => cur.keys[k] !== rec.routeStartKeys[k]);
+      const nonDefault = Object.keys({ ...cur.keys, ...rec.defaultKeys }).filter((k) => cur.keys[k] !== rec.defaultKeys[k]);
+      const attribution = { mfe: rec.mfe, epoch: this.activeEpoch(rec.mfe), offendingSymbol: null, enclosingComponent: null, callingComponent: null, attributionSource: 'none' as const, attributionConfidence: 'recovered' as const, chainId: null };
+      if (reason === 'route') {
+        const mutatedWhole = cur.hash !== rec.routeStartHash && cur.hash !== rec.defaultHash;
+        const bleed = (Object.keys(cur.keys).length || Object.keys(rec.defaultKeys).length
+          ? changedSinceRouteStart.filter((k) => nonDefault.includes(k) && !rec.allowedCrossRouteKeys.includes(k))
+          : mutatedWhole ? ['$'] : []);
+        if (bleed.length) {
+          const ev = this.push({ kind: 'lifecycle', op: 'singleton-bleed', resource, ...attribution, note: `keys ${bleed.slice(0, 10).join(', ')} kept state across route epoch ${this.routeEpoch - 1} -> ${this.routeEpoch}` });
+          this.addViolation(ev, { card: 'yellow', rule: 'esm-singleton-bleed', resource, subKey: bleed.slice(0, 10).join(','), sinkKind: 'esm.singleton' });
+        }
+        rec.routeStartHash = cur.hash; rec.routeStartKeys = cur.keys;
+      } else if (rec.resetOnUnmount && cur.hash !== rec.defaultHash) {
+        const ev = this.push({ kind: 'lifecycle', op: 'singleton-not-reset', resource, ...attribution, note: `keys ${nonDefault.slice(0, 10).join(', ')} not reset after unmount` });
+        this.addViolation(ev, { card: 'yellow', rule: 'esm-singleton-not-reset', resource, subKey: nonDefault.slice(0, 10).join(','), sinkKind: 'esm.singleton' });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ Stage 1 incident class 4: layout interference
+
+  /** A node an MFE appended straight to document.body: portal escape unless declared; z-index over budget. */
+  private layoutCheck(node: any): void {
+    const a = this.resolve();
+    const mfe = a.mfe;
+    if (!mfe || this.isHostMfe(mfe) || node.nodeName === 'DIALOG') return;
+    const m = this.manifestFor(mfe);
+    const hostM = [...this.manifests.values()].find((x) => x.role === 'host' || (x.mfe === 'host' && x.role !== 'remote'));
+    const allowed = [...(m?.layout?.allowedPortalSelectors ?? []), ...(hostM?.layout?.allowedPortalSelectors ?? [])];
+    const cls = typeof node.className === 'string' ? node.className.trim().split(/\s+/)[0] : '';
+    const desc = `${String(node.nodeName).toLowerCase()}${cls ? '.' + cls.replace(/\d{3,}/g, ':n') : ''}`;
+    const matches = (sel: string) => { try { return node.matches(sel); } catch { return false; } };
+    if (!allowed.some(matches)) {
+      const resource = `layout::body::${desc}`;
+      const ev = this.push({ kind: 'css', op: 'portal', resource, ...a, rootKind: 'document', after: desc });
+      this.addViolation(ev, { card: 'yellow', rule: 'layout-portal-escape', resource, selector: desc });
+    }
+    const max = m?.layout?.maxZIndex;
+    if (typeof max === 'number') {
+      let z = NaN;
+      try { z = parseInt(g.getComputedStyle(node).zIndex, 10); } catch { /* ignore */ }
+      if (Number.isFinite(z) && z > max) {
+        const resource = `layout::z-index::${desc}`;
+        const ev = this.push({ kind: 'css', op: 'z-index', resource, ...a, rootKind: 'document', after: `z-index ${z} > budget ${max}` });
+        this.addViolation(ev, { card: 'yellow', rule: 'layout-zindex-budget', resource, selector: desc, after: `${z}` });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ Stage 1 export, host policy
+
+  /** Deterministic, redacted Stage 1 artifacts for agents and the Jira bot (ExportFilter, Journey 5). Fail-open: empty on error. */
+  exportArtifacts(filter: ExportFilter = {}): ExportResult {
+    try {
+      const vs: Record<string, Violation[]> = {};
+      for (const [k, v] of this.violations) vs[k] = v;
+      return withBoundary('export', () => redactArtifact(exportArtifacts({ governanceViolationsByResource: vs, envelope: this.envelope() }, filter)));
+    } catch { return { schemaVersion: '1.0.0', artifacts: [], matched: 0, truncated: false }; }
+  }
+
+  /** Publishes the host's effective policy (allowlist and CI-approved grants). Applies to later accesses. */
+  setHostPolicy(p: HostPolicy): void { this.safe('policy.host', () => this.hostPolicy.set(p)); }
+
   // ------------------------------------------------------------------ window globals
 
   watchGlobal(name: string): void {
@@ -1418,6 +2007,17 @@ export class Crosshairs {
   private scanGlobals(): void {
     let keys: string[] = [];
     try { keys = Object.keys(g); } catch { return; }
+    // Class 2 deletes: a global that appeared after boot (or a watched one) and is gone now.
+    const present = new Set(keys);
+    for (const k of [...this.detectedGlobals, ...this.watchedGlobals.keys()]) {
+      if (present.has(k) || k in g) continue;
+      this.detectedGlobals.delete(k);
+      if (this.watchedGlobals.has(k)) this.watchedGlobals.delete(k);
+      const resource = id.win(k);
+      if (this.hostPolicy.hostAllows(resource)) continue;
+      const ev = this.push({ kind: 'win', op: 'delete', resource, ...this.unknownAttribution(), note: 'detected at checkpoint (delete site unobserved)' });
+      this.addViolation(ev, { card: 'info', rule: 'global-delete', resource });
+    }
     for (const k of keys) {
       if (this.baselineGlobals.has(k) || this.watchedGlobals.has(k) || k.startsWith('__CROSSHAIRS') || k.startsWith('__zone_symbol__') || k === 'Zone' || /^webpackChunk|^__webpack/.test(k)) continue;
       this.baselineGlobals.add(k);
@@ -1426,8 +2026,12 @@ export class Crosshairs {
       if (typeof v === 'function') continue;
       // Module Federation containers (remoteEntry globals) are loader plumbing, not shared app state.
       try { if (v && typeof (v as any).get === 'function' && typeof (v as any).init === 'function') continue; } catch { /* ignore */ }
-      const ev = this.push({ kind: 'win', op: 'define', resource: id.win(k), ...this.unknownAttribution(), after: previewValue(k, v), note: 'detected at checkpoint (write site unobserved)' });
+      this.detectedGlobals.add(k);
+      if (this.detectedGlobals.size > 500) this.detectedGlobals.delete(this.detectedGlobals.values().next().value as string);
+      const ev = this.push({ kind: 'win', op: 'define', resource: id.win(k), ...this.unknownAttribution(), after: (this.payloadPolicy === 'keys-and-types-only' ? shapePreview : previewValue)(k, v), note: 'detected at checkpoint (write site unobserved)' });
       if (isSensitiveKey(k)) this.addViolation(ev, { card: 'red', rule: 'secret-write', resource: id.win(k), enforceable: true, causalityStatus: 'confirmed', before: REDACTED, after: REDACTED });
+      // Class 2: an undeclared global with an unobserved write site. Owner unknown, so Info (fleet noise is counted, not ticketed).
+      else if (!this.hostPolicy.hostAllows(id.win(k))) this.addViolation(ev, { card: 'info', rule: 'undeclared-write', resource: id.win(k) });
     }
   }
 
@@ -1540,13 +2144,17 @@ export class Crosshairs {
     } catch {
       d = normalizeRemote({ entryUrl: opts.entryUrl, crosshairsManifest: cm, remoteKey: opts.mfe });
     }
+    if (!this.remotes.has(d.mfe) && this.remotes.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return d; }
     this.remotes.set(d.mfe, d);
     const st = this.mfeState(d.mfe);
     if (!st.buildId) st.buildId = d.buildId;
     return d;
   }
 
-  registerRemote(d: NormalizedRemoteDescriptor): void { this.remotes.set(d.mfe, d); this.activity(d.mfe); }
+  registerRemote(d: NormalizedRemoteDescriptor): void {
+    if (!this.remotes.has(d.mfe) && this.remotes.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return; }
+    this.remotes.set(d.mfe, d); this.activity(d.mfe);
+  }
 
   /**
    * Compliance board rows: every remote seen, with its stamp status, plugin version, manifest presence and
@@ -1661,6 +2269,8 @@ export class Crosshairs {
         const v = this.addViolation(ev, {
           card: 'red', rule: 'causal-chain', resource: record.resource, causalityStatus: status, enforceable: status === 'confirmed',
           previousWriter: record.writer.mfe,
+          // The fix is at the writer: carry its stamped location for the Stage 1 artifact's fixLocation.
+          fixFile: record.writer.offendingFile ?? null, fixLine: record.writer.offendingLine ?? null, fixSymbol: record.writer.offendingSymbol ?? null,
         });
         void v;
       }
@@ -1801,6 +2411,7 @@ export class Crosshairs {
       envelope: this.envelope(),
       bootStatus: {
         status: this.bootStatus, bootPhase: this.bootPhase, zoneDetectedAtSeq: this.zoneDetectedAtSeq,
+        hookTiming: this.bootPhase === 'pre-mount' ? 'pre-host' : 'post-host', enabled: this.active,
         instrumentationErrors: this.instrumentationErrors.length, transitions: this.seamTransitions.map((t) => ({ ...t })),
         ...(this.killedReason ? { killedReason: this.killedReason } : {}),
       },
@@ -1827,6 +2438,16 @@ export class Crosshairs {
       memory: { bytes, baselineBytes: this.baselineBytes, budgetBytes: this.budgets.memoryBytes, budgetExceeded: bytes > this.budgets.memoryBytes },
       hookLatency: { p50, p95, samples: sorted.length, budgetP50: this.budgets.p50Ms, budgetP95: this.budgets.p95Ms, budgetExceeded: p50 > this.budgets.p50Ms || p95 > this.budgets.p95Ms },
       thresholds: { ...this.thresholds },
+      stage1: {
+        ringCapacity: TRAIL_CAPACITY, coalescedEvents: this.coalescedTotal, coalescePerSecond: this.coalescePerSecond,
+        preBootQueue: { ...this.preBoot }, routeEpoch: this.routeEpoch, teardownGraceMs: this.teardownGraceMs,
+        manifestSchemaSkew: [...this.skewMfes.entries()].map(([mfe, version]) => ({ mfe, version })).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed,
+        retention: { tracked: [...this.handles.values()].reduce((n, l) => n + l.length, 0), checks: this.retentionChecks, dropped: this.handleDrops },
+        ledger: { resources: this.lastWriters.size, evicted: this.ledgerDrops.ledger, violationResourcesDropped: this.ledgerDrops.violations, mfesDropped: this.ledgerDrops.mfes },
+        singletons: this.singletons.size, dualInstance: [...this.dualInstanceMfes].sort(),
+        hostPolicy: { configured: this.hostPolicy.configured, policyVersion: this.hostPolicy.version },
+        payloadPolicy: this.payloadPolicy,
+      },
     } as Omit<HealthReport, 'degraded' | 'degradedReasons'>;
     const d = evaluateDegradation(base);
     return { ...base, degraded: d.degraded, degradedReasons: d.reasons } as HealthReport;
@@ -1854,6 +2475,7 @@ export class Crosshairs {
       redaction: redactionPolicySummary(),
       bridge: this.bridge ? { protocol: BRIDGE_PROTOCOL, acceptedWireVersions: [...ACCEPTED_BRIDGE_WIRE_VERSIONS], origins: [...this.bridge.origins].sort(), accepted: this.bridge.accepted, dropped: this.bridge.dropped, droppedBy: { ...this.bridgeDrops }, mixedVersion: this.bridgeMixedVersions } : null,
       budgets: { ...this.budgets, maxEventDepth: this.maxEventDepth, maxStackDepth: this.maxStackDepth, stackOverflowSkips: this.stackOverflowSkips, watermark: this.watermark },
+      hostPolicy: { configured: this.hostPolicy.configured, policyVersion: this.hostPolicy.version },
     };
   }
 
@@ -1867,7 +2489,10 @@ export class Crosshairs {
     const lastWriterByResource: Record<string, WriterEntry[]> = {};
     for (const [k, v] of this.lastWriters) lastWriterByResource[k] = v.map((x) => ({ ...x }));
     const governanceViolationsByResource: Record<string, Violation[]> = {};
-    for (const [k, v] of this.violations) governanceViolationsByResource[k] = v.map((x) => ({ ...x }));
+    for (const [k, v] of this.violations) {
+      for (const x of v) if (!x.artifactFingerprint && !light) { try { const art = buildArtifact(x, null); if (art) x.artifactFingerprint = art.fingerprint; } catch { /* fail-open */ } }
+      governanceViolationsByResource[k] = v.map((x) => ({ ...x }));
+    }
     const mfes: Record<string, MfeState> = {};
     for (const [k, v] of this.mfes) mfes[k] = { ...v };
     const body = {
@@ -1910,7 +2535,8 @@ export class Crosshairs {
    * Resolves true when the snapshot was delivered to every sink (bounded wait), false otherwise. Never rejects.
    */
   async flush(reason = 'manual'): Promise<boolean> {
-    if (!this.active && this.bootStatus === 'killed') return false;
+    // Disabled or killed: zero sink exports (proof gate 5).
+    if (!this.active) return false;
     try {
       const snap = this.snapshot();
       this.flushCount++; this.flushReasons[reason] = (this.flushReasons[reason] ?? 0) + 1;
@@ -1937,8 +2563,11 @@ export class Crosshairs {
 
 /** Validates an untrusted crosshairs.manifest.json. Returns a cleaned copy, or null with a reason. */
 export function validateManifest(input: unknown, err: (e: string) => void): CrosshairsManifest | null {
-  const m = input as Record<string, any>;
+  let m = input as Record<string, any>;
   if (!m || typeof m !== 'object' || Array.isArray(m)) { err('manifest is not an object'); return null; }
+  // Stage 1 naming (mfeId, team) is accepted as an alias for mfe and ownerTeam.
+  if (m.mfe === undefined && typeof m.mfeId === 'string') m = { ...m, mfe: m.mfeId };
+  if (m.ownerTeam === undefined && typeof m.team === 'string') m = { ...m, ownerTeam: m.team };
   if (typeof m.mfe !== 'string' || !/^[A-Za-z0-9@/._-]{1,80}$/.test(m.mfe)) { err('manifest has no valid mfe'); return null; }
   if (typeof m.ownerTeam !== 'string' || !m.ownerTeam.trim()) { err(`${m.mfe}: manifest has no ownerTeam`); return null; }
   const mv = m.manifestVersion === undefined ? 1 : m.manifestVersion;
@@ -1963,6 +2592,45 @@ export function validateManifest(input: unknown, err: (e: string) => void): Cros
     out.fixTemplates = {};
     for (const [k, v] of Object.entries(m.fixTemplates).slice(0, 20)) if (typeof v === 'string') out.fixTemplates[k] = v.slice(0, 300);
   }
+  // Stage 1 fields (schemaVersion 1.x, additive only).
+  if (m.schemaVersion !== undefined) {
+    if (typeof m.schemaVersion === 'string' && /^\d+\.\d+\.\d+$/.test(m.schemaVersion)) out.schemaVersion = m.schemaVersion;
+    else err(`${m.mfe}: schemaVersion must be semver like "1.0.0"; treated as 1.0.0`);
+  }
+  if (m.role === 'host' || m.role === 'remote') out.role = m.role;
+  const num = (x: unknown, lo: number, hi: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : undefined);
+  if (m.globals && typeof m.globals === 'object') {
+    const gk = (xs: unknown, what: string) => strs(xs, what)?.filter((x) => /^[A-Za-z_$*][A-Za-z0-9_$*]{0,80}$/.test(x));
+    out.globals = {
+      ...(m.globals.reads !== undefined ? { reads: gk(m.globals.reads, 'globals.reads') } : {}),
+      ...(m.globals.writes !== undefined ? { writes: gk(m.globals.writes, 'globals.writes') } : {}),
+      ...(Array.isArray(m.globals.requestedPermissions) ? {
+        requestedPermissions: m.globals.requestedPermissions.filter((r: any) => r && typeof r.key === 'string' && ['read', 'write', 'readwrite'].includes(r.access)).slice(0, 100)
+          .map((r: any) => ({ key: r.key.slice(0, 80), access: r.access, ...(typeof r.reason === 'string' ? { reason: r.reason.slice(0, 200) } : {}), ...(typeof r.repoRef === 'string' ? { repoRef: r.repoRef.slice(0, 120) } : {}) })),
+      } : {}),
+    };
+  }
+  const va = strs(m.vendorAllowlist, 'vendorAllowlist'); if (va) out.vendorAllowlist = va;
+  if (m.lifecycle && typeof m.lifecycle === 'object') {
+    out.lifecycle = {
+      ...(num(m.lifecycle.maxRetainedHandles, 0, 10_000) !== undefined ? { maxRetainedHandles: num(m.lifecycle.maxRetainedHandles, 0, 10_000) } : {}),
+      ...(num(m.lifecycle.teardownGraceMs, 0, 10_000) !== undefined ? { teardownGraceMs: num(m.lifecycle.teardownGraceMs, 0, 10_000) } : {}),
+      ...(m.lifecycle.allowedPersistentSubscriptions !== undefined ? { allowedPersistentSubscriptions: strs(m.lifecycle.allowedPersistentSubscriptions, 'lifecycle.allowedPersistentSubscriptions') } : {}),
+    };
+  }
+  if (m.state && typeof m.state === 'object' && Array.isArray(m.state.esmSingletons)) {
+    out.state = { esmSingletons: m.state.esmSingletons.filter((x: any) => x && typeof x.name === 'string').slice(0, 50).map((x: any) => ({
+      name: x.name.slice(0, 80), resetOnUnmount: x.resetOnUnmount === true, allowedCrossRouteKeys: (strs(x.allowedCrossRouteKeys, 'state.esmSingletons.allowedCrossRouteKeys') ?? []),
+    })) };
+  }
+  if (m.layout && typeof m.layout === 'object') {
+    out.layout = {
+      ...(num(m.layout.maxZIndex, -1e9, 1e9) !== undefined ? { maxZIndex: num(m.layout.maxZIndex, -1e9, 1e9) } : {}),
+      ...(m.layout.allowedPortalSelectors !== undefined ? { allowedPortalSelectors: strs(m.layout.allowedPortalSelectors, 'layout.allowedPortalSelectors') } : {}),
+      ...(typeof m.layout.styleScopeMode === 'string' ? { styleScopeMode: m.layout.styleScopeMode.slice(0, 40) } : {}),
+    };
+  }
+  if (m.crossRouteRetention === true) out.crossRouteRetention = true;
   return out;
 }
 

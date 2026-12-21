@@ -108,9 +108,10 @@ describe('governance cards & attribution', () => {
   });
   it('Yellow zombie write when a timer fires after unmount (epoch mismatch)', async () => {
     const epoch = cx.mount('remote-react');
-    cx.wrapFn(() => { window.setTimeout(cx.wrapFn(() => localStorage.setItem('rr:lastSeen', '1'), meta('remote-react', 'Cart.persist', { enclosingComponent: 'Cart' })), 0); }, meta('remote-react', 'Cart', { kind: 'component' }))();
+    // The timer fires after the teardown grace (T_grace, 250 ms); a write inside the grace is not a zombie.
+    cx.wrapFn(() => { window.setTimeout(cx.wrapFn(() => localStorage.setItem('rr:lastSeen', '1'), meta('remote-react', 'Cart.persist', { enclosingComponent: 'Cart' })), 300); }, meta('remote-react', 'Cart', { kind: 'component' }))();
     cx.unmount('remote-react', epoch);
-    await tick();
+    await new Promise((r) => setTimeout(r, 340));
     const ev = cx.snapshot().trail.find((e) => e.resource === 'storage::local::rr:lastSeen')!;
     expect(ev).toMatchObject({ zombie: true, card: 'yellow', rule: 'zombie-write', epoch });
   });

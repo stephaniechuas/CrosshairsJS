@@ -42,7 +42,7 @@ function checkCards(results: Array<Step & { event: TrailEvent }>) {
   }
 }
 
-async function evidence(page: Page, testInfo: TestInfo, surface: string, results: Array<Step & { event: TrailEvent }>, pageErrors: string[]) {
+async function evidence(page: Page, testInfo: TestInfo, surface: string, results: Array<Step & { event: TrailEvent }>, pageErrors: Error[]) {
   const s = await snapshot(page);
   expect(pageErrors).toEqual([]);
   expect(await incident(page)).toBeNull();

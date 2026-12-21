@@ -5,6 +5,8 @@ import type { PolicyConfig, PolicyMode } from './policy.js';
 import type { RedactionPolicy } from './redact.js';
 import type { SinkConfig } from './transport.js';
 import type { Detected } from './detect.js';
+import type { ApprovalState, HostPolicy, MapOrigin, RootKind, SeamReason, SourceMapStatus } from './artifact.js';
+export type { ApprovalState, HostPolicy, MapOrigin, RootKind, SeamReason, SourceMapStatus };
 export type { Envelope, HealthReport, HealthThresholds, UnknownCause, PolicyConfig, PolicyMode, RedactionPolicy, SinkConfig, Detected };
 
 /** 'uat' covers UAT and pre-prod: opt-in activation, and every sink needs an egress approval. */
@@ -70,6 +72,22 @@ export interface CrosshairsManifest {
   escalation?: { owner?: string; channel?: string };
   /** Team-owned fix-pattern templates per rule, used by explain/--ticket ahead of the built-in wording. */
   fixTemplates?: Record<string, string>;
+  /** Stage 1 manifest schema, semver "1.x" (absent = "1.0.0"). A different major degrades this MFE's rules to noop. */
+  schemaVersion?: string;
+  /** 'host' marks the platform host's own manifest (its declarations are the host's own, not requests). */
+  role?: 'host' | 'remote';
+  /** Window globals this MFE reads and writes, and permissions it requests from the host (never self-approving). */
+  globals?: { reads?: string[]; writes?: string[]; requestedPermissions?: Array<{ key: string; access: 'read' | 'write' | 'readwrite'; reason?: string; repoRef?: string }> };
+  /** Script origins whose global writes are vendor seams (reported as seam metadata, not this MFE's fault). */
+  vendorAllowlist?: string[];
+  /** Incident class 1: handles that may outlive an unmount, and the teardown grace period. */
+  lifecycle?: { maxRetainedHandles?: number; teardownGraceMs?: number; allowedPersistentSubscriptions?: string[] };
+  /** Incident class 3: module singletons and whether they reset on unmount or may carry keys across routes. */
+  state?: { esmSingletons?: Array<{ name: string; resetOnUnmount?: boolean; allowedCrossRouteKeys?: string[] }> };
+  /** Incident class 4: z-index budget, allowed portal roots and how styles are scoped. */
+  layout?: { maxZIndex?: number; allowedPortalSelectors?: string[]; styleScopeMode?: string };
+  /** A persistent shell MFE whose async work may legitimately span routes. */
+  crossRouteRetention?: boolean;
 }
 
 export interface Attribution {
@@ -112,6 +130,14 @@ export interface TrailEvent extends Attribution {
   unknownCause?: UnknownCause;
   /** The frame's own sequence number for bridge events (host `seq` stays monotonic). */
   frameSeq?: number;
+  /** SPA route epoch when recorded (incremented per route transition). */
+  routeEpoch?: number;
+  /** How many identical events in the same second were folded into this one (storm coalescing). */
+  coalesced?: number;
+  rootKind?: RootKind;
+  seamReason?: SeamReason;
+  epochRace?: boolean;
+  dualInstance?: boolean;
 }
 
 export interface Violation {
@@ -128,7 +154,13 @@ export interface Violation {
     | 'event-depth-exceeded'
     | 'secret-write'
     | 'causal-chain'
-    | 'unstamped-remote';
+    | 'unstamped-remote'
+    | 'retained-handle'
+    | 'global-delete'
+    | 'esm-singleton-bleed'
+    | 'esm-singleton-not-reset'
+    | 'layout-portal-escape'
+    | 'layout-zindex-budget';
   resource: string;
   seq: number;
   t: number;
@@ -155,6 +187,27 @@ export interface Violation {
   policyMode?: PolicyMode;
   /** Team a ticket goes to (writer's team, or the platform team for compliance rules). */
   escalationOwner?: string | null;
+  // Stage 1 artifact inputs, recorded at violation time (no values).
+  sinkKind?: string;
+  routeEpoch?: number | null;
+  rootKind?: RootKind;
+  seamReason?: SeamReason;
+  vendorScript?: string | null;
+  epochRace?: boolean;
+  dualInstance?: boolean;
+  hookTiming?: 'pre-host' | 'post-host';
+  sourceMapStatus?: SourceMapStatus;
+  mapOrigin?: MapOrigin;
+  manifestVersion?: string | null;
+  approvalState?: ApprovalState;
+  hostDecision?: 'denied' | 'revoked' | null;
+  policyVersion?: string | null;
+  /** Writer's stamped location for a causal-chain record (the fix is there, not where the victim crashed). */
+  fixFile?: string | null;
+  fixLine?: number | null;
+  fixSymbol?: string | null;
+  /** Stage 1 sha256 fingerprint (the 0.5.0 `fingerprint` above stays the report's dedupe key). */
+  artifactFingerprint?: string;
 }
 
 export interface WriterEntry { mfe: string | null; seq: number; subKey: string; epoch: number | null }
@@ -309,8 +362,23 @@ export interface BootOptions {
   thresholds?: Partial<HealthThresholds>;
   /** Browser console health summary. Default: on in dev, off in sit/uat (opt in with true or ?crosshairs-console=1). */
   console?: boolean;
-  /** Runtime kill switch. `disabled: true` (or window.__CROSSHAIRS_KILL__ / localStorage 'crosshairs:kill' = '1') skips boot; `url` is polled once after boot. */
-  killSwitch?: { disabled?: boolean; url?: string; timeoutMs?: number };
+  /** Runtime kill switch. `disabled: true` (or window.__CROSSHAIRS_KILL__ / localStorage 'crosshairs:kill' = '1') skips boot; `url` is polled after boot, and again every `pollMs` (min 30 s) when set. */
+  killSwitch?: { disabled?: boolean; url?: string; timeoutMs?: number; pollMs?: number };
+  /**
+   * Stage 1 safe-rollout switch. false = the collector never starts. When absent: on in dev, and in sit/uat only
+   * when the tab opted in (?crosshairs=1, localStorage.crosshairs = '1' or the Playwright flag). Toggle later with setEnabled().
+   */
+  enabled?: boolean;
+  /** Host-owned effective policy: default global allowlist and CI-approved, SHA-pinned grants. */
+  hostPolicy?: HostPolicy;
+  /** How values enter the ring buffer. Default 'previews' (redacted, 120 chars) in dev and sit; 'keys-and-types-only' in uat. */
+  payloadPolicy?: 'previews' | 'keys-and-types-only';
+  /** Teardown grace after an unmount before late callbacks and live handles count (default 250 ms; a manifest's lifecycle.teardownGraceMs wins). */
+  teardownGraceMs?: number;
+  /** Max calls buffered in window.__CROSSHAIRS__ before boot (default 256; oldest dropped and counted). */
+  preBootQueueLimit?: number;
+  /** Storm coalescing: identical events (kind, op, resource, MFE) beyond `perSecond` in one second are folded (default 32; 0 = off). */
+  coalesce?: { perSecond?: number };
   journeyId?: string;
   correlation?: Record<string, string>;
   flush?: {

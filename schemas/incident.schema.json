@@ -282,7 +282,7 @@
     },
     "trail": {
       "type": "array",
-      "maxItems": 200,
+      "maxItems": 512,
       "items": {
         "$ref": "#/$defs/trailEvent"
       }
@@ -501,6 +501,35 @@
         },
         "frameSeq": {
           "type": "integer"
+        },
+        "routeEpoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coalesced": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rootKind": {
+          "enum": [
+            "document",
+            "shadow-open",
+            "shadow-closed"
+          ]
+        },
+        "seamReason": {
+          "enum": [
+            "third-party-vendor",
+            "uninstrumented-esm",
+            "epoch-expired",
+            "missing-manifest"
+          ]
+        },
+        "epochRace": {
+          "type": "boolean"
+        },
+        "dualInstance": {
+          "type": "boolean"
         }
       },
       "required": [

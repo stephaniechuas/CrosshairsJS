@@ -34,6 +34,9 @@ export interface HealthReport {
     instrumentationErrors: number;
     transitions: Array<{ seam: string; to: SeamState; seq: number }>;
     killedReason?: string;
+    /** Stage 1 semantic-neutrality caveat: were hooks in place before the host captured globals? */
+    hookTiming?: 'pre-host' | 'post-host';
+    enabled?: boolean;
   };
   hookCoverage: Record<string, SeamState>;
   hookCoverageChanges: { lost: string[]; restored: string[]; tripped: string[] };
@@ -47,6 +50,18 @@ export interface HealthReport {
   thresholds: HealthThresholds;
   degraded: boolean;
   degradedReasons: string[];
+  /** Stage 1 counters (tech design §0–2): ring, coalescing, pre-boot queue, epochs, skew, retention, singletons, host policy. */
+  stage1?: {
+    ringCapacity: number; coalescedEvents: number; coalescePerSecond: number;
+    preBootQueue: { drained: number; dropped: number; rejected: number };
+    routeEpoch: number; teardownGraceMs: number;
+    manifestSchemaSkew: Array<{ mfe: string; version: string }>; skewSuppressed: number;
+    retention: { tracked: number; checks: number; dropped: number };
+    ledger: { resources: number; evicted: number; violationResourcesDropped: number; mfesDropped: number };
+    singletons: number; dualInstance: string[];
+    hostPolicy: { configured: boolean; policyVersion: string | null };
+    payloadPolicy: 'previews' | 'keys-and-types-only';
+  };
 }
 
 export function evaluateDegradation(h: Omit<HealthReport, 'degraded' | 'degradedReasons'>): { degraded: boolean; reasons: string[] } {

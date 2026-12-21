@@ -1,5 +1,7 @@
 export const FN_META = Symbol.for('crosshairs.fnMeta');
 export const INSTALLED = Symbol.for('crosshairs.installed');
+/** Stage 1 host registration key (frozen): one active collector per page, never overwritten once bound. */
+export const HOST_KEY = Symbol.for('crosshairs.host.v1');
 export const HOOK_MARK = Symbol.for('crosshairs.hook');
 
 export const id = {

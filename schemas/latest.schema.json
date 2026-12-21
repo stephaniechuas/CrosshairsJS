@@ -47,7 +47,7 @@
     },
     "trail": {
       "type": "array",
-      "maxItems": 200,
+      "maxItems": 512,
       "items": {
         "$ref": "#/$defs/trailEvent"
       }
@@ -504,6 +504,35 @@
         },
         "frameSeq": {
           "type": "integer"
+        },
+        "routeEpoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coalesced": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "rootKind": {
+          "enum": [
+            "document",
+            "shadow-open",
+            "shadow-closed"
+          ]
+        },
+        "seamReason": {
+          "enum": [
+            "third-party-vendor",
+            "uninstrumented-esm",
+            "epoch-expired",
+            "missing-manifest"
+          ]
+        },
+        "epochRace": {
+          "type": "boolean"
+        },
+        "dualInstance": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -546,7 +575,13 @@
             "event-depth-exceeded",
             "secret-write",
             "causal-chain",
-            "unstamped-remote"
+            "unstamped-remote",
+            "retained-handle",
+            "global-delete",
+            "esm-singleton-bleed",
+            "esm-singleton-not-reset",
+            "layout-portal-escape",
+            "layout-zindex-budget"
           ]
         },
         "resource": {
@@ -673,6 +708,117 @@
             "string",
             "null"
           ]
+        },
+        "sinkKind": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "routeEpoch": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rootKind": {
+          "enum": [
+            "document",
+            "shadow-open",
+            "shadow-closed"
+          ]
+        },
+        "seamReason": {
+          "enum": [
+            "third-party-vendor",
+            "uninstrumented-esm",
+            "epoch-expired",
+            "missing-manifest"
+          ]
+        },
+        "vendorScript": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "epochRace": {
+          "type": "boolean"
+        },
+        "dualInstance": {
+          "type": "boolean"
+        },
+        "hookTiming": {
+          "enum": [
+            "pre-host",
+            "post-host"
+          ]
+        },
+        "sourceMapStatus": {
+          "enum": [
+            "resolved",
+            "partial-fleet",
+            "unavailable"
+          ]
+        },
+        "mapOrigin": {
+          "enum": [
+            "local",
+            "remote-artifact",
+            "none"
+          ]
+        },
+        "manifestVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 20
+        },
+        "approvalState": {
+          "enum": [
+            "host-default",
+            "approved-partial",
+            "pending-review",
+            "unmanifested"
+          ]
+        },
+        "hostDecision": {
+          "enum": [
+            "approved",
+            "denied",
+            "revoked",
+            null
+          ]
+        },
+        "policyVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        },
+        "fixFile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "fixLine": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "fixSymbol": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "artifactFingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
         }
       },
       "required": [
@@ -1184,6 +1330,15 @@
             },
             "killedReason": {
               "type": "string"
+            },
+            "hookTiming": {
+              "enum": [
+                "pre-host",
+                "post-host"
+              ]
+            },
+            "enabled": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -1608,6 +1763,181 @@
           "items": {
             "type": "string"
           }
+        },
+        "stage1": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ringCapacity": {
+              "const": 512
+            },
+            "coalescedEvents": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "coalescePerSecond": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "preBootQueue": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "drained": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "dropped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "rejected": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "drained",
+                "dropped",
+                "rejected"
+              ]
+            },
+            "routeEpoch": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "teardownGraceMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "manifestSchemaSkew": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "mfe": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mfe",
+                  "version"
+                ]
+              }
+            },
+            "skewSuppressed": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "retention": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tracked": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "checks": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "dropped": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "tracked",
+                "checks",
+                "dropped"
+              ]
+            },
+            "ledger": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "resources": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "evicted": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "violationResourcesDropped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "mfesDropped": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "resources",
+                "evicted",
+                "violationResourcesDropped",
+                "mfesDropped"
+              ]
+            },
+            "singletons": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dualInstance": {
+              "type": "array",
+              "maxItems": 256,
+              "items": {
+                "type": "string"
+              }
+            },
+            "hostPolicy": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "configured": {
+                  "type": "boolean"
+                },
+                "policyVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "configured",
+                "policyVersion"
+              ]
+            },
+            "payloadPolicy": {
+              "enum": [
+                "previews",
+                "keys-and-types-only"
+              ]
+            }
+          },
+          "required": [
+            "ringCapacity",
+            "coalescedEvents",
+            "coalescePerSecond",
+            "preBootQueue",
+            "routeEpoch",
+            "teardownGraceMs",
+            "manifestSchemaSkew",
+            "skewSuppressed",
+            "retention",
+            "ledger",
+            "singletons",
+            "dualInstance",
+            "hostPolicy",
+            "payloadPolicy"
+          ]
         }
       },
       "required": [

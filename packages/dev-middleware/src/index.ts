@@ -36,7 +36,7 @@ function loadSchema(name: string): object {
 }
 
 const Ajv2020: any = (Ajv2020Mod as any).default ?? Ajv2020Mod;
-export type SchemaKind = 'latest' | 'incident' | 'explain' | 'cli';
+export type SchemaKind = 'latest' | 'incident' | 'explain' | 'cli' | 'artifact' | 'manifest';
 let validators: Record<SchemaKind, any> | null = null;
 function getValidators() {
   if (!validators) {
@@ -44,6 +44,7 @@ function getValidators() {
     validators = {
       latest: ajv.compile(loadSchema('latest.schema.json')), incident: ajv.compile(loadSchema('incident.schema.json')),
       explain: ajv.compile(loadSchema('explain.schema.json')), cli: ajv.compile(loadSchema('cli.schema.json')),
+      artifact: ajv.compile(loadSchema('artifact.schema.json')), manifest: ajv.compile(loadSchema('crosshairs.manifest.schema.json')),
     };
   }
   return validators;

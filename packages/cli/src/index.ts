@@ -1,6 +1,6 @@
 import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { previewValue, sortKeys, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
+import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
 import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck } from './fleet.js';
@@ -155,12 +155,14 @@ Workflow helpers
                                   Run a persistence sink + dashboard for hosted SIT/UAT
   request --from <collector URL>  Copy a collector's artifacts into --dir for offline queries
   reset [--yes]                   Delete the artifacts in --dir
+  artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]
+                                  Stage 1 incident artifacts (artifact.schema.json), redacted and ordered by fingerprint
 
 Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SCHEMA_VERSION})  --manifests <dir> (default .)
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
-const VALUE_FLAGS = ['depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'port', 'host', 'allow-origin', 'from', 'n'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'port', 'host', 'allow-origin', 'from', 'n'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -202,6 +204,22 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         const r = impact(snap, arg, Math.min(MAX_IMPACT_DEPTH, requested), { ownership: !flags.has('no-ownership'), requestedDepth: requested });
         print(r, fmtImpact(r));
         return r.matched.length ? EXIT.ok : EXIT.notFound;
+      }
+      case 'artifacts': {
+        // Stage 1 Journey 5: deterministic, redacted incident artifacts (artifact.schema.json) from latest.json.
+        const num = (k: string) => { const v = str(k); if (v === undefined) return undefined; const n = Number(v); return Number.isInteger(n) && n >= 0 ? n : NaN; };
+        const filter: ExportFilter = {};
+        for (const [flag, key] of [['since-epoch', 'sinceEpoch'], ['route-epoch', 'routeEpoch'], ['limit', 'limit']] as const) {
+          const n = num(flag);
+          if (Number.isNaN(n)) { io.err(`usage: --${flag} takes a whole number`); return EXIT.usage; }
+          if (n !== undefined) filter[key] = n;
+        }
+        if (str('mfe')) filter.mfeId = str('mfe');
+        if (str('fingerprint')) filter.fingerprint = str('fingerprint');
+        const r = exportArtifacts((await needLatest()).snap, filter);
+        const lines = r.artifacts.map((a) => `${a.violatedContract.card.toUpperCase().padEnd(6)} ${a.incidentClass.padEnd(24)} ${a.owner.mfeId} · ${a.sink.target} · ${a.fingerprint.slice(0, 19)}`);
+        io.out(json ? JSON.stringify(sortKeys(r), null, 2) : `${r.matched} artifact(s)${r.truncated ? `, showing ${r.artifacts.length}` : ''}\n${lines.join('\n')}`.trimEnd());
+        return r.matched ? EXIT.ok : EXIT.notFound;
       }
       case 'incident': {
         const inc = await needIncident(arg);
