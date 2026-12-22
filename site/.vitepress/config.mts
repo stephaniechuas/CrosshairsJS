@@ -31,6 +31,7 @@ export default defineConfig({
 				{ text: 'Gate a build in CI', link: '/guide/gate-a-build-in-ci' },
 				{ text: 'Collect evidence from SIT and UAT', link: '/guide/collect-from-sit-and-uat' },
 				{ text: 'Give a coding agent the evidence', link: '/guide/give-an-agent-the-evidence' },
+				{ text: 'Extend CrosshairsJS', link: '/guide/extend-crosshairs' },
 			] },
 			{ text: 'For tech leads', items: [
 				{ text: 'Decide whether to adopt it', link: '/adopt/evaluate' },
@@ -38,6 +39,7 @@ export default defineConfig({
 			] },
 			{ text: 'How it works', items: [
 				{ text: 'Attribution and causality', link: '/concepts/attribution-and-causality' },
+				{ text: 'Registries and extension points', link: '/concepts/registries' },
 			] },
 			{ text: 'Reference', items: [
 				{ text: 'Runtime', link: '/reference/runtime' },

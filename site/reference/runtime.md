@@ -89,6 +89,8 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `setJourney(id)` | Changes the `journeyId` for later events. |
 | `setCorrelation(map)` | Changes the correlation keys for later events. |
 | `exportArtifacts(filter)` | The redacted per-finding artifacts. The filter takes `mfeId`, `fingerprint`, `sinceEpoch`, `routeEpoch`, and `limit`. |
+| `registries()` | The registries: stamps, manifests, event sources, sinks, policy, adapters, redaction, bridge, budgets, and host policy. See [registries and extension points](/concepts/registries). |
+| `registerAdapter(adapter)` | Adds or replaces a framework adapter. Returns `true` when accepted. See [extend CrosshairsJS](/guide/extend-crosshairs#write-a-framework-adapter). |
 
 These methods are only on the collector that `boot()` returns to the host: `kill()`, `setEnabled()`, `setHostPolicy()`, and `reset()`.
 
