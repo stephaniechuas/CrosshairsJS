@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import {
-  boot, getCrosshairs, checkCrosshairsInvariants, crosshairsGate, migrateArtifact, fingerprint, PolicyRegistry, Transport,
+  boot, getCrosshairs, checkCrosshairsInvariants, crosshairsGate, migrateArtifact, fingerprint, PolicyRegistry, Transport, cleanSinkHeaders,
   configureRedaction, isSensitiveKey, previewValue, redactionCounters, resetRedactionCounters, validateManifest, killSwitchEngaged,
   TRAIL_CAPACITY, RUNTIME_VERSION, sha1Hex,
 } from '../src/index.js';
@@ -331,7 +331,7 @@ describe('transport and egress (§5, §8)', () => {
     t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
     t.enqueue('incident', { a: 2 }, { id: '2', seq: 2, eventCount: 1 });
     await t.settle(500);
-    expect(inits.map((i) => i.headers.Authorization).sort()).toEqual(['Bearer tok-1', 'Bearer tok-2']);
+    expect(inits.map((i) => i.headers.Authorization).sort()).toEqual(['Bearer tok-2', 'Bearer tok-3']); // tok-1 went to the registration call
     expect(inits[0].headers['content-type']).toBe('application/json');
     expect(Object.keys(inits[0].headers).sort()).toEqual(['Authorization', 'content-type']);
     expect(inits[0].credentials).toBe('include');
@@ -361,6 +361,88 @@ describe('transport and egress (§5, §8)', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0][0]).toBe('/gw/flush');
     expect(calls[0][1]).toMatchObject({ keepalive: true, headers: { Authorization: 'Bearer tok', 'content-type': 'application/json' } });
+  });
+  it('a stuck header function times out after timeoutMs, so it never holds a delivery slot, and nothing is sent without a token', async () => {
+    const f = vi.fn(async () => new Response('{}'));
+    const t = new Transport(deps(f));
+    t.register({ name: 'gw', url: '/gw', timeoutMs: 20, headers: () => new Promise<Record<string, string>>(() => undefined) });
+    t.register({ name: 'plain', url: '/plain' });
+    t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    expect(await t.settle(3000)).toBe(true);
+    expect(f.mock.calls.map((c: any) => c[0])).toEqual(['/plain/flush']);
+    expect(t.sinks[0]).toMatchObject({ undelivered: 1, lastErrorClass: 'auth' });
+  });
+  it('a 401 or 403 is an auth error, retried only when the header function returns a different token', async () => {
+    const seen: string[] = [];
+    const f = vi.fn(async (_u: string, i: any) => { seen.push(i.headers.Authorization); return new Response('{}', { status: i.headers.Authorization === 'Bearer fresh' ? 200 : 401 }); });
+    const fixed = new Transport(deps(f));
+    fixed.register({ name: 'gw', url: '/gw', headers: { Authorization: 'Bearer old' } });
+    fixed.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    await fixed.settle(2000);
+    expect(seen).toEqual(['Bearer old']);
+    expect(fixed.sinks[0]).toMatchObject({ undelivered: 1, lastErrorClass: 'auth' });
+    seen.length = 0;
+    let calls = 0;
+    const same = new Transport(deps(f));
+    same.register({ name: 'gw', url: '/gw', headers: () => { calls++; return { Authorization: 'Bearer old' }; } });
+    same.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    await same.settle(2000);
+    expect(seen).toEqual(['Bearer old']);
+    expect(calls).toBeGreaterThan(1);
+    expect(same.sinks[0]).toMatchObject({ sent: 0, undelivered: 1 });
+    seen.length = 0;
+    let n = 0;
+    const refreshed = new Transport(deps(f));
+    refreshed.register({ name: 'gw', url: '/gw', headers: () => ({ Authorization: ++n >= 3 ? 'Bearer fresh' : 'Bearer old' }) });
+    refreshed.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    await refreshed.settle(2000);
+    expect(seen).toEqual(['Bearer old', 'Bearer fresh']);
+    expect(refreshed.sinks[0]).toMatchObject({ sent: 1, undelivered: 0 });
+  });
+  it('the final drain uses async headers cached at registration, and skips a sink that has no token yet', async () => {
+    const calls: any[] = [];
+    const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: vi.fn(() => true) });
+    t.register({ name: 'gw', url: '/gw', headers: async () => ({ Authorization: 'Bearer cached' }) });
+    t.register({ name: 'down', url: '/down', headers: async () => { throw new Error('token service down'); } });
+    await new Promise((r) => setTimeout(r, 0));
+    t.finalDrain('flush', { a: 1 });
+    expect(calls.map((c) => c[0])).toEqual(['/gw/flush']);
+    expect(calls[0][1].headers.Authorization).toBe('Bearer cached');
+    expect(t.sinks[1]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'auth' });
+  });
+  it('the final drain counts bytes, not characters, against one budget shared by all sinks', () => {
+    const calls: string[] = [];
+    const beacon = vi.fn((u: string) => { calls.push(u); return true; });
+    const t = new Transport({ ...deps(vi.fn((u: string) => { calls.push(u); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
+    t.register({ name: 'wide', url: '/wide' });
+    t.finalDrain('flush', { s: '\u00e9'.repeat(35_000) }); // 35k characters, 70k bytes
+    expect(calls).toEqual([]);
+    expect(t.sinks[0]).toMatchObject({ undelivered: 1, lastErrorClass: 'payload-too-large' });
+    const u = new Transport({ ...deps(vi.fn((url: string) => { calls.push(url); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
+    u.register({ name: 'a', url: '/a', headers: { Authorization: 'Bearer a' } });
+    u.register({ name: 'b', url: '/b', headers: { Authorization: 'Bearer b' } });
+    u.finalDrain('flush', { s: 'x'.repeat(35_000) });
+    expect(calls).toEqual(['/a/flush']);
+    expect(u.sinks[1]).toMatchObject({ undelivered: 1, lastErrorClass: 'payload-too-large' });
+  });
+  it('the final drain counts a refused keepalive request as undelivered', async () => {
+    const t = new Transport({ ...deps(vi.fn(() => Promise.reject(new TypeError('keepalive quota')))) });
+    t.register({ name: 'gw', url: '/gw', headers: { Authorization: 'Bearer a' } });
+    t.finalDrain('flush', { a: 1 });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(t.sinks[0]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'network' });
+  });
+  it('credentials omit skips the beacon at the final drain, because a beacon always sends cookies', () => {
+    const calls: any[] = [];
+    const beacon = vi.fn(() => true);
+    const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
+    t.register({ name: 'nocookie', url: '/nocookie', credentials: 'omit' });
+    t.finalDrain('flush', { a: 1 });
+    expect(beacon).not.toHaveBeenCalled();
+    expect(calls[0][1]).toMatchObject({ keepalive: true, credentials: 'omit' });
+  });
+  it('drops header values that fetch would refuse: line breaks and characters outside Latin-1', () => {
+    expect(cleanSinkHeaders({ A: 'na\u00efve', B: '\u65e5\u672c', C: 'a\tb', D: 'a\x01b' })).toEqual({ A: 'na\u00efve', C: 'a\tb' });
   });
   it('bounded queue: the oldest payload is dropped and counted', () => {
     const t = new Transport(deps(vi.fn(() => new Promise(() => undefined))));

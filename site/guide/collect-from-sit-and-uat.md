@@ -45,7 +45,30 @@ flowchart TB
 
 The sink must accept `POST <base>/flush` and `POST <base>/incident`. To let developers copy the store with `crosshairs request`, it must also serve `GET <base>/artifacts` and `GET <base>/artifacts/<file>`. [Receive evidence in your own service](/guide/extend-crosshairs#receive-evidence-in-your-own-service) describes the routes and the replies.
 
-If your service runs on Node, mount `crosshairsDevMiddleware` with `serveArtifacts: true` to get all four routes. Put the service behind your HTTPS gateway, and let only your internal network or VPN reach the gateway.
+Build these routes into your telemetry or logging service. `crosshairsDevMiddleware` is a reference for them. It keeps the store as files in one folder and writes one payload at a time, so it fits a dev server or a small SIT with a few testers. It doesn't spread across servers.
+
+Put the sink behind your HTTPS gateway, and let only your internal network or VPN reach the gateway.
+
+Give sending and reading separate permissions at the gateway. Every signed-in tester's browser holds the token that sends to `/flush` and `/incident`. If that token also opens `GET <base>/artifacts`, any tester can read every session in the store. Let `GET <base>/artifacts` through only for the engineers, QA, and CI accounts that query the store.
+
+### Let the browser send to another origin
+
+When the sink is on another origin than the app, the browser first sends an `OPTIONS` request with no token, and sends the real request only if the reply allows it. So that the send works:
+
+- The gateway lets `OPTIONS` requests for `<base>/flush` and `<base>/incident` reach the sink without a token.
+- The sink allows the app's origin, every header that the runtime sends, and cookies when the sink uses `credentials: 'include'`.
+
+With `crosshairsDevMiddleware`, set all three:
+
+```ts
+crosshairsDevMiddleware({
+	allowOrigins: ['https://app.sit.example.internal'],
+	allowHeaders: ['authorization', 'x-tenant'],
+	allowCredentials: true,
+});
+```
+
+If the browser blocks the send, the runtime counts it as a `network` failure in `crosshairs status`.
 
 ## Point the host at the sink
 
@@ -65,7 +88,11 @@ boot({
 });
 ```
 
-`getPlatformToken` stands for the function that your host already uses to read the token after sign-in. The runtime calls `headers` before each send, so a refreshed token takes effect on the next send. Add any other header that the gateway needs to the same object. The runtime never puts header values in the registry, the health report, or an artifact.
+`getPlatformToken` stands for the function that your host already uses to read the token after sign-in. The runtime calls `headers` once at boot and again before each send, so a refreshed token takes effect on the next send. Add any other header that the gateway needs to the same object. The runtime never puts header values in the registry, the health report, or an artifact.
+
+The `headers` function can be async. It has the sink's `timeoutMs`, 4 seconds by default, to answer. When it fails, the runtime uses the last headers it got. When there are none, it doesn't send without them, and counts the payload as undelivered.
+
+When the gateway answers `401` or `403`, the runtime records an `auth` failure. It tries again only when `headers` returns a different token.
 
 When the gateway checks the session cookie instead of a header, set `credentials: 'include'`.
 
@@ -97,7 +124,7 @@ Every artifact from that session then carries `meta.runId` and `meta.scenarioId`
 
 ## Query the store from your machine
 
-1. Put your platform token in `CROSSHAIRS_TOKEN`. The CLI sends it as `Authorization: Bearer <token>`, and never prints it.
+1. Put your platform token in `CROSSHAIRS_TOKEN`. The CLI sends it as `Authorization: Bearer <token>`, and never prints it. It sends headers only over HTTPS, or over HTTP to `localhost`.
 
 	```sh
 	export CROSSHAIRS_TOKEN=<token from your platform>
@@ -108,6 +135,8 @@ Every artifact from that session then carries `meta.runId` and `meta.scenarioId`
 	```sh
 	npx crosshairs request --from https://crosshairs-sink.example.internal/__crosshairs --header "X-Tenant: sit" --dir ./.crosshairs
 	```
+
+	A secret in `--header` stays in your shell history. To keep it out, put one header per line in a file and pass `--header @headers.txt`.
 
 3. Run any CLI command against it, offline:
 

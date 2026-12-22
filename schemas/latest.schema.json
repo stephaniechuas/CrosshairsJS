@@ -1487,6 +1487,7 @@
                   "schema-rejection",
                   "payload-too-large",
                   "http",
+                  "auth",
                   "egress-blocked",
                   null
                 ]

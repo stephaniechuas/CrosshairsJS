@@ -43,7 +43,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 
 | Command | Output |
 |---|---|
-| `request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir`. `--header` can repeat. `CROSSHAIRS_TOKEN`, if set, goes as `Authorization: Bearer <token>`. |
+| `request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir`. `--header` can repeat, and `--header @file` reads one header per line. `CROSSHAIRS_TOKEN`, if set, goes as `Authorization: Bearer <token>`. Headers go only over HTTPS, or over HTTP to `localhost`. |
 | `reset --yes` | Deletes the artifacts in `--dir`. |
 
 ## Options

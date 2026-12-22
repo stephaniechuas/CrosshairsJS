@@ -83,6 +83,6 @@ In SIT and UAT, no dev server stores the evidence, and the browser keeps only th
 
 4. Run `npx crosshairs status` and check that the sink shows as `enabled`. A sink that shows `blocked-egress` is missing `optIn` or `approvedBy`.
 
-At `pagehide`, the runtime sends the last payload with `sendBeacon`. A beacon can't carry headers, so a sink with `headers` gets the last payload through `fetch` with `keepalive`. The page never sees the reply to that send, so the health report marks the end-of-session drain as unconfirmed.
+At `pagehide`, the runtime sends the last payload with `sendBeacon`. A beacon can't carry headers and always sends cookies, so a sink with `headers` or `credentials: 'omit'` gets the last payload through `fetch` with `keepalive`. At that moment the runtime can't wait for an async `headers` function, so it uses the headers it got at boot or at the last send. The browser allows about 64 KB for all of these final sends together, and the runtime counts a payload over that as undelivered. The page never sees the reply to a final send, so the health report marks the end-of-session drain as unconfirmed.
 
-To reuse the store format and the CLI, mount `crosshairsDevMiddleware` in your service instead of writing the routes yourself. See the [dev middleware reference](/reference/dev-middleware).
+`crosshairsDevMiddleware` shows how to serve these routes and keep the store in the format that the CLI reads. It keeps files in one folder and writes one payload at a time, so build the routes into your own service for a shared environment. See the [dev middleware reference](/reference/dev-middleware).
