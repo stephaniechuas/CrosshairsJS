@@ -4,7 +4,7 @@
 
 The [example output](/examples) shows what most commands print.
 
-No command calls an LLM or sends data anywhere, except `collector`, which listens, and `request`, which reads from a collector that you name.
+No command calls an LLM or sends data anywhere, except `request`, which reads from a sink that you name.
 
 ## Per incident
 
@@ -43,8 +43,7 @@ No command calls an LLM or sends data anywhere, except `collector`, which listen
 
 | Command | Output |
 |---|---|
-| `collector [--port 4199] [--host 127.0.0.1] [--allow-origin URL]` | Runs a sink and a dashboard. `--allow-origin` can repeat. |
-| `request --from <collector URL>` | Copies a collector's store into `--dir`. |
+| `request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir`. `--header` can repeat, and `--header @file` reads one header per line. `CROSSHAIRS_TOKEN`, if set, goes as `Authorization: Bearer <token>`. Headers go only over HTTPS, or over HTTP to `localhost`. |
 | `reset --yes` | Deletes the artifacts in `--dir`. |
 
 ## Options

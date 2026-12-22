@@ -13,6 +13,16 @@ This page lists the defaults that version 0.5.0 chose where the specification is
 | Budgets | Hook latency of 0.5 ms at the median and 3 ms at the 95th percentile, and 1 MB of collector memory. Change them with `boot({ budgets })`. |
 | Custom events | The depth limit is 5. A cycle, where the same event type is already on the dispatch stack, gets a card at any depth. |
 
+## Without a sink
+
+In dev, the dev middleware is the sink. In SIT and UAT, the platform provides one. Without a sink, CrosshairsJS runs in limited mode: the runtime holds only the latest 512 events of the current page, and loses everything when the tab closes.
+
+| Part | Works without a sink | Needs a sink |
+|---|---|---|
+| Runtime | `snapshot()`, `exportArtifacts()`, `registries()`, `setCorrelation()`, and console warnings for rules in `warn` mode | `flush()`, which returns `false` with no sink, and the send at the end of the session |
+| Playwright | `crosshairsGate` on a snapshot from the page | Nothing |
+| CLI | `init`, `doctor` without its runtime check, and `diff` on two snapshot files that you saved | Every command that reads the store: `incident`, `explain`, `coverage`, `tail`, `impact`, `map`, `artifacts`, `status`, `report`, `compliance`, `incidents`, `journey`, `dashboard`, `manifest --check`, and `request` |
+
 ## Known limits
 
 | Area | Limit |

@@ -47,7 +47,7 @@ Wrap the adapter in `if (__CROSSHAIRS_ENABLED__)` so that a disabled build carri
 
 ## Receive evidence in your own service
 
-In SIT and UAT, no dev server stores the evidence, and the browser keeps only the latest 512 events. Send them to a service that you already run, such as a telemetry or logging service, when you don't want to run `npx crosshairs collector`.
+In SIT and UAT, no dev server stores the evidence, and the browser keeps only the latest 512 events. The platform team provides a sink behind its HTTPS gateway, such as a telemetry or logging service. [Collect evidence from SIT and UAT](/guide/collect-from-sit-and-uat) shows the whole flow.
 
 1. Serve two routes under one base URL:
 
@@ -55,6 +55,8 @@ In SIT and UAT, no dev server stores the evidence, and the browser keeps only th
 	|---|---|
 	| `POST <base>/flush` | A snapshot. The schema is `schemas/latest.schema.json`. |
 	| `POST <base>/incident` | A frozen incident. The schema is `schemas/incident.schema.json`. |
+	| `GET <base>/artifacts` | Optional. The store's `index.json`, for `crosshairs request`. |
+	| `GET <base>/artifacts/<file>` | Optional. One file that the index names, for `crosshairs request`. |
 
 	The body is JSON, sent with `content-type: application/json`. Reply with a `2xx` status to confirm the payload. The runtime treats `400` and `422` as a schema rejection, `413` as a payload that is too large, and any other status as an HTTP failure. It retries a failed send 3 times with backoff.
 
@@ -72,14 +74,15 @@ In SIT and UAT, no dev server stores the evidence, and the browser keeps only th
 			optIn: true,
 			approvedBy: 'Platform tech lead name',
 			dataClass: 'metadata',
+			headers: () => ({ Authorization: `Bearer ${getPlatformToken()}` }),
 		}],
 	});
 	```
 
-	`dataClass: 'metadata'` strips values before the runtime sends. Leave it out to send redacted values.
+	`dataClass: 'metadata'` strips values before the runtime sends. Leave it out to send redacted values. The runtime calls `headers` before each send. For a gateway that checks the session cookie, set `credentials: 'include'` instead.
 
 4. Run `npx crosshairs status` and check that the sink shows as `enabled`. A sink that shows `blocked-egress` is missing `optIn` or `approvedBy`.
 
-At `pagehide`, the runtime sends the last payload with `sendBeacon`. The page never sees the reply to that send, so the health report marks the end-of-session drain as unconfirmed.
+At `pagehide`, the runtime sends the last payload with `sendBeacon`. A beacon can't carry headers and always sends cookies, so a sink with `headers` or `credentials: 'omit'` gets the last payload through `fetch` with `keepalive`. At that moment the runtime can't wait for an async `headers` function, so it uses the headers it got at boot or at the last send. The browser allows about 64 KB for all of these final sends together, and the runtime counts a payload over that as undelivered. The page never sees the reply to a final send, so the health report marks the end-of-session drain as unconfirmed.
 
-To reuse the store format and the CLI, mount `crosshairsDevMiddleware` in your service instead of writing the routes yourself. See the [dev middleware reference](/reference/dev-middleware).
+`crosshairsDevMiddleware` shows how to serve these routes and keep the store in the format that the CLI reads. It keeps files in one folder and writes one payload at a time, so build the routes into your own service for a shared environment. See the [dev middleware reference](/reference/dev-middleware).

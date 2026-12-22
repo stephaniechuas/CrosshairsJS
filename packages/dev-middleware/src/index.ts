@@ -18,11 +18,18 @@ export interface MiddlewareOptions {
   onWrite?: (file: string) => void;
   /**
    * Serve persisted artifacts read-only at GET <base>/artifacts (for `crosshairs request` and the dashboard).
-   * Off by default: serving artifacts is egress, so a hosted collector opts in explicitly.
+   * Off by default: serving artifacts is egress, so a sink that `crosshairs request` reads from opts in explicitly.
    */
   serveArtifacts?: boolean;
   /** Origins allowed to POST cross-origin (CORS). Default: none (same-origin only). */
   allowOrigins?: string[];
+  /**
+   * Extra request headers that a cross-origin send may carry, such as `authorization` or a gateway header. The runtime
+   * sends `content-type` always, so it is allowed without listing it. Default: none.
+   */
+  allowHeaders?: string[];
+  /** Answer cross-origin requests with `access-control-allow-credentials: true`, for a sink that uses `credentials: 'include'`. Default false. */
+  allowCredentials?: boolean;
   /** Keep at most this many per-instance session files; the oldest are pruned (default 500). */
   retain?: number;
 }
@@ -84,7 +91,7 @@ function readBody(req: IncomingMessage, max: number): Promise<string> {
 }
 
 const SAFE = /^[A-Za-z0-9._-]{1,80}$/;
-/** Paths a collector may serve (and `crosshairs request` may write). Nothing else under the directory. */
+/** Paths the middleware may serve (and `crosshairs request` may write). Nothing else under the directory. */
 export const ARTIFACT_PATH = /^(index\.json|latest\.json|incident-latest\.json|incidents\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.json|sessions\/[A-Za-z0-9_-][A-Za-z0-9._-]*\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.(json|events\.jsonl))$/;
 const safeName = (s: unknown, fallback: string) => (typeof s === 'string' && SAFE.test(s) ? s : fallback);
 
@@ -106,7 +113,7 @@ export async function readIndex(dir: string): Promise<ArtifactIndex> {
 }
 
 /**
- * Connect/Express-compatible middleware for the dev server and for a hosted SIT/UAT collector:
+ * Connect/Express-compatible middleware for the dev server, and a reference for the routes a platform sink implements:
  *   POST <base>/flush    -> latest.json, sessions/<sessionId>/<instanceId>.json, index.json
  *   POST <base>/incident -> incident-latest.json, incidents/<incidentId>.json, index.json
  *   GET  <base>/artifacts[/<file>] (only with serveArtifacts) -> read-only index and artifacts
@@ -120,6 +127,9 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
   const validate = opts.validate ?? true;
   const retain = Math.max(10, opts.retain ?? 500);
   const allow = new Set(opts.allowOrigins ?? []);
+  const allowHeaders = ['content-type', ...(opts.allowHeaders ?? [])
+    .map((h) => String(h).trim().toLowerCase())
+    .filter((h) => /^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(h) && h !== 'content-type')].join(', ');
   let chain: Promise<unknown> = Promise.resolve(); // serialize index updates
   const locked = <T>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn, fn); chain = p.catch(() => undefined); return p; };
 
@@ -146,7 +156,8 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('vary', 'origin');
       res.setHeader('access-control-allow-methods', 'POST, GET, OPTIONS');
-      res.setHeader('access-control-allow-headers', 'content-type');
+      res.setHeader('access-control-allow-headers', allowHeaders);
+      if (opts.allowCredentials) res.setHeader('access-control-allow-credentials', 'true');
     }
     const send = (status: number, body: unknown) => { res.statusCode = status; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
     if (req.method === 'OPTIONS') { res.statusCode = origin && allow.has(origin) ? 204 : 403; return res.end(); }
@@ -159,7 +170,8 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
     }
     if (req.method !== 'POST' || (route !== 'flush' && route !== 'incident')) return send(404, { error: 'not found' });
     const host = String(req.headers.host ?? '');
-    if (origin && origin !== 'null' && !allow.has(origin) && origin !== `http://${host}` && origin !== `https://${host}`) return send(403, { error: 'origin not allowed' });
+    // A sandboxed frame or a file:// page sends Origin: null. It can post without a preflight, so it is refused unless listed.
+    if (origin && !allow.has(origin) && origin !== `http://${host}` && origin !== `https://${host}`) return send(403, { error: 'origin not allowed' });
     try {
       const raw = await readBody(req, max);
       let body: any;

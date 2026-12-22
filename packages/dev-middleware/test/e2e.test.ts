@@ -64,6 +64,29 @@ describe('dev middleware', () => {
   });
 });
 
+describe('dev middleware CORS for a sink behind an auth gateway', () => {
+  it('lets the listed headers and credentials through the preflight, and only for an allowed origin', async () => {
+    const mw = crosshairsDevMiddleware({ dir: mkdtempSync(join(tmpdir(), 'cx-cors-')), allowOrigins: ['https://app.sit.example'], allowHeaders: ['Authorization', 'X-Tenant', 'bad header'], allowCredentials: true });
+    const hdrs: Record<string, string> = {};
+    const res: any = { statusCode: 0, setHeader: (k: string, v: string) => { hdrs[k] = v; }, end: () => undefined };
+    await mw({ url: '/__crosshairs/flush', method: 'OPTIONS', headers: { origin: 'https://app.sit.example' } } as any, res);
+    expect(res.statusCode).toBe(204);
+    expect(hdrs['access-control-allow-headers']).toBe('content-type, authorization, x-tenant');
+    expect(hdrs['access-control-allow-credentials']).toBe('true');
+    const other: Record<string, string> = {};
+    const res2: any = { statusCode: 0, setHeader: (k: string, v: string) => { other[k] = v; }, end: () => undefined };
+    await mw({ url: '/__crosshairs/flush', method: 'OPTIONS', headers: { origin: 'https://evil.example' } } as any, res2);
+    expect(res2.statusCode).toBe(403);
+    expect(other['access-control-allow-credentials']).toBeUndefined();
+  });
+  it('refuses a post from Origin: null, which a sandboxed frame can send without a preflight', async () => {
+    const mw = crosshairsDevMiddleware({ dir: mkdtempSync(join(tmpdir(), 'cx-null-')) });
+    const res: any = { statusCode: 0, setHeader: () => undefined, end: () => undefined };
+    await mw({ url: '/__crosshairs/flush', method: 'POST', headers: { origin: 'null', host: 'localhost:4100' } } as any, res);
+    expect(res.statusCode).toBe(403);
+  });
+});
+
 describe('agent CLI', () => {
   const run = async (...args: string[]) => { let out = ''; let err = ''; const code = await cli([...args, '--dir', dir], { out: (s) => (out += s + '\n'), err: (s) => (err += s + '\n') }); return { code, out, err }; };
   it('impact walks the seam graph with cards and coverage', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boot, getCrosshairs, type FnMeta } from '@crosshairsjs/runtime';
 import { crosshairsDevMiddleware, validateArtifact, readIndex } from '../../dev-middleware/src/index.js';
-import { main, requestArtifacts, startCollector, loadStore } from '../src/index.js';
+import { main, requestArtifacts, parseHeaders, loadStore } from '../src/index.js';
 import { report } from '../src/fleet.js';
 
 /**
@@ -179,21 +179,52 @@ describe('fleet CLI (§9, §12)', () => {
     expect(html).not.toContain(SECRET);
     expect(html).not.toMatch(/<\/script>[^]*<\/script>[^]*<\/script>/); // exactly two script blocks
   });
-  it('collector serves the dashboard and artifacts; request copies them for offline queries', async () => {
-    const cdir = mkdtempSync(join(tmpdir(), 'cx-col-'));
+  it('request copies artifacts from a sink behind a token check, and never prints the token', async () => {
+    const cdir = mkdtempSync(join(tmpdir(), 'cx-sink-'));
     cpSync(dir, cdir, { recursive: true });
-    const { server: s, url } = await startCollector({ dir: cdir, port: 0 });
+    const mw = crosshairsDevMiddleware({ dir: cdir, serveArtifacts: true });
+    const TOKEN = 'tok-ABC123-secret';
+    const seen: Record<string, string | undefined>[] = [];
+    const s = createServer((req, res) => {
+      seen.push({ auth: req.headers.authorization, tenant: req.headers['x-tenant'] as string | undefined });
+      if (req.headers.authorization !== `Bearer ${TOKEN}`) { res.statusCode = 401; return res.end('{}'); }
+      return mw(req, res, () => { res.statusCode = 404; res.end('not found'); });
+    });
+    await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(s.address() as any).port}/__crosshairs`;
     try {
-      expect((await fetch(`${url}/`)).headers.get('content-type')).toMatch(/text\/html/);
-      expect((await fetch(`${url}/__crosshairs/artifacts/../package.json`)).status).not.toBe(200);
+      await expect(requestArtifacts({ from: url, dir: mkdtempSync(join(tmpdir(), 'cx-req-')) })).rejects.toThrow(/401/);
       const out = mkdtempSync(join(tmpdir(), 'cx-req-'));
-      const r = await requestArtifacts({ from: `${url}/__crosshairs`, dir: out });
-      expect(r.failed).toEqual([]);
-      expect(r.files.some((f) => f.endsWith('.events.jsonl'))).toBe(true);
-      let o = '';
-      expect(await main(['report', '--json', '--dir', out], { out: (x) => (o += x), err: () => undefined })).toBe(0);
+      let o = ''; let e = '';
+      const io = { out: (x: string) => (o += x), err: (x: string) => (e += x) };
+      process.env.CROSSHAIRS_TOKEN = TOKEN;
+      try {
+        expect(await main(['request', '--from', url, '--header', 'X-Tenant: sit', '--dir', out], io)).toBe(0);
+      } finally { delete process.env.CROSSHAIRS_TOKEN; }
+      expect(seen.at(-1)).toEqual({ auth: `Bearer ${TOKEN}`, tenant: 'sit' });
+      expect(o + e).not.toContain(TOKEN);
+      o = '';
+      expect(await main(['report', '--json', '--dir', out], io)).toBe(0);
       expect(JSON.parse(o).rows.length).toBeGreaterThan(0);
     } finally { s.close(); }
+  });
+  it('parseHeaders takes curl-style headers, rejects malformed ones without echoing the value, and lets --header win over the token', () => {
+    expect(parseHeaders(['X-Tenant: sit', 'Authorization: Basic abc'], 'tok')).toEqual({ 'X-Tenant': 'sit', Authorization: 'Basic abc' });
+    expect(parseHeaders([], 'tok')).toEqual({ Authorization: 'Bearer tok' });
+    expect(() => parseHeaders(['no colon here'])).toThrow(/Name: value/);
+    let msg = '';
+    try { parseHeaders(['Bad Name: secret-value']); } catch (err: any) { msg = String(err.message); }
+    expect(msg).not.toContain('secret-value');
+    try { parseHeaders(['Bearer abc123:rest']); } catch (err: any) { msg = String(err.message); }
+    expect(msg).not.toContain('abc123');
+    const files: Record<string, string> = { '/h.txt': 'Authorization: Bearer from-file\nX-Tenant: uat\n' };
+    expect(parseHeaders(['@/h.txt'], undefined, (p) => files[p])).toEqual({ Authorization: 'Bearer from-file', 'X-Tenant': 'uat' });
+    expect(() => parseHeaders(['@/missing'], undefined, () => { throw new Error('ENOENT /missing'); })).toThrow(/header file/);
+  });
+  it('request refuses to send headers over plain http to anything but localhost', async () => {
+    const f = vi.fn();
+    await expect(requestArtifacts({ from: 'http://sink.example.internal/__crosshairs', dir: tmpdir(), headers: { Authorization: 'Bearer x' }, fetchImpl: f as any })).rejects.toThrow(/https/);
+    expect(f).not.toHaveBeenCalled();
   });
 });
 
@@ -220,7 +251,8 @@ describe('onboarding (§12)', () => {
   it('help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';
     expect(await main(['--help'], { out: (s) => (out += s), err: () => undefined })).toBe(0);
-    for (const c of ['report', 'compliance', 'diff', 'coverage', 'manifest --check', 'journey', 'init', 'doctor', 'status', 'collector', 'request', 'tail', 'map', 'dashboard']) expect(out).toContain(c);
+    for (const c of ['report', 'compliance', 'diff', 'coverage', 'manifest --check', 'journey', 'init', 'doctor', 'status', 'request', 'tail', 'map', 'dashboard']) expect(out).toContain(c);
     expect(await main(['frobnicate'], { out: () => undefined, err: () => undefined })).toBe(2);
+    expect(out).not.toContain('collector [--port');
   });
 });

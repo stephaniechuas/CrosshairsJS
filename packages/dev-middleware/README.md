@@ -1,6 +1,6 @@
 # @crosshairsjs/dev-middleware
 
-The CrosshairsJS persistence sink: Connect/Express-compatible middleware that receives flushes and incidents from the browser collector, re-redacts them, validates them against the schemas and keeps one deterministic store that the CLI and dashboard read. Use it in your dev server, or run it hosted for SIT/UAT with `npx crosshairs collector`.
+The CrosshairsJS persistence sink: Connect/Express-compatible middleware that receives flushes and incidents from the browser collector, re-redacts them, validates them against the schemas and keeps one deterministic store that the CLI and dashboard read. Use it in your dev server. For SIT and UAT it is a reference for the routes a platform sink serves: it keeps the store as files in one folder and writes one payload at a time, so it does not spread across servers.
 
 Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
@@ -24,7 +24,9 @@ const middleware = crosshairsDevMiddleware({ dir: resolve(here, process.env.CROS
 | `validate` | on | Rejects bodies that don't match `schemas/latest.schema.json` or `schemas/incident.schema.json` after migration. |
 | `maxBytes` | 5 MB | Rejects larger bodies. |
 | `allowOrigins` | none | Origins allowed to POST cross-origin (CORS). Same-origin only by default. |
-| `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a hosted collector opts in. |
+| `allowHeaders` | none | Extra headers a cross-origin POST may carry, such as `authorization`. `content-type` is always allowed. |
+| `allowCredentials` | false | Sends `access-control-allow-credentials: true`, for a sink with `credentials: 'include'`. |
+| `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a sink that `crosshairs request` reads from opts in. |
 | `retain` | 500 | Per-instance session files kept; the oldest are pruned. |
 
 ## What it stores
@@ -56,7 +58,7 @@ Three real sessions in the sandbox (two tabs on the checkout journey that crashe
 
 - `latest.json` and `incident-latest.json` keep 0.2.0 tools working.
 - `sessions/<sessionId>/<instanceId>.json` is the newest snapshot of each page load. A retried or overlapping flush with an older `seq` is ignored, so retries never move a session backwards.
-- `<instanceId>.events.jsonl` is append-only trail history. The browser ring holds 200 events; the collector exports at a watermark before they are evicted, and any gap between flushes is counted in the index as `eventsLost` instead of being hidden.
+- `<instanceId>.events.jsonl` is append-only trail history. The browser ring holds 512 events. The runtime exports at a watermark before they are evicted, and any gap between flushes is counted in the index as `eventsLost` instead of being hidden.
 - `index.json` lists every session and incident with journey, cards, degraded flag and event counts. `crosshairs report`, `compliance`, `journey` and the dashboard read it.
 - A 0.2.0 (`schemaVersion 1`) artifact is migrated on receipt and stored as `schemaVersion 2` with `migratedFrom: 1`.
 
@@ -64,10 +66,14 @@ Redaction runs again here (the `middleware` boundary) before anything is written
 
 ## Hosted SIT or UAT
 
+In SIT and UAT, the platform provides the sink, behind its own HTTPS gateway and auth. The sink serves the same routes as this middleware with `serveArtifacts: true`, so that `crosshairs request` can copy the store:
+
 ```sh
-npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
-npx crosshairs request --from http://sit-collector:4199/__crosshairs --dir ./.crosshairs
+export CROSSHAIRS_TOKEN=<token from your platform>
+npx crosshairs request --from https://sink.example.internal/__crosshairs --dir ./.crosshairs
 npx crosshairs report
 ```
 
-The first command runs this middleware plus the dashboard. The browser only sends to it when the sink is configured with `optIn: true` and `approvedBy` (UAT and external sinks start `blocked-egress`). The second copies the store locally so every CLI query runs offline.
+The browser sends to the sink only when the sink has `optIn: true` and `approvedBy`. UAT and external sinks start `blocked-egress`. Give the sink `headers` when the gateway needs a token.
+
+The middleware doesn't check who calls `GET <base>/artifacts`. Give reading the store its own permission at the gateway, so the token in a tester's browser can send but not read. For a sink on another origin, the gateway must let the token-less `OPTIONS` preflight through, and the sink must allow the token header with `allowHeaders`.

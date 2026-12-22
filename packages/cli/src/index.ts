@@ -7,14 +7,14 @@ import { report, compliance, coverageFor, journey, incidents, diff, map, tail, s
 import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
 import { init, doctor, fmtInit, fmtDoctor } from './onboarding.js';
 import { dashboardData, renderDashboard } from './dashboard.js';
-import { startCollector, requestArtifacts } from './server.js';
+import { requestArtifacts, parseHeaders } from './request.js';
 export * from './explain.js';
 export * from './fleet.js';
 export { loadStore, loadArtifact, clean, scopeOf, type Store } from './store.js';
 export { ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
 export { init, doctor } from './onboarding.js';
 export { dashboardData, renderDashboard } from './dashboard.js';
-export { startCollector, requestArtifacts } from './server.js';
+export { requestArtifacts, parseHeaders } from './request.js';
 
 /** Exit codes: the contract agents and CI rely on. */
 export const EXIT = { ok: 0, notFound: 1, usage: 2, unknownCausality: 3, checkFailed: 4, degraded: 5 } as const;
@@ -151,9 +151,10 @@ MFE teams
                                   Scaffold crosshairs.manifest.json and print the build plugin setup
   doctor [--mfe M] [--dist dir]   Verify manifest, stamps in the build output and plugin version (exit 4 on failure)
 Workflow helpers
-  collector [--port 4199] [--host 127.0.0.1] [--allow-origin URL]
-                                  Run a persistence sink + dashboard for hosted SIT/UAT
-  request --from <collector URL>  Copy a collector's artifacts into --dir for offline queries
+  request --from <sink URL> [--header "Name: value"]...
+                                  Copy the artifacts a sink serves into --dir for offline queries.
+                                  CROSSHAIRS_TOKEN, if set, is sent as "Authorization: Bearer <token>"
+                                  --header @file reads one header per line. Headers need https (or localhost)
   reset [--yes]                   Delete the artifacts in --dir
   artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]
                                   Stage 1 incident artifacts (artifact.schema.json), redacted and ordered by fingerprint
@@ -162,7 +163,7 @@ Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SC
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'port', 'host', 'allow-origin', 'from', 'n'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -172,7 +173,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
     const a = argv[i];
     if (a === '-n') { flags.set('n', argv[++i]); continue; }
     if (a.startsWith('--')) {
-      const [k, v] = a.slice(2).split('=');
+      const eq = a.indexOf('=');
+      const k = eq > 0 ? a.slice(2, eq) : a.slice(2);
+      const v = eq > 0 ? a.slice(eq + 1) : undefined;
       const val = v !== undefined ? v : VALUE_FLAGS.includes(k) ? argv[++i] : true;
       flags.set(k, val);
       if (typeof val === 'string') multi.set(k, [...(multi.get(k) ?? []), val]);
@@ -264,7 +267,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       }
       case 'report': {
         const store = await loadStore(dir);
-        if (!store.sessions.length) { io.err(`No artifacts in ${dir}. Flush from the app, run a collector, or use crosshairs request.`); return EXIT.notFound; }
+        if (!store.sessions.length) { io.err(`No artifacts in ${dir}. Flush from the app, or copy them from a sink with crosshairs request.`); return EXIT.notFound; }
         const r = report(store, { all: flags.has('all'), writer: str('writer'), team: str('team'), rule: str('rule') });
         if (flags.has('ticket')) { const ts = r.rows.filter((x) => x.card !== 'info' || flags.has('all')).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
         else print(r, fmtReport(r));
@@ -335,15 +338,11 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         print(r, fmtDoctor(r));
         return r.ok ? EXIT.ok : EXIT.checkFailed;
       }
-      case 'collector': {
-        const port = Number(str('port') ?? 4199);
-        const { url } = await startCollector({ dir, port, host: str('host'), allowOrigins: multi.get('allow-origin') ?? [] });
-        io.out(`Crosshairs collector on ${url} · sink ${url}/__crosshairs · dashboard ${url}/ · artifacts in ${dir}`);
-        return await new Promise<number>(() => undefined); // runs until killed
-      }
       case 'request': {
-        if (!str('from')) { io.err('usage: crosshairs request --from <collector URL, e.g. http://sit-host:4199/__crosshairs> [--dir]'); return EXIT.usage; }
-        const r = await requestArtifacts({ from: str('from')!, dir });
+        if (!str('from')) { io.err('usage: crosshairs request --from <sink URL, e.g. https://sink.example.internal/__crosshairs> [--header "Name: value"] [--dir]'); return EXIT.usage; }
+        let headers: Record<string, string>;
+        try { headers = parseHeaders(multi.get('header') ?? [], process.env.CROSSHAIRS_TOKEN || undefined); } catch (e: any) { io.err(String(e?.message ?? e)); return EXIT.usage; }
+        const r = await requestArtifacts({ from: str('from')!, dir, headers });
         print(r, `Copied ${r.files.length} artifact(s) from ${r.from} into ${dir}${r.failed.length ? ` (${r.failed.length} failed: ${r.failed.slice(0, 5).join(', ')})` : ''}.`);
         return r.files.length ? EXIT.ok : EXIT.notFound;
       }

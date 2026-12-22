@@ -20,7 +20,7 @@ features:
   - title: It runs in dev, SIT, and UAT only
     details: The build plugin compiles the instrumentation out unless ENABLE_CROSSHAIRS is true. A production build carries no wrapper, stamp, or runtime import.
   - title: The evidence stays with you
-    details: The collector sends data to your dev server or to a collector you run. A sink on another origin stays blocked until a named person approves it.
+    details: The runtime sends data to your dev server, or to a sink that your platform provides. A sink on another origin stays blocked until a named person approves it.
 ---
 
 ## How it works
@@ -29,7 +29,7 @@ features:
 flowchart LR
 	BP["Build plugin<br/><small>stamps each function with its MFE, team, file, and line</small>"]
 	RT["Runtime<br/><small>records reads and writes on shared state</small>"]
-	MW["Dev server or collector<br/><small>keeps sessions and incidents</small>"]
+	MW["Dev server or platform sink<br/><small>keeps sessions and incidents</small>"]
 	CLI["CLI<br/><small>explain, report, map</small>"]
 	Who["Developers, tech leads,<br/>and coding agents"]
 	BP --> RT --> MW --> CLI --> Who
