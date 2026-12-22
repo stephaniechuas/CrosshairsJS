@@ -42,8 +42,23 @@
     "micro-frontends",
     "tracing"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "devDependencies": {
     "webpack": "5.114.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stephaniechuas/CrosshairsJS.git",
+    "directory": "packages/build-plugin"
+  },
+  "homepage": "https://stephaniechuas.github.io/CrosshairsJS/",
+  "bugs": {
+    "url": "https://github.com/stephaniechuas/CrosshairsJS/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
