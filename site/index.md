@@ -19,6 +19,10 @@ features:
     details: When Checkout crashes on a value that Cart wrote, crosshairs explain names the Cart function, its file and line, and whether the write caused the crash.
   - title: It runs in dev, SIT, and UAT only
     details: The build plugin compiles the instrumentation out unless ENABLE_CROSSHAIRS is true. A production build carries no wrapper, stamp, or runtime import.
+  - title: One dashboard for the whole fleet
+    details: crosshairs dashboard turns saved sessions into one static HTML page that ranks findings by team and shows contested state, adoption, and incidents.
+    link: /adopt/evaluate#see-the-whole-fleet-on-one-page
+    linkText: See the dashboard
   - title: The evidence stays with you
     details: The runtime sends data to your dev server, or to a sink that your platform provides. A sink on another origin stays blocked until a named person approves it.
 ---

@@ -23,6 +23,14 @@ flowchart LR
 
 The bug shows up in the Deals journey, so team-deals searches its own repository. It finds the read of `active_filters`, but not the write, which is in team-search's repository. CrosshairsJS records both, with the writer's team, file, and line, and says whether the write caused the crash. The [example output](/examples) shows the same pattern in the sandbox, where Cart breaks Checkout through `shared:prefs`.
 
+## See the whole fleet on one page
+
+`npx crosshairs dashboard` writes one static HTML file from the sessions and incidents that you collected. It ranks findings by team, lists the shared state that more than one MFE writes, shows which remotes are stamped, and lists each crash with its writer and victim. It needs no server and sends nothing anywhere.
+
+[![The CrosshairsJS dashboard, with a violation leaderboard by team and a findings table that names each writer and its fix location](/dashboard-top.png)](/dashboard.png)
+
+This is the dashboard from the sandbox's sample sessions. Open [the full dashboard](/dashboard.png) to see every section.
+
 ## What it never does
 
 - **It never blocks app code.** Each rule runs in one of three modes: `observe`, `warn`, or `report`. There is no enforce mode, and the runtime ignores an `enforce` override.

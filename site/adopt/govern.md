@@ -1,6 +1,6 @@
 # Govern shared state across teams
 
-Use this guide to answer questions about the whole fleet. Each scenario gives the question, the evidence, the next action, and the command.
+Use this guide to answer questions about the whole fleet. For one page with findings by team, contested resources, adoption, and incidents, build the [dashboard](/adopt/evaluate#see-the-whole-fleet-on-one-page). Each scenario below gives the question, the evidence, the next action, and the command for what the dashboard doesn't show.
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ Run the commands in a folder that holds a store with several sessions, such as a
 
 **Question.** Which micro-frontends read or write each shared resource, and which resources have more than one writer?
 
-**Evidence.** The reads and writes of each micro-frontend, and the **Contested** list at the end. A contested resource has more than one writer. `map` counts contested writers on storage, cache, window globals, and CSS.
+**Evidence.** The reads and writes of each micro-frontend, and the **Contested** list at the end. A contested resource has more than one writer. The dashboard lists the contested resources across every stored session.
 
 **Next action.** For each contested resource, decide which team owns it. Add the other writers to `multiWriter` in the owner's manifest, or ask them to move to their own key.
 
@@ -68,31 +68,16 @@ npx crosshairs manifest --check --mfe remote-wishlist
 
 It exits with `4` when anything doesn't match. Leave out `--mfe` to check every manifest. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
 
-## Investigate contested resources
-
-**Question.** Which micro-frontend keeps overwriting a value that another one wrote, and who reads the result?
-
-**Evidence.** The `cross-mfe-clobber` findings with their writer, subkey, session count, and fix location. Then the incidents where that writer's value crashed another micro-frontend.
-
-**Next action.** File the finding with the writer's team. Ask the readers' teams to harden their reads only when the incident shows a crash.
-
-```sh
-npx crosshairs report --rule cross-mfe-clobber
-npx crosshairs incidents --writer remote-react
-```
-
 ## Trace an incident across teams
 
-**Question.** Which team wrote the value, which team's code crashed, on which resource, and how sure is CrosshairsJS?
+**Question.** Which team wrote the value that crashed another team's code, and how sure is CrosshairsJS?
 
-**Evidence.** The writer, the victim, the resource, and the `causalityStatus`. Only `confirmed` means that the victim read the writer's value in the same chain of calls.
+**Evidence.** The dashboard's incident feed lists each incident with its writer, victim, and `causalityStatus`. Only `confirmed` means that the victim read the writer's value in the same chain of calls.
 
 **Next action.** For `confirmed`, file the ticket with the writer's team. For `correlated`, check the write before you blame it. For `unknown`, run `coverage` to see why.
 
 ```sh
-npx crosshairs incidents
 npx crosshairs explain inc-0045-1be9d91e --ticket
-npx crosshairs impact storage::local::shared:prefs
 ```
 
 See [example `explain` output](/examples#explain-an-incident).
