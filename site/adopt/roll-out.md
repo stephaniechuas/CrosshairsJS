@@ -42,7 +42,7 @@ Version 0.5.0 is not on npm. Build and pack the six packages as [Add CrosshairsJ
 	```
 
 3. Decide who approves sinks that send data off the page. The 0.5.0 default assumes that it is the platform tech lead. That person's name goes in each sink's `approvedBy`.
-4. Run the dev middleware in the shared dev server, and run `npx crosshairs collector` for SIT. [Collect evidence from SIT and UAT](/guide/collect-from-sit-and-uat) has the steps.
+4. Run the dev middleware in the shared dev server. For SIT and UAT, provide a sink behind your auth gateway. [Collect evidence from SIT and UAT](/guide/collect-from-sit-and-uat) has the steps.
 
 ## Choose how loud each rule is at first
 

@@ -2,7 +2,7 @@
 
 The CrosshairsJS CLI. It reads the `.crosshairs/` store and answers, offline: what broke and why (`explain`), who owns a resource (`impact`, `map`), what each team should fix across many sessions (`report`, `compliance`, `dashboard`), and whether a team's build and manifest are set up right (`init`, `doctor`, `manifest --check`). Every command has `--json` (`cliSchemaVersion 2`, `schemas/cli.schema.json`).
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.0. No command calls an LLM or sends anything anywhere, except `collector` (listens) and `request` (fetches from a collector you name).
+Part of [CrosshairsJS](../../README.md). Version 0.5.0. No command calls an LLM or sends anything anywhere, except `request`, which reads from a sink that you name.
 
 ## Install
 
@@ -35,8 +35,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match `approved.read` and `approved.write`? |
 | `npx crosshairs init --mfe M --team T` | Writes a `crosshairs.manifest.json` and prints the build plugin setup. |
 | `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. |
-| `npx crosshairs collector [--port 4199] [--allow-origin URL]` | Runs a hosted persistence sink and dashboard for SIT or UAT. |
-| `npx crosshairs request --from <collector URL>` | Copies a collector's store into `--dir` for offline queries. |
+| `npx crosshairs request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir` for offline queries. Sends `CROSSHAIRS_TOKEN`, if set, as a bearer token. |
 | `npx crosshairs reset --yes` | Deletes the artifacts in `--dir`. |
 
 ### Report facts, not status

@@ -323,6 +323,45 @@ describe('transport and egress (§5, §8)', () => {
     expect(bodies[0]).not.toContain('new');
     expect(JSON.parse(bodies[0]).trail[0]).toEqual({ resource: 'storage::local::x', seq: 1 });
   });
+  it('sends sink headers and credentials, refreshes the token each send, and keeps header values out of the registry', async () => {
+    const inits: any[] = [];
+    const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return new Response('{}'); })));
+    let n = 0;
+    t.register({ name: 'gw', url: '/gw', credentials: 'include', headers: async () => ({ Authorization: `Bearer tok-${++n}`, 'Content-Type': 'text/plain', 'Bad Name': 'x', 'X-Evil': 'a\r\nb' }) });
+    t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    t.enqueue('incident', { a: 2 }, { id: '2', seq: 2, eventCount: 1 });
+    await t.settle(500);
+    expect(inits.map((i) => i.headers.Authorization).sort()).toEqual(['Bearer tok-1', 'Bearer tok-2']);
+    expect(inits[0].headers['content-type']).toBe('application/json');
+    expect(Object.keys(inits[0].headers).sort()).toEqual(['Authorization', 'content-type']);
+    expect(inits[0].credentials).toBe('include');
+    expect(JSON.stringify(t.summary())).not.toContain('tok-');
+  });
+  it('a header function that throws falls back to the last good headers', async () => {
+    const inits: any[] = [];
+    const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return new Response('{}'); })));
+    let fail = false;
+    t.register({ name: 'gw', url: '/gw', headers: () => { if (fail) throw new Error('token service down'); return { Authorization: 'Bearer good' }; } });
+    t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    await t.settle(500);
+    fail = true;
+    t.enqueue('flush', { a: 2 }, { id: '2', seq: 2, eventCount: 1 });
+    await t.settle(500);
+    expect(inits.map((i) => i.headers.Authorization)).toEqual(['Bearer good', 'Bearer good']);
+  });
+  it('the final drain uses fetch keepalive with the headers when a sink has headers, because a beacon cannot carry them', () => {
+    const calls: any[] = [];
+    const beacon = vi.fn(() => true);
+    const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
+    t.register({ name: 'plain', url: '/plain' });
+    t.register({ name: 'gw', url: '/gw', headers: () => ({ Authorization: 'Bearer tok' }) });
+    t.finalDrain('flush', { a: 1 });
+    expect(beacon).toHaveBeenCalledTimes(1);
+    expect((beacon.mock.calls[0] as any)[0]).toBe('/plain/flush');
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe('/gw/flush');
+    expect(calls[0][1]).toMatchObject({ keepalive: true, headers: { Authorization: 'Bearer tok', 'content-type': 'application/json' } });
+  });
   it('bounded queue: the oldest payload is dropped and counted', () => {
     const t = new Transport(deps(vi.fn(() => new Promise(() => undefined))));
     t.register({ name: 'dev', url: '/__crosshairs' });
