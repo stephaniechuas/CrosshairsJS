@@ -22,13 +22,18 @@ flowchart LR
 
 ## Run the collector
 
-Run the collector on a machine that the SIT browsers can reach. List the app's origin with `--allow-origin`.
+The collector is a command in the CLI package, `@crosshairsjs/cli`. Its code is in `packages/cli/src/server.ts`. It runs the dev middleware in a plain Node HTTP server, so it needs only Node and the CLI package.
 
-```sh
-npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
-```
+1. Install the CLI on a machine or container that the SIT browsers can reach, as [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows.
+2. Start the collector. By default, it listens on `127.0.0.1` only, so set `--host` to accept requests from other machines. List the app's origin with `--allow-origin`.
 
-The collector stores sessions under `.crosshairs/` and serves a dashboard on the same port.
+	```sh
+	npx crosshairs collector --host 0.0.0.0 --port 4199 --allow-origin https://sit.example.internal
+	```
+
+	The collector stores sessions in `.crosshairs/` in the current folder, or in the folder that `--dir` names. It serves a dashboard on the same port.
+
+3. If the SIT app is served over HTTPS, put the collector behind your HTTPS proxy. The collector speaks plain HTTP, and browsers block HTTP requests from an HTTPS page.
 
 ## Point the host at the collector
 
@@ -40,7 +45,7 @@ boot({
 	manifests,
 	sinks: [{
 		name: 'sit-collector',
-		url: 'https://sit-collector.example.internal:4199/__crosshairs',
+		url: 'https://sit-collector.example.internal/__crosshairs',
 		optIn: true,
 		approvedBy: 'Platform tech lead name',
 	}],
