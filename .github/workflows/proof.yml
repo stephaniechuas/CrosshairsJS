@@ -1,0 +1,72 @@
+name: Proof
+
+# Runs the Stage 1 proof (typecheck, build, unit tests, Playwright, Experiments 1 and 2, bundle size) on every
+# pull request and push to main. A pushed version tag such as v0.5.0 runs the same proof and, when it passes,
+# creates the GitHub release from that version's CHANGELOG entry, with the proof outputs attached.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proof-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install Chromium for Playwright
+        working-directory: examples/mf-sandbox
+        run: npx playwright install --with-deps chromium
+      - name: Run the proof
+        run: bash scripts/proof-stage1.sh
+      - name: Upload the proof outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: proof-stage1
+          path: docs/proof/stage1/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: proof
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: proof-stage1
+          path: proof
+      - name: Check the tag matches the package version, and take the release notes from the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          pkg="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$pkg" ]; then echo "Tag $TAG doesn't match package.json version $pkg"; exit 1; fi
+          awk -v v="$version" '$0 ~ "^## "v" " {on=1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          if ! grep -q . notes.md; then echo "CHANGELOG.md has no entry for $version"; exit 1; fi
+          (cd proof && zip -qr ../proof-stage1.zip .)
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" proof-stage1.zip --title "CrosshairsJS ${TAG#v}" --notes-file notes.md --verify-tag
