@@ -1,6 +1,6 @@
 {
   "name": "@crosshairsjs/cli",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -25,7 +25,7 @@
   "bin": {
     "crosshairs": "./bin/crosshairs.js"
   },
-  "description": "CrosshairsJS CLI: per-incident (incident, explain, coverage, impact, tail, map), fleet (report, compliance, incidents, journey, diff, status, dashboard), MFE onboarding (init, doctor, manifest --check) and collector workflows over .crosshairs artifacts.",
+  "description": "CrosshairsJS CLI: per-incident (incident, explain, coverage, impact, tail, map), fleet (report, compliance, incidents, journey, diff, status, dashboard), MFE onboarding (init, doctor, manifest --check) and sink workflows over .crosshairs artifacts.",
   "keywords": [
     "crosshairs",
     "crosshairsjs",

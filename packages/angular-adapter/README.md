@@ -2,7 +2,7 @@
 
 The CrosshairsJS adapter template for Angular with Zone.js: an `ErrorHandler` that freezes the first error, mount epochs, `runInMfe` for bootstrap and callbacks, overlay container ownership and DOM-to-component resolution. With `ENABLE_CROSSHAIRS` not `true`, the build plugin swaps it for a no-op entry point.
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.0.
+Part of [CrosshairsJS](../../README.md). Version 0.5.1.
 
 ## Use
 
