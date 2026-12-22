@@ -1,10 +1,11 @@
 import { defineConfig } from 'vitepress';
+import { withMermaid } from 'vitepress-plugin-mermaid';
 
 // GitHub Pages serves a project site under /<repo>/. The Pages workflow passes the real path in DOCS_BASE.
 const base = process.env.DOCS_BASE ?? '/CrosshairsJS/';
 const repo = 'https://github.com/stephaniechuas/CrosshairsJS';
 
-export default defineConfig({
+export default withMermaid(defineConfig({
 	title: 'CrosshairsJS',
 	description: 'Find which micro-frontend changed shared browser state and broke another one.',
 	base,
@@ -36,6 +37,7 @@ export default defineConfig({
 			{ text: 'For tech leads', items: [
 				{ text: 'Decide whether to adopt it', link: '/adopt/evaluate' },
 				{ text: 'Roll it out across teams', link: '/adopt/roll-out' },
+				{ text: 'Govern shared state across teams', link: '/adopt/govern' },
 			] },
 			{ text: 'How it works', items: [
 				{ text: 'Attribution and causality', link: '/concepts/attribution-and-causality' },
@@ -55,4 +57,4 @@ export default defineConfig({
 		search: { provider: 'local' },
 		footer: { message: 'CrosshairsJS 0.5.0. Instrumentation for dev, SIT, and UAT builds only.' },
 	},
-});
+}));

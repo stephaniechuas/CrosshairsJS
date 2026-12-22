@@ -112,6 +112,10 @@ Version 0.5.0 has no command that lists permission requests. To build the backlo
 
 For automation, every command takes `--json`. The output follows `schemas/cli.schema.json`.
 
+## Answer questions about the fleet
+
+Once the teams send evidence, [govern shared state across teams](/adopt/govern) shows how to answer the questions that come up: who owns a contested resource, what a change will break, and what a release changed.
+
 ## Raise the bar
 
 When a team has cleared its backlog, add `crosshairsGate({ mfe })` to its Playwright tests. The gate fails on new Yellow and Red findings that the team's own code writes, and on degraded evidence. Accept known findings with `allowFingerprints` while the team works through them.
