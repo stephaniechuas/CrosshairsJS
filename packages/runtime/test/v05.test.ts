@@ -399,6 +399,15 @@ describe('transport and egress (§5, §8)', () => {
     expect(seen).toEqual(['Bearer old', 'Bearer fresh']);
     expect(refreshed.sinks[0]).toMatchObject({ sent: 1, undelivered: 0 });
   });
+  it('never follows a redirect, so a gateway that sends an expired session to sign-in is an auth failure, not a send', async () => {
+    const inits: any[] = [];
+    const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return { ok: false, status: 0, type: 'opaqueredirect' } as any; })));
+    t.register({ name: 'gw', url: '/gw', headers: { Authorization: 'Bearer old' } });
+    t.enqueue('flush', { a: 1 }, { id: '1', seq: 1, eventCount: 1 });
+    await t.settle(2000);
+    expect(inits[0].redirect).toBe('manual');
+    expect(t.sinks[0]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'auth' });
+  });
   it('the final drain uses async headers cached at registration, and skips a sink that has no token yet', async () => {
     const calls: any[] = [];
     const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: vi.fn(() => true) });

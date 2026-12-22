@@ -5,10 +5,10 @@
 SIT and UAT now send to a sink that the platform provides behind its own HTTPS gateway and auth.
 
 - Sinks take `headers` (an object, or a function called at boot and before each send) and `credentials`, so a sink behind an auth gateway receives the platform's token. The header function has the sink's `timeoutMs` to answer. Header values never reach the registry, the health report or an artifact, and values that fetch would refuse are dropped.
-- A `401` or `403` is a new `auth` error class, retried only when the header function returns a different token.
+- A `401`, a `403` or a redirect is a new `auth` error class, retried only when the header function returns a different token. Sends never follow a redirect.
 - The end-of-session drain uses `fetch` with `keepalive` for a sink with headers or `credentials: 'omit'`, uses headers cached at boot, counts bytes against one 60 KB budget for all sinks, and counts a refused send as undelivered.
 - `crosshairs request` takes `--header "Name: value"` and `--header @file`, reads `CROSSHAIRS_TOKEN`, and sends headers only over HTTPS or to localhost. Errors never echo a header.
-- Dev middleware: `allowHeaders` and `allowCredentials` for a sink on another origin.
+- Dev middleware: `allowHeaders` and `allowCredentials` for a sink on another origin. A post with `Origin: null`, from a sandboxed frame or a local file, is refused unless `allowOrigins` lists `null`.
 - Removed the `crosshairs collector` command.
 
 ## 0.5.0 (21 Dec 2026)

@@ -234,9 +234,12 @@ export class Transport {
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     try {
       const res = await Promise.race([
-        f(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive, ...(credentials ? { credentials } : {}), ...(ctrl ? { signal: ctrl.signal } : {}) }),
+        f(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive, redirect: 'manual', ...(credentials ? { credentials } : {}), ...(ctrl ? { signal: ctrl.signal } : {}) }),
         new Promise<never>((_, rej) => { timer = this.d.setTimeout(() => { timedOut = true; try { ctrl?.abort(); } catch { /* ignore */ } rej(new Error('timeout')); }, timeoutMs); }),
       ]);
+      // A gateway that sends an expired session to its sign-in page answers with a redirect. Following it would turn
+      // the sign-in page's 200 into a false "sent", and could carry the headers to another host.
+      if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) return 'auth';
       if (res.ok) return 'ok';
       if (res.status === 422 || res.status === 400) return 'schema-rejection';
       if (res.status === 413) return 'payload-too-large';
@@ -281,10 +284,10 @@ export class Transport {
       }
       if (!queued && this.d.fetch) {
         try {
-          const p = this.d.fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: true, ...(cfg?.credentials ? { credentials: cfg.credentials } : {}) });
+          const p = this.d.fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: true, redirect: 'manual', ...(cfg?.credentials ? { credentials: cfg.credentials } : {}) });
           // The browser rejects a keepalive request over its budget. Count that as undelivered, not sent.
           void Promise.resolve(p).then((res) => {
-            if (res && res.ok === false) { s.sent--; s.failures++; s.undelivered++; s.lastErrorClass = res.status === 401 || res.status === 403 ? 'auth' : 'http'; }
+            if (res && (res.ok === false || res.type === 'opaqueredirect')) { s.sent--; s.failures++; s.undelivered++; s.lastErrorClass = res.status === 401 || res.status === 403 ? 'auth' : 'http'; }
           }, () => { s.sent--; s.failures++; s.undelivered++; s.lastErrorClass = 'network'; });
           queued = true; method = 'fetch-keepalive';
         } catch { /* ignore */ }
