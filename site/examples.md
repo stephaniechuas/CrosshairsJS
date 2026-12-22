@@ -235,7 +235,7 @@ Contested (several writers)
 # exit code 0
 ```
 
-The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Thick arrows mark writes to the contested resources.
+The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Solid arrows are writes and dotted arrows are reads. Thick arrows are writes to a contested resource.
 
 ```mermaid
 flowchart TB
