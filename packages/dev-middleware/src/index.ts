@@ -18,7 +18,7 @@ export interface MiddlewareOptions {
   onWrite?: (file: string) => void;
   /**
    * Serve persisted artifacts read-only at GET <base>/artifacts (for `crosshairs request` and the dashboard).
-   * Off by default: serving artifacts is egress, so a hosted collector opts in explicitly.
+   * Off by default: serving artifacts is egress, so a sink that `crosshairs request` reads from opts in explicitly.
    */
   serveArtifacts?: boolean;
   /** Origins allowed to POST cross-origin (CORS). Default: none (same-origin only). */

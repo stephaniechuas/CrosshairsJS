@@ -52,7 +52,7 @@ Each micro-frontend team does three things:
 - Keep a `crosshairs.manifest.json` that lists the shared resources it reads and writes.
 - Wrap its root in the adapter for its framework.
 
-The platform team owns the host. The host boots the collector, sets the policy, and runs the dev middleware or a hosted collector. `npx crosshairs init` writes a team's first manifest, and `npx crosshairs doctor` checks the team's build before it ships.
+The platform team owns the host. The host boots the collector, sets the policy, runs the dev middleware in dev, and provides a sink for SIT and UAT. `npx crosshairs init` writes a team's first manifest, and `npx crosshairs doctor` checks the team's build before it ships.
 
 A remote that ships without the build plugin still loads. CrosshairsJS reports it as an `unstamped-remote` finding for the platform team, so adoption gaps are visible instead of silent.
 
@@ -62,7 +62,7 @@ A remote that ships without the build plugin still loads. CrosshairsJS reports i
 - In dev, the buffer keeps redacted previews of values, up to 120 characters, so that `explain` can show what changed.
 - In SIT and UAT, the buffer keeps keys and types only. A SIT tab can opt in to previews with `?crosshairs-previews=1`. UAT ignores that opt-in.
 - A sink with `dataClass: 'metadata'` gets no values at all.
-- No CLI command calls an LLM or sends data anywhere, except `collector`, which listens, and `request`, which reads from a collector that you name.
+- No CLI command calls an LLM or sends data anywhere, except `request`, which reads from a sink that you name.
 
 ## Browser support
 

@@ -17,7 +17,7 @@ app.use(crosshairsDevMiddleware({ dir: '.crosshairs' }));
 | `validate` | `true` | Rejects a body that doesn't match the schemas after migration. The response is `422`. |
 | `maxBytes` | 5 MB | Rejects a larger body. |
 | `allowOrigins` | `[]` | Origins that may post from another origin. Same origin only by default. |
-| `serveArtifacts` | `false` | Serves the store read-only for `crosshairs request` and the dashboard. Serving the store is egress, so a hosted collector opts in. |
+| `serveArtifacts` | `false` | Serves the store read-only for `crosshairs request` and the dashboard. Serving the store is egress, so a sink that `crosshairs request` reads from opts in. |
 | `retain` | `500` | Session files kept per instance. The oldest are deleted first. |
 
 ## Routes
