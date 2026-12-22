@@ -1,0 +1,86 @@
+# CLI
+
+`@crosshairsjs/cli` reads the `.crosshairs/` store and answers offline. Install it in the workspace, then run it as `npx crosshairs`. Outside a workspace that has it, run `npx @crosshairsjs/cli`, because a package named `crosshairs` on npm is a different package.
+
+The [example output](/examples) shows what most commands print.
+
+No command calls an LLM or sends data anywhere, except `collector`, which listens, and `request`, which reads from a collector that you name.
+
+## Per incident
+
+| Command | Output |
+|---|---|
+| `incident [latest\|<id>]` | The frozen first-error incident, with its `causalityStatus` and the last events before the error. |
+| `explain [latest\|<id>] [--ticket]` | What happened, who wrote the value, who crashed, and where to fix, with file and line. `--ticket` prints a ticket. |
+| `explain --cards` | The current Yellow and Info cards, when nothing crashed. |
+| `coverage [latest\|<id>]` | Why attribution failed for the incident, by cause. |
+| `tail [-n N]` | The last N trail events, with the count of evicted and lost events. |
+| `impact <target> [--depth N] [--no-ownership]` | The readers and writers around a resource, function, or micro-frontend. Depth 2 by default, 6 at most. |
+| `map` | Which micro-frontend reads and writes each resource, and which resources have several writers. |
+
+## Across sessions
+
+| Command | Output |
+|---|---|
+| `report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team. `--all` adds `correlated` Red records and `observe` rules. |
+| `compliance` | Remotes that are unstamped or stale, missing manifests, and seams that aren't fully active. |
+| `incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incidents, filtered. |
+| `journey <journeyId>` | Everything recorded under one journey, across sessions. |
+| `diff <a.json> <b.json>` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. |
+| `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
+| `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. |
+| `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
+
+## For micro-frontend teams
+
+| Command | Output |
+|---|---|
+| `init --mfe M --team T [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. |
+| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. |
+| `manifest --check [--mfe M]` | Checks the observed reads and writes against `approved.read` and `approved.write`. |
+
+## Hosted SIT and UAT
+
+| Command | Output |
+|---|---|
+| `collector [--port 4199] [--host 127.0.0.1] [--allow-origin URL]` | Runs a sink and a dashboard. `--allow-origin` can repeat. |
+| `request --from <collector URL>` | Copies a collector's store into `--dir`. |
+| `reset --yes` | Deletes the artifacts in `--dir`. |
+
+## Options
+
+| Option | Description |
+|---|---|
+| `--dir <path>` | The store folder. The default is `./.crosshairs`. |
+| `--json` | JSON output, `cliSchemaVersion 2`. `explain --json` follows `schemas/explain.schema.json`. Every other command follows `schemas/cli.schema.json`. |
+| `--manifests <dir>` | Where to look for `crosshairs.manifest.json` files. The default is the current folder. |
+| `--strict` | Exit with `5` when the evidence is degraded. |
+| `--no-also-affected` | `explain` only. Leaves out readers that haven't failed yet. |
+| `--no-ownership` | `impact` only. Leaves out the edges from a micro-frontend to everything it owns. |
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Done. |
+| `1` | No artifact found, or `impact` matched nothing. |
+| `2` | A usage error, or a missing confirmation such as `reset --yes`. |
+| `3` | `explain` found an incident whose `causalityStatus` is `unknown`. |
+| `4` | A check failed: `manifest --check` or `doctor`. |
+| `5` | The evidence is degraded and `--strict` was passed. |
+
+## Report fields
+
+`report` states what it observed. It never decides whether a finding is fixed.
+
+| Field | Meaning |
+|---|---|
+| `firstSeen`, `lastSeen` | The session and sequence where the finding was first and last recorded. |
+| `sessions`, `occurrences` | The number of stored sessions with the finding, and the total count. |
+| `lastSeenBuildId` | The writer's `buildId` in the session where the finding was last seen. |
+| `latestBuildId` | The writer's `buildId` in its newest stored session. |
+| `seenInLatestSession` | Whether the finding is in the writer's newest stored session. |
+
+## Older artifacts
+
+The CLI migrates 0.2.0 artifacts, `schemaVersion 1`, as it reads them. It refuses an artifact with a newer schema and prints a message.
