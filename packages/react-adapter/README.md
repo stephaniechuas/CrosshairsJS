@@ -2,7 +2,7 @@
 
 The CrosshairsJS adapter for React 18 and 19: a per-MFE `<Profiler>` and mount epoch (`MfeProfilerBoundary`), a first-error freeze with component stack (`CrosshairsBoundary`), and owner-fiber and DOM-to-component resolution so a write or crash names the component that did it. With `ENABLE_CROSSHAIRS` not `true`, the build plugin swaps it for a no-op entry point.
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.1.
+Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
 ## Use
 

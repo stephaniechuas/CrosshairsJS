@@ -2,7 +2,7 @@
 
 The CrosshairsJS build plugin (unplugin). At compile time it stamps every function it wraps with who owns it (`mfe`, `ownerTeam`, `buildId`, `file`, `line`, `symbol`, `enclosingComponent`) and wraps async scheduling so attribution survives `setTimeout`, promises and event handlers. With `ENABLE_CROSSHAIRS` not `true`, it compiles to nothing.
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.1.
+Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
 ## Install
 

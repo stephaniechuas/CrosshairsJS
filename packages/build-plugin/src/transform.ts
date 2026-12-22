@@ -16,7 +16,7 @@ export interface TransformOptions {
 type Node = any;
 
 /** Build-plugin release and the stamp format it writes (see @crosshairsjs/runtime version contract). */
-export const PLUGIN_VERSION = '0.5.1';
+export const PLUGIN_VERSION = '0.5.0';
 export const STAMP_FORMAT_VERSION = 1;
 
 const SCHEDULERS = new Set(['setTimeout', 'setInterval', 'queueMicrotask', 'requestAnimationFrame']);

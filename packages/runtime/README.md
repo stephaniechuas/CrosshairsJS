@@ -2,7 +2,7 @@
 
 The browser collector for CrosshairsJS: pre-mount boot, seam hooks, governance cards, causality, the identity envelope, the collector health report, flush lifecycle, registries and the kill switch. Dev, SIT and (with an approved sink) UAT builds only; compiled out when `ENABLE_CROSSHAIRS` is not `true`.
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.1.
+Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
 ## Install and boot
 

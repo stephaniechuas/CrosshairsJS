@@ -4,7 +4,7 @@
  */
 
 /** Runtime / package release. */
-export const RUNTIME_VERSION = '0.5.1';
+export const RUNTIME_VERSION = '0.5.0';
 
 /** latest.json and incident artifacts. 1 = 0.1.x/0.2.0 (150-event trail, no envelope); 2 = 0.5.0. */
 export const ARTIFACT_SCHEMA_VERSION = 2 as const;
