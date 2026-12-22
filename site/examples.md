@@ -235,71 +235,38 @@ Contested (several writers)
 # exit code 0
 ```
 
-The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Thick arrows mark writes to the contested resources.
+The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the resources that more than one team uses. Thick red arrows are writes to a contested resource, and grey arrows are other writes. Each team box lists, by short name, the resources that only that team uses.
 
 ```mermaid
-flowchart LR
-	subgraph Teams["Ownership map · s-97b687f2fc3b3898"]
-		direction LR
-		subgraph Host["host · team-platform · host-2026.12.20"]
-			H["host"]
-		end
-		subgraph RA["remote-angular · team-checkout · build unknown"]
-			RA_N["remote-angular"]
-		end
-		subgraph RR["remote-react · team-cart · build unknown"]
-			RR_N["remote-react"]
-		end
-		subgraph RW["remote-wishlist · team-wishlist · wl-2026.12.20"]
-			RW_N["remote-wishlist"]
-		end
-	end
+%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 160, "wrappingWidth": 320}}}%%
+flowchart TB
+	H["<b>host</b><br/>team-platform<br/><small>also writes --surface<br/>and __SHARED_THEME__</small>"]
+	RR["<b>remote-react</b><br/>team-cart<br/><small>uses no other<br/>resources</small>"]
+	RW["<b>remote-wishlist</b><br/>team-wishlist<br/><small>also writes rr:cart, __CART_COUNT__<br/>also reads rr:cart, wl:items</small>"]
+	RA["<b>remote-angular</b><br/>team-checkout<br/><small>also writes --ra-accent<br/>and remote-angular::button</small>"]
 
-	subgraph Shared["Shared resources"]
-		direction TB
-		subgraph Contested["Contested: several writers"]
-			BRAND["css-var::--brand-color"]
-			RR_ACC["css-var::--rr-accent"]
-		end
-		subgraph Other["Other resources"]
-			SURFACE["css-var::--surface"]
-			MSG["message::MessagePort"]
-			WIN_THEME["win::__SHARED_THEME__"]
-			RA_BTN["css-rule::remote-angular::button"]
-			RA_ACC["css-var::--ra-accent"]
-			PREFS["storage::local::shared:prefs"]
-			RR_CART["storage::local::rr:cart"]
-			WIN_CART["win::__CART_COUNT__"]
-			WL_ITEMS["storage::local::wl:items"]
-		end
-	end
+	BRAND["css-var::--brand-color<br/><small>contested</small>"]
+	MSG["message::MessagePort"]
+	RRACC["css-var::--rr-accent<br/><small>contested</small>"]
+	PREFS["storage::local::shared:prefs<br/><small>read by remote-angular,<br/>remote-react, remote-wishlist</small>"]
 
-	H ==>|writes| BRAND
-	H -->|writes| SURFACE
-	H -->|writes| MSG
-	H -->|writes| WIN_THEME
+	H ==> BRAND
+	H --> MSG
+	RR ==> BRAND
+	RR --> MSG
+	RR ==> RRACC
+	RW --> MSG
+	RW ==> RRACC
+	RA --> PREFS
 
-	RA_N -->|writes| RA_BTN
-	RA_N -->|writes| RA_ACC
-	RA_N -->|writes| PREFS
-
-	RR_N ==>|writes| BRAND
-	RR_N ==>|writes| RR_ACC
-	RR_N -->|writes| MSG
-
-	RW_N ==>|writes| RR_ACC
-	RW_N -->|writes| MSG
-	RW_N -->|writes| RR_CART
-	RW_N -->|writes| WIN_CART
-
-	RA_N -.->|reads| PREFS
-	RR_N -.->|reads| PREFS
-	RW_N -.->|reads| RR_CART
-	RW_N -.->|reads| PREFS
-	RW_N -.->|reads| WL_ITEMS
-
+	classDef team fill:#eff6ff,stroke:#3b82f6,color:#1e3a8a
+	classDef res fill:#ffffff,stroke:#94a3b8,color:#0f172a
 	classDef contested fill:#fff1f2,stroke:#e11d48,stroke-width:2px,color:#881337
-	class BRAND,RR_ACC contested
+	class H,RA,RR,RW team
+	class MSG,PREFS res
+	class BRAND,RRACC contested
+	linkStyle 0,2,4,6 stroke:#e11d48,stroke-width:3px
+	linkStyle 1,3,5,7 stroke:#64748b
 ```
 
 `map` counts several writers as contested only on storage, cache, window globals, and CSS. That is why it doesn't list `message::MessagePort`, though three micro-frontends send on it.

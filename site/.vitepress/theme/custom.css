@@ -1,0 +1,5 @@
+/* Mermaid measures node labels before the page styles apply. Match its line height so labels don't get clipped. */
+.vp-doc .mermaid p {
+	margin: 0;
+	line-height: 1.5;
+}
