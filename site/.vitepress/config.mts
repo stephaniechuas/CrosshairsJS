@@ -11,6 +11,30 @@ export default withMermaid(defineConfig({
 	base,
 	cleanUrls: true,
 	lastUpdated: false,
+	mermaid: {
+		startOnLoad: false,
+		theme: 'base',
+		themeVariables: {
+			fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
+			fontSize: '16px',
+			primaryColor: '#eef4ff',
+			primaryTextColor: '#182230',
+			primaryBorderColor: '#8496b0',
+			lineColor: '#64748b',
+			secondaryColor: '#f1f5f9',
+			tertiaryColor: '#ffffff',
+			clusterBkg: '#f8fafc',
+			clusterBorder: '#cbd5e1',
+			edgeLabelBackground: '#ffffff',
+		},
+		flowchart: {
+			htmlLabels: true,
+			curve: 'basis',
+			nodeSpacing: 48,
+			rankSpacing: 72,
+			padding: 14,
+		},
+	},
 	themeConfig: {
 		nav: [
 			{ text: 'Developers', link: '/guide/add-to-your-app' },

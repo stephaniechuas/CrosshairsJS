@@ -1,0 +1,129 @@
+.vp-doc .mermaid {
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow: auto;
+	padding: 1rem;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 0.75rem;
+	background: var(--vp-c-bg-soft);
+}
+
+.vp-doc .mermaid svg {
+	display: block;
+	max-width: 100%;
+	margin-inline: auto;
+}
+
+.vp-doc .mermaid-controls {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 0.4rem;
+	width: max-content;
+	max-width: 100%;
+	margin: 0 0 0.75rem auto;
+	padding: 0.3rem;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 0.6rem;
+	background: var(--vp-c-bg);
+}
+
+.vp-doc .mermaid-controls button {
+	min-width: 2rem;
+	min-height: 2rem;
+	padding: 0.25rem 0.55rem;
+	border: 1px solid var(--vp-c-divider);
+	border-radius: 0.4rem;
+	background: var(--vp-c-bg-soft);
+	color: var(--vp-c-text-1);
+	font: inherit;
+	cursor: pointer;
+}
+
+.vp-doc .mermaid-controls button:focus-visible {
+	outline: 2px solid var(--vp-c-brand-1);
+	outline-offset: 2px;
+}
+
+.vp-doc .mermaid-controls button:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.vp-doc .mermaid-controls .mermaid-fullscreen-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.25rem;
+}
+
+.vp-doc .mermaid-fullscreen-button svg {
+	display: block;
+}
+
+.vp-doc .mermaid-zoom-level {
+	min-width: 3.25rem;
+	padding: 0.25rem;
+	border-color: transparent !important;
+	background: transparent !important;
+	color: var(--vp-c-text-2);
+	font-size: 0.8rem;
+	text-align: center;
+}
+
+.vp-doc .mermaid-controls .mermaid-zoom-level:disabled {
+	cursor: default;
+	opacity: 1;
+}
+
+.vp-doc .mermaid-controls .mermaid-zoom-level:not(:disabled) {
+	cursor: pointer;
+}
+
+.vp-doc .mermaid-controls .mermaid-zoom-level:not(:disabled):hover {
+	border-color: var(--vp-c-divider) !important;
+	background: var(--vp-c-bg-soft) !important;
+	color: var(--vp-c-text-1);
+}
+
+.vp-doc .mermaid-controls-status {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	clip-path: inset(50%);
+}
+
+.vp-doc .mermaid-controls-status.is-visible {
+	position: static;
+	width: auto;
+	height: auto;
+	overflow: visible;
+	color: var(--vp-c-danger-1);
+	clip: auto;
+	white-space: normal;
+	clip-path: none;
+}
+
+.vp-doc .mermaid.is-zoomed svg {
+	cursor: grab;
+	touch-action: none;
+}
+
+.vp-doc .mermaid:fullscreen {
+	width: 100vw;
+	height: 100vh;
+	padding: 1rem;
+	border: 0;
+	border-radius: 0;
+	background: var(--vp-c-bg);
+}
+
+.vp-doc .mermaid:fullscreen svg {
+	max-width: 100%;
+}
