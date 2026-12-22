@@ -1,6 +1,28 @@
 # Roll out CrosshairsJS across teams
 
-This guide is for the platform team that owns the Module Federation host. It takes CrosshairsJS from one host to every micro-frontend team, with findings that go to the right team's backlog.
+This guide is for the platform team that owns the Module Federation host. The rollout has seven steps:
+
+```mermaid
+flowchart TB
+	subgraph Platform["Platform team"]
+		direction LR
+		A["Publish the packages<br/><small>internal npm registry</small>"]
+		B["Set up the host<br/><small>boot, platform team, sink approver</small>"]
+		C["Choose rule modes<br/><small>observe, warn, report</small>"]
+		A --> B --> C
+	end
+	subgraph Teams["Each MFE team"]
+		D["Onboard<br/><small>init, build plugin, doctor in CI</small>"]
+	end
+	subgraph Ongoing["Every week"]
+		direction LR
+		E["Track adoption<br/><small>compliance, dashboard</small>"]
+		F["Send findings to backlogs<br/><small>report --ticket</small>"]
+		G["Raise the bar<br/><small>crosshairsGate in Playwright</small>"]
+		E --> F --> G
+	end
+	C --> D --> E
+```
 
 ## Make the packages available
 

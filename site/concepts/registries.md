@@ -1,6 +1,6 @@
 # Registries and extension points
 
-The runtime keeps its configuration in registries. A registry records what the runtime accepted, what it rejected, and which version of each part is in use. This page explains each registry and where you can extend CrosshairsJS.
+The runtime keeps its configuration in registries. A registry records what the runtime accepted, what it rejected, and which version of each part is in use.
 
 ## See the registries
 
@@ -32,6 +32,21 @@ Each registry checks what it receives. An invalid manifest goes to `contracts.er
 ## Where you can extend CrosshairsJS
 
 Version 0.5.0 has two extension points. Everything else is configuration that the host passes to `boot()`.
+
+```mermaid
+flowchart LR
+	BP["Build plugin stamps"]
+	BO["boot() options<br/><small>manifests, policy, sinks, redaction, budgets</small>"]
+	AD["registerAdapter()<br/><small>input extension point</small>"]
+	REG["Registries<br/><small>registries() or status --json</small>"]
+	SK["Sinks<br/><small>output extension point</small>"]
+	BP --> REG
+	BO --> REG
+	AD --> REG
+	REG --> SK
+	classDef ext fill:#e3f2fd,stroke:#a8c7fa,color:#0b2a4a
+	class AD,SK ext
+```
 
 ### Input: framework adapters
 

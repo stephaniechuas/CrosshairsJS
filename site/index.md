@@ -23,13 +23,21 @@ features:
     details: The collector sends data to your dev server or to a collector you run. A sink on another origin stays blocked until a named person approves it.
 ---
 
-## Who this site is for
+## How it works
 
-A micro-frontend, or MFE, is a part of a page that one team builds and deploys on its own. CrosshairsJS is for apps that load several MFEs through Module Federation, where one MFE can change `localStorage`, a window global, a CSS variable, or a cache entry that another MFE depends on.
+```mermaid
+flowchart LR
+	BP["Build plugin<br/><small>stamps each function with its MFE, team, file, and line</small>"]
+	RT["Runtime<br/><small>records reads and writes on shared state</small>"]
+	MW["Dev server or collector<br/><small>keeps sessions and incidents</small>"]
+	CLI["CLI<br/><small>explain, report, map</small>"]
+	Who["Developers, tech leads,<br/>and coding agents"]
+	BP --> RT --> MW --> CLI --> Who
+```
 
-- **Developers** add the build plugin and the runtime, then use the CLI to find the cause of a crash. Start with [the sandbox tutorial](/tutorial/trace-a-crash), then [add CrosshairsJS to your app](/guide/add-to-your-app).
-- **Tech leads** decide whether to adopt CrosshairsJS and how to roll it out across teams. Start with [decide whether to adopt it](/adopt/evaluate).
+A micro-frontend, or MFE, is a part of a page that one team builds and deploys. When one MFE changes `localStorage`, a window global, a CSS variable, or a cache entry that another MFE reads, CrosshairsJS records both sides.
 
-To see what the CLI tells you before you install anything, read the [example output](/examples).
+- **Developers.** Start with [the sandbox tutorial](/tutorial/trace-a-crash), then [add CrosshairsJS to your app](/guide/add-to-your-app).
+- **Tech leads.** Start with [decide whether to adopt it](/adopt/evaluate).
 
-Version 0.5.0 is not published to npm yet. [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows how to install it from the repository.
+The [example output](/examples) shows what the CLI prints. Version 0.5.0 is not on npm yet, so [install it from the repository](/guide/add-to-your-app#install-the-packages).

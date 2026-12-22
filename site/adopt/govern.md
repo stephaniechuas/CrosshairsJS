@@ -1,8 +1,30 @@
 # Govern shared state across teams
 
-Use this guide when you lead the platform or several micro-frontend teams and need to answer questions about the fleet as a whole. Each scenario gives the question, the evidence to inspect, the next action, and the command.
+Use this guide to answer questions about the whole fleet. Each scenario gives the question, the evidence, the next action, and the command.
 
-Run the commands from a folder that holds a store with several sessions, such as a copy of the SIT store. [Collect evidence from SIT and UAT](/guide/collect-from-sit-and-uat#query-the-store-from-your-machine) shows how to copy it. `report`, `compliance`, `incidents`, `journey`, and `manifest --check` read every stored session. `map`, `impact`, `status`, and `artifacts` read the newest snapshot only.
+```mermaid
+flowchart LR
+	M["map<br/><small>who reads and writes</small>"]
+	I["impact<br/><small>who a change affects</small>"]
+	MC["manifest --check<br/><small>contract drift</small>"]
+	INC["incidents and explain<br/><small>crashes across teams</small>"]
+	D["diff<br/><small>one release against another</small>"]
+	R["report<br/><small>findings by team</small>"]
+	T["report --ticket<br/><small>each team's backlog</small>"]
+	M --> I
+	M --> MC
+	I --> R
+	MC --> R
+	D --> R
+	INC --> T
+	R --> T
+```
+
+Run the commands in a folder that holds a store with several sessions, such as a [copy of the SIT store](/guide/collect-from-sit-and-uat#query-the-store-from-your-machine).
+
+| Reads every stored session | Reads the newest snapshot only |
+|---|---|
+| `report`, `compliance`, `incidents`, `journey`, `manifest --check` | `map`, `impact`, `status`, `artifacts` |
 
 ## Map reads and writes
 

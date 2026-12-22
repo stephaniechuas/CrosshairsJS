@@ -235,7 +235,11 @@ Contested (several writers)
 # exit code 0
 ```
 
-The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Solid arrows are writes and dotted arrows are reads. Thick arrows are writes to a contested resource.
+The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map.
+
+::: tip How to read the diagram
+Solid arrows are writes. Dotted arrows are reads. Thick arrows are writes to a contested resource.
+:::
 
 ```mermaid
 flowchart TB

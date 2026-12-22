@@ -1,20 +1,39 @@
 # Gate a build in CI
 
-Use this guide to fail a micro-frontend's pipeline when its build is set up wrong or when its own code raises a finding. A gate on one team's findings never fails on another team's findings.
+CrosshairsJS never blocks app code. The runtime only records what each micro-frontend does. To stop a change before it merges, add the checks on this page to a micro-frontend's pipeline. Each check fails the pipeline step with a non-zero exit code or a failed test.
 
-## Check the build output
+| Check | What it catches | When to run it |
+|---|---|---|
+| `crosshairs doctor` | A build that ships without stamps or a manifest, or with a plugin version that doesn't match the runtime | After the build step |
+| `crosshairs manifest --check` | Reads and writes of shared state that the manifest doesn't approve | After the tests store sessions |
+| `crosshairsGate` | New Yellow and Red findings from the team's own code | In each Playwright test |
+| `--strict` | Evidence too degraded to trust | On any CLI step |
 
-Run `doctor` after the build step, with `ENABLE_CROSSHAIRS=true` set for the build:
+A gate on one team's findings never fails on another team's findings.
+
+## Catch a build without stamps or a manifest
+
+A remote that ships without stamps still loads, but CrosshairsJS can't name its functions. Run `doctor` after the build step, with `ENABLE_CROSSHAIRS=true` set for the build:
 
 ```sh
 npx crosshairs doctor --mfe remote-search --dist dist
 ```
 
-`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, or when the plugin version doesn't match the runtime. It reads the built files, so it works on minified output. See [example `doctor` output](/examples#check-the-build-output).
+A build that passes prints an `ok` line for each check. This excerpt shows three of them:
 
-## Check the observed reads and writes against the manifest
+```text
+$ npx crosshairs doctor --mfe remote-react --manifests remote-react --dist dist-sit/remote-react
+Doctor for remote-react: OK
+  ok   manifest present: found for remote-react
+  ok   stamps in build output: stamp format 1, plugin 0.5.0 in ./dist-sit/remote-react
+  ok   plugin up to date: plugin 0.5.0, runtime 0.5.0
+```
 
-After a test run that stored sessions in `.crosshairs/`, run:
+`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, or when the plugin version doesn't match the runtime. It reads the built files, so it works on minified output. The [example output](/examples#check-the-build-output) shows every line.
+
+## Catch reads and writes that the manifest doesn't approve
+
+The manifest is the team's contract for shared state. When code drifts from it, other teams lose track of who writes what. After a test run that stored sessions in `.crosshairs/`, run:
 
 ```sh
 npx crosshairs manifest --check --mfe remote-search
@@ -22,7 +41,10 @@ npx crosshairs manifest --check --mfe remote-search
 
 It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't approve. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
 
-## Fail on the team's own findings in Playwright
+## Catch new findings from your own code
+
+The gate fails a Playwright test when the team's own code raises a Yellow or Red finding, such as an overwrite of a value that another team wrote.
+
 
 1. Read the snapshot at the end of each test and pass it to `crosshairsGate`:
 
@@ -52,9 +74,9 @@ It exits with `4` when the micro-frontend read or wrote a resource that its mani
 
 In a SIT build, the collector starts only when the tab opts in. Open the page with `?crosshairs=1` in the test.
 
-## Fail on degraded evidence in CLI steps
+## Catch degraded evidence
 
-Add `--strict` to a CLI command to make it exit with `5` when the evidence is degraded:
+A check that passed on degraded evidence may have missed a finding. Add `--strict` to a CLI command to make it exit with `5` when the evidence is degraded:
 
 ```sh
 npx crosshairs report --writer remote-search --strict

@@ -47,6 +47,8 @@ Wrap the adapter in `if (__CROSSHAIRS_ENABLED__)` so that a disabled build carri
 
 ## Receive evidence in your own service
 
+In SIT and UAT, no dev server stores the evidence, and the browser keeps only the latest 512 events. Send them to a service that you already run, such as a telemetry or logging service, when you don't want to run `npx crosshairs collector`.
+
 1. Serve two routes under one base URL:
 
 	| Route | Body |

@@ -2,6 +2,19 @@
 
 Use this guide when one micro-frontend crashes and you suspect that another one changed shared state. Run the commands from the folder that holds `.crosshairs/`, or pass `--dir <path>`. The [example output](/examples#debug-a-crash) shows what each command prints for a real crash.
 
+```mermaid
+flowchart TB
+	E["npx crosshairs explain latest"]
+	S{"causalityStatus"}
+	T["File it with the writer's team<br/><small>explain latest --ticket</small>"]
+	C["Check the write before you blame it<br/><small>tail -n 30</small>"]
+	U["See why no owner was found<br/><small>coverage latest</small>"]
+	E --> S
+	S -->|confirmed| T
+	S -->|correlated| C
+	S -->|unknown| U
+```
+
 ## Get the evidence onto disk
 
 The collector sends the first error of a page load to the sink as an incident. You don't need to do anything for a crash.

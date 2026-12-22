@@ -66,7 +66,7 @@ export default withMermaid(defineConfig({
 			{ text: 'Tech leads', link: '/adopt/evaluate' },
 			{ text: 'Examples', link: '/examples' },
 			{ text: 'Reference', link: '/reference/cli' },
-			{ text: '0.5.0', link: `${repo}/blob/release-0.5.0/CHANGELOG.md` },
+			{ text: '0.5.0', link: `${repo}/blob/main/CHANGELOG.md` },
 		],
 		sidebar: [
 			{ text: 'Start here', items: [
@@ -100,6 +100,7 @@ export default withMermaid(defineConfig({
 				{ text: 'Finding artifacts', link: '/reference/artifacts' },
 				{ text: 'CLI', link: '/reference/cli' },
 				{ text: 'Dev middleware', link: '/reference/dev-middleware' },
+				{ text: 'Defaults and limits', link: '/reference/defaults-and-limits' },
 			] },
 		],
 		socialLinks: [{ icon: 'github', link: repo }],

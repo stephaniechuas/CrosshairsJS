@@ -26,16 +26,32 @@ The hooks keep the original function's name, length, return value, and `this` bi
 
 ## Each owner has a confidence tier
 
-| Tier | Meaning |
-|---|---|
-| `exact` | A stamped function from the micro-frontend was on the call stack. |
-| `inherited` | The code ran in a callback that a stamped function scheduled, and the micro-frontend was still mounted. |
-| `recovered` | The owner came from a weaker source: the React owner fiber, the DOM element of the event, or a callback that ran after its micro-frontend unmounted or after a route change. |
-| `unknown` | CrosshairsJS found no owner. |
+The runtime tries each source in order and keeps the first that answers:
+
+```mermaid
+flowchart TB
+	S["Is a stamped function from the MFE on the call stack?"]
+	A["Did a stamped function schedule this callback while its MFE was mounted?"]
+	R["Does the React owner fiber, the event's DOM element, or the scheduling MFE give an owner?"]
+	EX["exact"]
+	IN["inherited"]
+	RE["recovered"]
+	UN["unknown, with a cause"]
+	S -->|Yes| EX
+	S -->|No| A
+	A -->|Yes| IN
+	A -->|No| R
+	R -->|Yes| RE
+	R -->|No| UN
+	classDef tier fill:#e3f2fd,stroke:#a8c7fa,color:#0b2a4a
+	classDef question fill:#ffffff,stroke:#dadce0,color:#1f2937
+	class EX,IN,RE,UN tier
+	class S,A,R question
+```
 
 An `unknown` owner always comes with a cause, such as `untagged-mfe`, `async-boundary`, `zone`, `third-party-script`, or `unattributed-stylesheet`. `crosshairs coverage` prints the cause and a lead for each one.
 
-Some surfaces can't be seen at all: closed shadow roots, cross-origin stylesheets, and native `async/await` continuations. CrosshairsJS lists these under `coverage.limitations`. They are never findings.
+Some APIs can't be seen at all: closed shadow roots, cross-origin stylesheets, and native `async/await` continuations. CrosshairsJS lists these under `coverage.limitations`. They are never findings.
 
 ## Cards rate each finding
 
@@ -49,11 +65,26 @@ Each finding has a fingerprint made from the rule, the resource, the writer micr
 
 ## Causality has three states
 
-When an error happens, the runtime freezes the first one as an incident and decides its `causalityStatus`:
+When an error happens, the runtime freezes the first one as an incident and decides its `causalityStatus`. The chain of calls includes callbacks that the code scheduled.
 
-- `confirmed`: in the error's chain of calls, the crashing micro-frontend read a resource whose value came from a Yellow write by a different micro-frontend. The chain includes callbacks that the code scheduled.
-- `correlated`: a Yellow write came before the error, but the crashing code didn't read it.
-- `unknown`: no Yellow write came before the error.
+```mermaid
+flowchart TB
+	E["The first error in an MFE"]
+	Q1["Did a Yellow write by another MFE come before the error?"]
+	Q2["Did the crashing MFE read that value in the error's chain of calls?"]
+	U["unknown"]
+	C["correlated<br/><small>Red record, not enforceable</small>"]
+	F["confirmed<br/><small>Red record and a ticket for the writer's team</small>"]
+	E --> Q1
+	Q1 -->|No| U
+	Q1 -->|Yes| Q2
+	Q2 -->|No| C
+	Q2 -->|Yes| F
+	classDef contested fill:#fde7e9,stroke:#f28b96,color:#7a1020
+	classDef question fill:#ffffff,stroke:#dadce0,color:#1f2937
+	class F contested
+	class Q1,Q2 question
+```
 
 Every error that follows a Yellow write gets a Red record. Only a `confirmed` Red record is enforceable. It counts in the Red total and becomes a ticket for the writer's team. A `correlated` record stays in the evidence so that you can judge it, and `crosshairs report` hides it unless you pass `--all`.
 

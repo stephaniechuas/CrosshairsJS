@@ -16,13 +16,7 @@ The sandbox is a React host that loads three remotes through Module Federation. 
 	pnpm install
 	```
 
-2. If version 0.5.0 is not merged into `main` yet, check out its branch:
-
-	```sh
-	git checkout release-0.5.0
-	```
-
-3. Build the packages and the sandbox's dev build:
+2. Build the packages and the sandbox's dev build:
 
 	```sh
 	pnpm build
@@ -31,7 +25,7 @@ The sandbox is a React host that loads three remotes through Module Federation. 
 
 	The last line of output is `built 5 apps with Rsbuild into dist-on (ENABLE_CROSSHAIRS=true)`.
 
-4. Start the sandbox servers:
+3. Start the sandbox servers:
 
 	```sh
 	pnpm --filter mf-sandbox serve
@@ -47,6 +41,21 @@ The sandbox is a React host that loads three remotes through Module Federation. 
 4. In Checkout, click **Pay (timer)**. The browser console shows a `TypeError` from Checkout.
 
 CrosshairsJS freezes the first error as an incident and sends it to the sandbox server. The server writes it to `examples/mf-sandbox/.crosshairs/`.
+
+```mermaid
+sequenceDiagram
+	participant Cart as Cart (remote-react)
+	participant Prefs as localStorage "shared:prefs"
+	participant Checkout as Checkout (remote-angular)
+	participant Runtime as CrosshairsJS runtime
+	participant Server as Sandbox server
+	Cart->>Prefs: write currency = "USD"
+	Runtime-->>Runtime: record the write with a Yellow card
+	Checkout->>Prefs: read currency
+	Checkout-xCheckout: TypeError in computeTotal
+	Runtime-->>Runtime: freeze the incident as confirmed
+	Runtime->>Server: POST /__crosshairs/incident
+```
 
 ## Ask the CLI who caused it
 

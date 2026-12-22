@@ -1,14 +1,27 @@
 # Decide whether to adopt CrosshairsJS
 
-This page is for the tech lead or platform owner who decides whether teams should use CrosshairsJS, and how far. It covers the problem CrosshairsJS solves, what it costs, how it handles data, and what is still open in version 0.5.0.
+This page is for the tech lead who decides whether teams use CrosshairsJS, and how far.
 
 ## The problem it solves
 
-In a Module Federation app, each team builds and deploys its micro-frontend on its own schedule. At runtime, every micro-frontend shares one page. They share `localStorage`, `sessionStorage`, Cache Storage, window globals, CSS custom properties and selectors, and DOM events.
+In a Module Federation app, each team deploys its micro-frontend on its own schedule, but every micro-frontend shares one page and its browser storage. A change in one journey can break another journey that a different team owns.
 
-When Checkout crashes on a value in `localStorage`, the code that wrote the value may be in Cart's repository, built from a commit that Checkout's team has never seen. A search of Checkout's repository finds the read and not the write. The usual result is a long chat between teams to find the writer.
+```mermaid
+flowchart LR
+	subgraph Browse["Browse journey · team-search"]
+		S["Search MFE<br/><small>ships a new on-sale filter</small>"]
+	end
+	K["localStorage<br/><small>active_filters = [#quot;on-sale#quot;]</small>"]
+	subgraph Deals["Deals journey, later · team-deals"]
+		D["Deals MFE<br/><small>has no on-sale filter, so it crashes or shows the wrong items</small>"]
+	end
+	S -->|writes| K
+	K -->|reads| D
+	classDef contested fill:#fde7e9,stroke:#f28b96,color:#7a1020
+	class K contested
+```
 
-CrosshairsJS closes that gap at runtime. The build plugin stamps each function with its micro-frontend, team, build, file, and line. The runtime records each read and write at the shared seams with that stamp. When a crash happens, the CLI names the writer and says whether the write caused the crash. The [example output](/examples) shows what teams get, from one crash to the whole fleet.
+The bug shows up in the Deals journey, so team-deals searches its own repository. It finds the read of `active_filters`, but not the write, which is in team-search's repository. CrosshairsJS records both, with the writer's team, file, and line, and says whether the write caused the crash. The [example output](/examples) shows the same pattern in the sandbox, where Cart breaks Checkout through `shared:prefs`.
 
 ## What it never does
 
@@ -69,7 +82,7 @@ The 0.5.0 test suites run in Chromium only. Firefox and WebKit are expected to w
 - Each browser tab is its own session. Two tabs that write the same key show up as two sessions.
 - Native `async/await` continuations are not instrumented. Their writes report `unknown` attribution, and `crosshairs coverage` says so.
 
-The [decisions record for 0.5.0](https://github.com/stephaniechuas/CrosshairsJS/blob/release-0.5.0/docs/0.5.0-decisions.md#known-gaps) lists every known gap.
+[Defaults and limits](/reference/defaults-and-limits) lists every known limit.
 
 ## Decisions that wait for a tech lead
 
@@ -83,7 +96,7 @@ The 0.5.0 architecture decision record marks several choices for the tech lead o
 | Who approves storage and cache access? | Each micro-frontend's manifest. The host approves window globals only. |
 | Which host controls are on `window.__CROSSHAIRS__`? | None. Policy, kill, enable, and reset are only on the object that `boot()` returns to the host. |
 
-The open questions include the default teardown grace period for Angular, the pre-boot queue size for the largest host, and the payload contracts with Jira. [ADR-0001](https://github.com/stephaniechuas/CrosshairsJS/blob/release-0.5.0/docs/adr/0001-stage1-spec-alignment.md#open-questions) lists each question with its owner.
+The open questions include the default teardown grace period for Angular, the pre-boot queue size for the largest host, and the payload contracts with Jira. [ADR-0001](https://github.com/stephaniechuas/CrosshairsJS/blob/main/docs/adr/0001-stage1-spec-alignment.md#open-questions) lists each question with its owner.
 
 ## Next step
 
