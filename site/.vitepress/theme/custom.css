@@ -1,129 +1,169 @@
-.vp-doc .mermaid {
-	box-sizing: border-box;
-	max-width: 100%;
-	overflow: auto;
-	padding: 1rem;
-	border: 1px solid var(--vp-c-divider);
-	border-radius: 0.75rem;
-	background: var(--vp-c-bg-soft);
+.vp-doc .mermaid-card {
+	--mc-bg: #f8f9fa;
+	--mc-border: #e8eaed;
+	--mc-text: #3c4043;
+	--mc-muted: #5f6368;
+	--mc-chip: #e8eaed;
+	--mc-chip-on: #ffffff;
+	--mc-pill: #ffffff;
+	margin: 24px 0;
+	padding: 18px 20px 20px;
+	border: 1px solid var(--mc-border);
+	border-radius: 24px;
+	background: var(--mc-bg);
 }
 
-.vp-doc .mermaid svg {
+.dark .vp-doc .mermaid-card {
+	--mc-bg: #1f2023;
+	--mc-border: #2e3033;
+	--mc-text: #e8eaed;
+	--mc-muted: #9aa0a6;
+	--mc-chip: #2e3033;
+	--mc-chip-on: #3c4043;
+	--mc-pill: #1f2023;
+}
+
+.vp-doc .mermaid-card-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.vp-doc .mermaid-card-title {
+	color: var(--mc-muted);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.vp-doc .mermaid-card-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.vp-doc .mermaid-card-toggle {
+	display: inline-flex;
+	margin-right: 8px;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--mc-chip);
+}
+
+.vp-doc .mermaid-card-toggle button {
+	padding: 4px 14px;
+	border-radius: 999px;
+	color: var(--mc-muted);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+.vp-doc .mermaid-card-toggle button[aria-pressed='true'] {
+	background: var(--mc-chip-on);
+	color: var(--mc-text);
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.vp-doc .mermaid-card-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 999px;
+	color: var(--mc-text);
+}
+
+.vp-doc .mermaid-card-icon svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.vp-doc .mermaid-card-icon:hover:not(:disabled),
+.vp-doc .mermaid-card-zoom:hover {
+	background: var(--mc-chip);
+}
+
+.vp-doc .mermaid-card-icon:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
+}
+
+.vp-doc .mermaid-card-zoom {
+	padding: 0 6px;
+	border-radius: 999px;
+	color: var(--mc-muted);
+	font-size: 12px;
+	line-height: 28px;
+}
+
+.vp-doc .mermaid-card button:focus-visible {
+	outline: 2px solid var(--vp-c-brand-1);
+	outline-offset: 2px;
+}
+
+.vp-doc .mermaid-card-body {
+	overflow: hidden;
+}
+
+.vp-doc .mermaid-card-body.is-zoomed svg {
+	cursor: grab;
+	touch-action: none;
+}
+
+.vp-doc .mermaid-card .mermaid svg {
 	display: block;
 	max-width: 100%;
 	margin-inline: auto;
 }
 
-.vp-doc .mermaid-controls {
-	position: sticky;
-	top: 0;
-	z-index: 1;
+/* Mermaid measures labels before the page styles apply. Match its line height so labels aren't clipped. */
+.vp-doc .mermaid p {
+	margin: 0;
+	line-height: 1.5;
+}
+
+.vp-doc .mermaid-card-code {
+	max-height: 520px;
+	margin: 0;
+	padding: 16px;
+	overflow: auto;
+	border-radius: 14px;
+	background: var(--vp-code-block-bg);
+	color: var(--vp-c-text-1);
+	font-family: var(--vp-font-family-mono);
+	font-size: 13px;
+	line-height: 1.6;
+	tab-size: 4;
+}
+
+.vp-doc .mermaid-card:fullscreen {
 	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 0.4rem;
-	width: max-content;
-	max-width: 100%;
-	margin: 0 0 0.75rem auto;
-	padding: 0.3rem;
-	border: 1px solid var(--vp-c-divider);
-	border-radius: 0.6rem;
-	background: var(--vp-c-bg);
-}
-
-.vp-doc .mermaid-controls button {
-	min-width: 2rem;
-	min-height: 2rem;
-	padding: 0.25rem 0.55rem;
-	border: 1px solid var(--vp-c-divider);
-	border-radius: 0.4rem;
-	background: var(--vp-c-bg-soft);
-	color: var(--vp-c-text-1);
-	font: inherit;
-	cursor: pointer;
-}
-
-.vp-doc .mermaid-controls button:focus-visible {
-	outline: 2px solid var(--vp-c-brand-1);
-	outline-offset: 2px;
-}
-
-.vp-doc .mermaid-controls button:disabled {
-	cursor: not-allowed;
-	opacity: 0.5;
-}
-
-.vp-doc .mermaid-controls .mermaid-fullscreen-button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	padding: 0.25rem;
-}
-
-.vp-doc .mermaid-fullscreen-button svg {
-	display: block;
-}
-
-.vp-doc .mermaid-zoom-level {
-	min-width: 3.25rem;
-	padding: 0.25rem;
-	border-color: transparent !important;
-	background: transparent !important;
-	color: var(--vp-c-text-2);
-	font-size: 0.8rem;
-	text-align: center;
-}
-
-.vp-doc .mermaid-controls .mermaid-zoom-level:disabled {
-	cursor: default;
-	opacity: 1;
-}
-
-.vp-doc .mermaid-controls .mermaid-zoom-level:not(:disabled) {
-	cursor: pointer;
-}
-
-.vp-doc .mermaid-controls .mermaid-zoom-level:not(:disabled):hover {
-	border-color: var(--vp-c-divider) !important;
-	background: var(--vp-c-bg-soft) !important;
-	color: var(--vp-c-text-1);
-}
-
-.vp-doc .mermaid-controls-status {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip: rect(0, 0, 0, 0);
-	white-space: nowrap;
-	clip-path: inset(50%);
-}
-
-.vp-doc .mermaid-controls-status.is-visible {
-	position: static;
-	width: auto;
-	height: auto;
-	overflow: visible;
-	color: var(--vp-c-danger-1);
-	clip: auto;
-	white-space: normal;
-	clip-path: none;
-}
-
-.vp-doc .mermaid.is-zoomed svg {
-	cursor: grab;
-	touch-action: none;
-}
-
-.vp-doc .mermaid:fullscreen {
-	width: 100vw;
-	height: 100vh;
-	padding: 1rem;
+	flex-direction: column;
+	margin: 0;
+	padding: 24px;
 	border: 0;
 	border-radius: 0;
-	background: var(--vp-c-bg);
+	overflow: auto;
 }
 
-.vp-doc .mermaid:fullscreen svg {
-	max-width: 100%;
+.vp-doc .mermaid-card:fullscreen .mermaid-card-body {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+}
+
+.vp-doc .mermaid-card:fullscreen .mermaid,
+.vp-doc .mermaid-card:fullscreen .mermaid svg {
+	width: 100%;
+	max-width: 100% !important;
+	max-height: calc(100vh - 100px);
 }

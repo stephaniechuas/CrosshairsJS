@@ -14,25 +14,50 @@ export default withMermaid(defineConfig({
 	mermaid: {
 		startOnLoad: false,
 		theme: 'base',
+		// ELK draws orthogonal edges and keeps subgraphs tidy. The theme registers it in the browser.
+		layout: 'elk',
+		elk: {
+			mergeEdges: false,
+			nodePlacementStrategy: 'BRANDES_KOEPF',
+		},
 		themeVariables: {
 			fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif',
-			fontSize: '16px',
-			primaryColor: '#eef4ff',
-			primaryTextColor: '#182230',
-			primaryBorderColor: '#8496b0',
-			lineColor: '#64748b',
-			secondaryColor: '#f1f5f9',
+			fontSize: '13px',
+			primaryColor: '#eeedfd',
+			primaryTextColor: '#1f2937',
+			primaryBorderColor: '#c7c4ef',
+			lineColor: '#5f6368',
+			secondaryColor: '#f1f3f4',
 			tertiaryColor: '#ffffff',
-			clusterBkg: '#f8fafc',
-			clusterBorder: '#cbd5e1',
+			clusterBkg: '#f1f3f4',
+			clusterBorder: '#dadce0',
 			edgeLabelBackground: '#ffffff',
 		},
+		// Mermaid measures labels with these styles, so padding and weight here don't clip text.
+		themeCSS: `
+			.node rect, .node polygon { rx: 10px; ry: 10px; }
+			.cluster rect { rx: 14px; ry: 14px; }
+			.nodeLabel { font-weight: 600; }
+			.cluster-label .nodeLabel { font-weight: 500; font-size: 12px; color: var(--mc-muted, #5f6368); }
+			.edgeLabel { background: transparent !important; }
+			.edgeLabel p, span.edgeLabel { display: inline-block; padding: 1px 8px; border: 1px solid var(--mc-border, #dadce0); border-radius: 999px; background: var(--mc-pill, #ffffff); font-size: 11px; font-weight: 500; color: var(--mc-text, #3c4043); }
+			.labelBkg { background: transparent !important; }
+		`,
 		flowchart: {
 			htmlLabels: true,
-			curve: 'basis',
-			nodeSpacing: 48,
-			rankSpacing: 72,
-			padding: 14,
+			padding: 12,
+		},
+	},
+	markdown: {
+		// Wrap each Mermaid diagram in a card with a Diagram and Code toggle. The plugin renders the inner fence.
+		config(md) {
+			const renderFence = md.renderer.rules.fence!;
+			md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+				const html = renderFence(tokens, idx, options, env, self);
+				const token = tokens[idx];
+				if (token.info.trim() !== 'mermaid') return html;
+				return `<MermaidCard code="${encodeURIComponent(token.content)}">${html}</MermaidCard>`;
+			};
 		},
 	},
 	themeConfig: {
