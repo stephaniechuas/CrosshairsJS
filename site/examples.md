@@ -238,30 +238,25 @@ Contested (several writers)
 The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Thick arrows mark writes to the contested resources.
 
 ```mermaid
-flowchart LR
+flowchart TB
 	subgraph Teams["Ownership map · s-97b687f2fc3b3898"]
 		direction LR
-		subgraph Host["host · team-platform · host-2026.12.20"]
-			H["host"]
-		end
-		subgraph RA["remote-angular · team-checkout · build unknown"]
-			RA_N["remote-angular"]
-		end
-		subgraph RR["remote-react · team-cart · build unknown"]
-			RR_N["remote-react"]
-		end
-		subgraph RW["remote-wishlist · team-wishlist · wl-2026.12.20"]
-			RW_N["remote-wishlist"]
-		end
+		H["host<br/><small>team-platform · host-2026.12.20</small>"]
+		RA_N["remote-angular<br/><small>team-checkout · build unknown</small>"]
+		RR_N["remote-react<br/><small>team-cart · build unknown</small>"]
+		RW_N["remote-wishlist<br/><small>team-wishlist · wl-2026.12.20</small>"]
 	end
 
 	subgraph Shared["Shared resources"]
 		direction TB
 		subgraph Contested["Contested: several writers"]
+			direction TB
 			BRAND["css-var::--brand-color"]
 			RR_ACC["css-var::--rr-accent"]
+			BRAND ~~~ RR_ACC
 		end
 		subgraph Other["Other resources"]
+			direction TB
 			SURFACE["css-var::--surface"]
 			MSG["message::MessagePort"]
 			WIN_THEME["win::__SHARED_THEME__"]
@@ -271,34 +266,38 @@ flowchart LR
 			RR_CART["storage::local::rr:cart"]
 			WIN_CART["win::__CART_COUNT__"]
 			WL_ITEMS["storage::local::wl:items"]
+			SURFACE ~~~ WIN_THEME ~~~ RA_ACC ~~~ RR_CART ~~~ WL_ITEMS
+			MSG ~~~ RA_BTN ~~~ PREFS ~~~ WIN_CART
 		end
 	end
 
-	H ==>|writes| BRAND
-	H -->|writes| SURFACE
-	H -->|writes| MSG
-	H -->|writes| WIN_THEME
+	H ==> BRAND
+	H --> SURFACE
+	H --> MSG
+	H --> WIN_THEME
 
-	RA_N -->|writes| RA_BTN
-	RA_N -->|writes| RA_ACC
-	RA_N -->|writes| PREFS
+	RA_N --> RA_BTN
+	RA_N --> RA_ACC
+	RA_N --> PREFS
 
-	RR_N ==>|writes| BRAND
-	RR_N ==>|writes| RR_ACC
-	RR_N -->|writes| MSG
+	RR_N ==> BRAND
+	RR_N ==> RR_ACC
+	RR_N --> MSG
 
-	RW_N ==>|writes| RR_ACC
-	RW_N -->|writes| MSG
-	RW_N -->|writes| RR_CART
-	RW_N -->|writes| WIN_CART
+	RW_N ==> RR_ACC
+	RW_N --> MSG
+	RW_N --> RR_CART
+	RW_N --> WIN_CART
 
-	RA_N -.->|reads| PREFS
-	RR_N -.->|reads| PREFS
-	RW_N -.->|reads| RR_CART
-	RW_N -.->|reads| PREFS
-	RW_N -.->|reads| WL_ITEMS
+	RA_N -.-> PREFS
+	RR_N -.-> PREFS
+	RW_N -.-> RR_CART
+	RW_N -.-> PREFS
+	RW_N -.-> WL_ITEMS
 
-	classDef contested fill:#fff1f2,stroke:#e11d48,stroke-width:2px,color:#881337
+	classDef team fill:#e3f2fd,stroke:#a8c7fa,color:#0b2a4a
+	classDef contested fill:#fde7e9,stroke:#f28b96,stroke-width:1.5px,color:#7a1020
+	class H,RA_N,RR_N,RW_N team
 	class BRAND,RR_ACC contested
 ```
 
