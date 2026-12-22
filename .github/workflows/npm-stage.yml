@@ -1,0 +1,44 @@
+name: Stage npm release
+
+# Run by hand from the Actions tab. Builds and tests every package, then stages each one on npm with
+# `npm stage publish`. Nothing goes live until a maintainer approves the staged versions on npmjs.com
+# (Staged Packages tab) with two-factor sign-in. Needs the NPM_TOKEN repository secret (a stage-only token).
+# Leave "Dry run" ticked to check the packages without staging anything.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry run (check only, stage nothing)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-stage
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test:unit
+      - name: Install an npm that supports staged publishing
+        run: npm install -g npm@11 && npm --version
+      - name: Stage the packages on npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/stage-npm.mjs $([ "$DRY_RUN" = "true" ] && echo --dry-run)
