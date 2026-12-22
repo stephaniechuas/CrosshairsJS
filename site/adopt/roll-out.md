@@ -78,6 +78,20 @@ npx crosshairs dashboard --out crosshairs-dashboard.html
 
 The dashboard is one static HTML file. It shows a findings leaderboard by team, the contested resources, adoption, collector health per session, and the incidents.
 
+## Watch the fleet's health
+
+Run `npx crosshairs status --json` against a session and read `latest`. These fields matter most to a platform team:
+
+| Field | What it shows |
+|---|---|
+| `attributionUnknown` | The count and share of events with no owner, with `byCause`. `compliance` shows the same share across sessions. |
+| `droppedEvents` | Events lost to buffer overflow, queue overflow, or redaction failure. |
+| `stage1.ledger.evicted` | Resources evicted from the last-writer ledger. |
+| `stage1.manifestSchemaSkew` | Remotes whose manifest has an unsupported major `schemaVersion`. Their rules run as no-ops, and the other remotes are unaffected. |
+| `stage1.hostPolicy.policyVersion` | The host policy version that the session ran under. |
+
+Version 0.5.0 has no command that lists permission requests. To build the backlog, read `globals.requestedPermissions` in each remote's manifest. Then run `npx crosshairs artifacts --json` and look for `governance.approvalState: pending-review`.
+
 ## Send findings to each team's backlog
 
 1. Print the findings across every stored session, grouped by team:

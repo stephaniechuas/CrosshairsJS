@@ -41,6 +41,20 @@ To group the sessions of one test journey, add `?crosshairs-journey=checkout`. `
 
 In SIT, the collector keeps keys and types only, with no values. For a tab that needs before and after values, add `?crosshairs-previews=1`. UAT ignores this opt-in.
 
+## Tag sessions with a run and a scenario
+
+To filter findings by test run and scenario, set the `runId` and `scenarioId` correlation keys. In a Playwright test, set them after the page loads:
+
+```ts
+await page.evaluate(({ runId, scenarioId }) => {
+	(window as any).__CROSSHAIRS__.setCorrelation({ runId, scenarioId });
+}, { runId: process.env.CI_RUN_ID ?? 'local', scenarioId: 'checkout-pays-in-usd' });
+```
+
+The host can also pass them in the `correlation` boot option. The runtime keeps up to 8 correlation keys and drops a key that looks sensitive.
+
+Every artifact from that session then carries `meta.runId` and `meta.scenarioId`. These fields are not part of the fingerprint, so a retry of the same scenario, or the same scenario in a parallel run, gives the same fingerprints. A session without the keys has `null` in both fields.
+
 ## Query the store from your machine
 
 1. Copy the collector's store into a local folder:
