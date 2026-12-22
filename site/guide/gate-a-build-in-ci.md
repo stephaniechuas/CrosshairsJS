@@ -2,6 +2,16 @@
 
 Use this guide to fail a micro-frontend's pipeline when its build is set up wrong or when its own code raises a finding. A gate on one team's findings never fails on another team's findings.
 
+```mermaid
+flowchart LR
+	B["Build with ENABLE_CROSSHAIRS=true"]
+	D["npx crosshairs doctor<br/><small>stamps and manifest in the output</small>"]
+	T["Playwright with crosshairsGate<br/><small>new Yellow or Red from your own code</small>"]
+	M["npx crosshairs manifest --check<br/><small>exit code 4 on drift</small>"]
+	S["--strict<br/><small>exit code 5 on degraded evidence</small>"]
+	B --> D --> M --> T --> S
+```
+
 ## Check the build output
 
 Run `doctor` after the build step, with `ENABLE_CROSSHAIRS=true` set for the build:

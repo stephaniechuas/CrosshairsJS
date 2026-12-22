@@ -2,6 +2,16 @@
 
 Use this guide when a coding agent drives your app with Playwright and needs to know what broke. The agent gets a small, redacted, and ordered slice of findings instead of the whole event buffer, which can hold 512 events.
 
+```mermaid
+flowchart LR
+	A["Agent runs a Playwright script"]
+	X["exportArtifacts()<br/><small>or npx crosshairs artifacts --json</small>"]
+	F["Agent reads the findings<br/><small>writer, file, line, fix</small>"]
+	P["Agent changes the code"]
+	A --> X --> F --> P
+	P -->|"run again"| A
+```
+
 ## Read the artifacts from the page
 
 In the Playwright test or script that the agent runs, call `exportArtifacts` on the page after the steps that reproduce the problem:

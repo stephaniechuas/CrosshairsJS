@@ -1,6 +1,22 @@
 # Add CrosshairsJS to your app
 
-This guide adds CrosshairsJS to a Module Federation host and its remotes. The host boots the collector. Each micro-frontend builds with the plugin and ships a manifest that lists the shared resources it may read and write.
+This guide adds CrosshairsJS to a Module Federation host and its remotes.
+
+```mermaid
+flowchart LR
+	subgraph Remote["Each remote · its own team"]
+		R1["crosshairs.manifest.json<br/><small>what it may read and write</small>"]
+		R2["Build plugin"]
+		R3["Adapter around the root"]
+	end
+	subgraph Host["Host · platform team"]
+		H1["Build plugin"]
+		H2["boot()<br/><small>before any remote loads</small>"]
+		H3["Dev middleware<br/><small>stores the evidence</small>"]
+	end
+	Remote -->|"remoteEntry.js and the manifest"| H2
+	H2 --> H3
+```
 
 The build plugin supports Rsbuild, Rspack, webpack, and esbuild. The adapters support React 18 and 19, and Angular 17 or later.
 
@@ -8,7 +24,7 @@ The build plugin supports Rsbuild, Rspack, webpack, and esbuild. The adapters su
 
 Version 0.5.0 is not published to npm. Build the six packages from the repository, pack them as tarballs, and install the tarballs in your app.
 
-1. Build and pack the packages. If version 0.5.0 is not merged into `main` yet, run `git checkout release-0.5.0` before `pnpm install`.
+1. Build and pack the packages.
 
 	```sh
 	git clone https://github.com/stephaniechuas/CrosshairsJS

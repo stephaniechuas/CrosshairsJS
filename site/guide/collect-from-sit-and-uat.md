@@ -1,6 +1,15 @@
 # Collect evidence from SIT and UAT
 
-Use this guide to collect sessions from a shared SIT or UAT environment, where testers use the app and no developer has a dev server running. You run a hosted collector, point the host's sink at it, and copy the store to your machine for the CLI.
+Use this guide to collect sessions from a shared SIT or UAT environment, where no developer has a dev server running.
+
+```mermaid
+flowchart LR
+	T["SIT browser tab<br/><small>opened with ?crosshairs=1</small>"]
+	C["npx crosshairs collector<br/><small>stores sessions and serves a dashboard</small>"]
+	L["Your machine<br/><small>npx crosshairs report</small>"]
+	T -->|"POST /flush and /incident<br/>to an approved sink"| C
+	C -->|"npx crosshairs request"| L
+```
 
 ## Run the collector
 
