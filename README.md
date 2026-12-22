@@ -47,6 +47,8 @@ CrosshairsJS runs in local dev and SIT. It runs in UAT only with a sink that som
 
 ## Packages
 
+The packages are on npm under the `@crosshairsjs` scope. To install them, follow [Add CrosshairsJS to your app](https://stephaniechuas.github.io/CrosshairsJS/guide/add-to-your-app#install-the-packages).
+
 | Package | What it does |
 |---|---|
 | [`@crosshairsjs/build-plugin`](packages/build-plugin/README.md) | Stamps functions at build time. Works with Rsbuild, Rspack, webpack, and esbuild. |

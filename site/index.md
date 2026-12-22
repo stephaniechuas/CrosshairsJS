@@ -40,4 +40,4 @@ A micro-frontend, or MFE, is a part of a page that one team builds and deploys. 
 - **Developers.** Start with [the sandbox tutorial](/tutorial/trace-a-crash), then [add CrosshairsJS to your app](/guide/add-to-your-app).
 - **Tech leads.** Start with [decide whether to adopt it](/adopt/evaluate).
 
-The [example output](/examples) shows what the CLI prints. Version 0.5.0 is not on npm yet, so [install it from the repository](/guide/add-to-your-app#install-the-packages).
+The [example output](/examples) shows what the CLI prints. Version 0.5.0 is on npm. To install it, see [install the packages](/guide/add-to-your-app#install-the-packages).
