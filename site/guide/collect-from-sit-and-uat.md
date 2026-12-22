@@ -1,11 +1,20 @@
 # Collect evidence from SIT and UAT
 
-Use this guide to collect sessions from a shared SIT or UAT environment, where no developer has a dev server running.
+Use this guide to collect sessions from a shared SIT or UAT environment. There, no developer runs a dev server, so the dev middleware isn't there to store the evidence. You need an external sink: a service outside the browser that receives what the runtime sends.
+
+::: warning The browser keeps only the latest 512 events
+The runtime holds events in a buffer of 512. It sends them to the sink when the buffer is 75% full, and when the page hides. With no sink, the oldest events are lost once the buffer fills, and the evidence is gone when the tab closes.
+:::
+
+You have two choices for the sink:
+
+- **The collector that CrosshairsJS ships.** `npx crosshairs collector` is a small HTTP service. It stores sessions on disk and serves a dashboard. This guide uses it.
+- **Your own service.** Send the evidence to a telemetry or logging service that you already run. [Receive evidence in your own service](/guide/extend-crosshairs#receive-evidence-in-your-own-service) shows the two endpoints that it must accept.
 
 ```mermaid
 flowchart LR
 	T["SIT browser tab<br/><small>opened with ?crosshairs=1</small>"]
-	C["npx crosshairs collector<br/><small>stores sessions and serves a dashboard</small>"]
+	C["External sink<br/><small>npx crosshairs collector or your own service</small>"]
 	L["Your machine<br/><small>npx crosshairs report</small>"]
 	T -->|"POST /flush and /incident<br/>to an approved sink"| C
 	C -->|"npx crosshairs request"| L

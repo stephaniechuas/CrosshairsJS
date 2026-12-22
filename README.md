@@ -85,6 +85,6 @@ The Playwright suites test only Chromium. [docs/0.5.0-decisions.md](docs/0.5.0-d
 ## Learn more
 
 - [How attribution and causality work](https://stephaniechuas.github.io/CrosshairsJS/concepts/attribution-and-causality)
-- [Limits in version 0.5.0](https://stephaniechuas.github.io/CrosshairsJS/adopt/evaluate#limits-in-version-0-5-0)
+- [Defaults and limits](https://stephaniechuas.github.io/CrosshairsJS/reference/defaults-and-limits)
 - [Decisions behind 0.5.0](docs/0.5.0-decisions.md)
 - [Changelog](CHANGELOG.md)

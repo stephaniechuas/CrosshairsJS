@@ -4,25 +4,24 @@ This page is for the tech lead who decides whether teams use CrosshairsJS, and h
 
 ## The problem it solves
 
-In a Module Federation app, each team deploys its micro-frontend on its own schedule, but every micro-frontend shares one page. When Checkout crashes on a value in `localStorage`, the code that wrote it may be in Cart's repository.
+In a Module Federation app, each team deploys its micro-frontend on its own schedule, but every micro-frontend shares one page and its browser storage. A change in one journey can break another journey that a different team owns.
 
 ```mermaid
 flowchart LR
-	subgraph CartRepo["Cart repository · team-cart"]
-		W["Cart.savePrefsUsd<br/><small>writes currency = #quot;USD#quot;</small>"]
+	subgraph Browse["Browse journey · team-search"]
+		S["Search MFE<br/><small>ships a new on-sale filter</small>"]
 	end
-	subgraph Page["One page in the browser"]
-		P["localStorage<br/><small>shared:prefs</small>"]
+	K["localStorage<br/><small>active_filters = [#quot;on-sale#quot;]</small>"]
+	subgraph Deals["Deals journey, later · team-deals"]
+		D["Deals MFE<br/><small>has no on-sale filter, so it crashes or shows the wrong items</small>"]
 	end
-	subgraph CheckoutRepo["Checkout repository · team-checkout"]
-		R["CheckoutComponent.computeTotal<br/><small>reads currency and crashes</small>"]
-	end
-	W --> P --> R
+	S -->|writes| K
+	K -->|reads| D
 	classDef contested fill:#fde7e9,stroke:#f28b96,color:#7a1020
-	class P contested
+	class K contested
 ```
 
-A search of Checkout's repository finds the read and not the write. CrosshairsJS records both, with the writer's team, file, and line, and says whether the write caused the crash. The [example output](/examples) shows what teams get.
+The bug shows up in the Deals journey, so team-deals searches its own repository. It finds the read of `active_filters`, but not the write, which is in team-search's repository. CrosshairsJS records both, with the writer's team, file, and line, and says whether the write caused the crash. The [example output](/examples) shows the same pattern in the sandbox, where Cart breaks Checkout through `shared:prefs`.
 
 ## What it never does
 
@@ -83,7 +82,7 @@ The 0.5.0 test suites run in Chromium only. Firefox and WebKit are expected to w
 - Each browser tab is its own session. Two tabs that write the same key show up as two sessions.
 - Native `async/await` continuations are not instrumented. Their writes report `unknown` attribution, and `crosshairs coverage` says so.
 
-The [decisions record for 0.5.0](https://github.com/stephaniechuas/CrosshairsJS/blob/main/docs/0.5.0-decisions.md#known-gaps) lists every known gap.
+[Defaults and limits](/reference/defaults-and-limits) lists every known limit.
 
 ## Decisions that wait for a tech lead
 
