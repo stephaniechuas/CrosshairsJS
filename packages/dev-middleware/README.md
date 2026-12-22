@@ -1,5 +1,73 @@
 # @crosshairsjs/dev-middleware
 
-CrosshairsJS dev server middleware: POST /__crosshairs/flush and /__crosshairs/incident write deterministic .crosshairs/*.json.
+The CrosshairsJS persistence sink: Connect/Express-compatible middleware that receives flushes and incidents from the browser collector, re-redacts them, validates them against the schemas and keeps one deterministic store that the CLI and dashboard read. Use it in your dev server, or run it hosted for SIT/UAT with `npx crosshairs collector`.
 
-Part of [CrosshairsJS](../../README.md). Dev and SIT builds only; compiled out when `ENABLE_CROSSHAIRS` is not `true`.
+Part of [CrosshairsJS](../../README.md). Version 0.5.0.
+
+## Use
+
+```sh
+npm i -D @crosshairsjs/dev-middleware
+```
+
+From the sandbox server (`examples/mf-sandbox/server.mjs`):
+
+```js
+import { crosshairsDevMiddleware } from '@crosshairsjs/dev-middleware';
+const middleware = crosshairsDevMiddleware({ dir: resolve(here, process.env.CROSSHAIRS_DIR ?? '.crosshairs') });
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `dir` | `<cwd>/.crosshairs` | Where the store lives. |
+| `base` | `/__crosshairs` | Routes: `POST <base>/flush`, `POST <base>/incident`, and `GET <base>/artifacts` when served. |
+| `validate` | on | Rejects bodies that don't match `schemas/latest.schema.json` or `schemas/incident.schema.json` after migration. |
+| `maxBytes` | 5 MB | Rejects larger bodies. |
+| `allowOrigins` | none | Origins allowed to POST cross-origin (CORS). Same-origin only by default. |
+| `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a hosted collector opts in. |
+| `retain` | 500 | Per-instance session files kept; the oldest are pruned. |
+
+## What it stores
+
+Three real sessions in the sandbox (two tabs on the checkout journey that crashed, one browse session) produced this store:
+
+<!-- live:store-layout -->
+```text
+.crosshairs/
+  dashboard.html  (22016 bytes)
+  incident-latest.json  (26380 bytes)
+  incidents/
+    inc-0045-1be9d91e.json  (26374 bytes)
+    inc-0045-9f39686f.json  (26380 bytes)
+  index.json  (2420 bytes)
+  latest.json  (64497 bytes)
+  sessions/
+    s-1be9d91ee17f8119/
+      i-ae0c04c25569b8d7.events.jsonl  (17150 bytes)
+      i-ae0c04c25569b8d7.json  (55014 bytes)
+    s-97b687f2fc3b3898/
+      i-1deedb6089ba7a6d.events.jsonl  (22217 bytes)
+      i-1deedb6089ba7a6d.json  (64497 bytes)
+    s-9f39686fda56cabb/
+      i-be2ed8d3d2d3bba8.events.jsonl  (17155 bytes)
+      i-be2ed8d3d2d3bba8.json  (55023 bytes)
+```
+<!-- /live -->
+
+- `latest.json` and `incident-latest.json` keep 0.2.0 tools working.
+- `sessions/<sessionId>/<instanceId>.json` is the newest snapshot of each page load. A retried or overlapping flush with an older `seq` is ignored, so retries never move a session backwards.
+- `<instanceId>.events.jsonl` is append-only trail history. The browser ring holds 200 events; the collector exports at a watermark before they are evicted, and any gap between flushes is counted in the index as `eventsLost` instead of being hidden.
+- `index.json` lists every session and incident with journey, cards, degraded flag and event counts. `crosshairs report`, `compliance`, `journey` and the dashboard read it.
+- A 0.2.0 (`schemaVersion 1`) artifact is migrated on receipt and stored as `schemaVersion 2` with `migratedFrom: 1`.
+
+Redaction runs again here (the `middleware` boundary) before anything is written, and the CLI redacts once more before printing.
+
+## Hosted SIT or UAT
+
+```sh
+npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
+npx crosshairs request --from http://sit-collector:4199/__crosshairs --dir ./.crosshairs
+npx crosshairs report
+```
+
+The first command runs this middleware plus the dashboard. The browser only sends to it when the sink is configured with `optIn: true` and `approvedBy` (UAT and external sinks start `blocked-egress`). The second copies the store locally so every CLI query runs offline.

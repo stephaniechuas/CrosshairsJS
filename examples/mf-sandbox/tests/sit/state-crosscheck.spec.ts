@@ -7,6 +7,9 @@ import { previewValue } from '@crosshairsjs/runtime';
 import { validateArtifact } from '@crosshairsjs/dev-middleware';
 import { test, expect, snapshot, gotoRoute, crosshairsAfterEach, ARTIFACT_DIR, CANARIES } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 
 test.describe('state & protocol cross-checks', () => {
@@ -58,7 +61,7 @@ test.describe('state & protocol cross-checks', () => {
     await expect.poll(async () => (await snapshot(page)).trail.filter((e) => e.op.startsWith('bridge') || e.op === 'bridge-drop').length).toBeGreaterThanOrEqual(6);
     const s = await snapshot(page);
     const accepted = s.trail.filter((e) => e.isolatedFrame && e.op.startsWith('bridge:'));
-    expect(accepted.map((e) => e.resource)).toEqual(['storage::local::frame:theme', 'storage::local::frame_token']);
+    expect(accepted.map((e) => e.resource)).toEqual(['storage::local::frame:theme', 'storage::local::frame_token', 'storage::local::frame:v2']); // v1 and wire-v2 envelopes
     expect(accepted[1].after).toBe('[REDACTED]');
     expect(s.redCards.some((r) => r.resource === 'storage::local::frame_token')).toBe(true);
     const drops = s.trail.filter((e) => e.op === 'bridge-drop').map((e) => e.note);

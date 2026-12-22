@@ -1,5 +1,6 @@
 {
   "$schema": "../../../schemas/crosshairs.manifest.schema.json",
+  "schemaVersion": "1.0.0",
   "mfe": "remote-wishlist",
   "ownerTeam": "team-wishlist",
   "approved": {
@@ -18,5 +19,26 @@
   },
   "watchGlobals": [
     "__WISHLIST_COUNT__"
-  ]
+  ],
+  "lifecycle": {
+    "teardownGraceMs": 250,
+    "maxRetainedHandles": 0
+  },
+  "state": {
+    "esmSingletons": [
+      {
+        "name": "filters",
+        "resetOnUnmount": true,
+        "allowedCrossRouteKeys": [
+          "locale"
+        ]
+      }
+    ]
+  },
+  "layout": {
+    "maxZIndex": 100,
+    "allowedPortalSelectors": [
+      ".wl-toast"
+    ]
+  }
 }

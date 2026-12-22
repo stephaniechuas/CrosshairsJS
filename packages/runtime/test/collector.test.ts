@@ -90,6 +90,7 @@ describe('governance cards & attribution', () => {
     expect(ev).toMatchObject({ card: 'info', mfe: 'remote-angular', callingComponent: 'CheckoutComponent', attributionSource: 'fn-meta-enclosing', attributionConfidence: 'exact' });
   });
   it('Yellow cross-MFE clobber on a declared shared sub-key, with before/after previews', () => {
+    cx.reset(); cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, payloadPolicy: 'previews' })!; // SIT stores keys and types unless previews are opted in
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: { code: 'SGD' }, locale: 'en-SG' })), meta('remote-angular', 'initPrefs'))();
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: 'USD', locale: 'en-SG' })), meta('remote-react', 'savePrefs', { kind: 'component' }))();
     const s = cx.snapshot();
@@ -108,9 +109,10 @@ describe('governance cards & attribution', () => {
   });
   it('Yellow zombie write when a timer fires after unmount (epoch mismatch)', async () => {
     const epoch = cx.mount('remote-react');
-    cx.wrapFn(() => { window.setTimeout(cx.wrapFn(() => localStorage.setItem('rr:lastSeen', '1'), meta('remote-react', 'Cart.persist', { enclosingComponent: 'Cart' })), 0); }, meta('remote-react', 'Cart', { kind: 'component' }))();
+    // The timer fires after the teardown grace (T_grace, 250 ms); a write inside the grace is not a zombie.
+    cx.wrapFn(() => { window.setTimeout(cx.wrapFn(() => localStorage.setItem('rr:lastSeen', '1'), meta('remote-react', 'Cart.persist', { enclosingComponent: 'Cart' })), 300); }, meta('remote-react', 'Cart', { kind: 'component' }))();
     cx.unmount('remote-react', epoch);
-    await tick();
+    await new Promise((r) => setTimeout(r, 340));
     const ev = cx.snapshot().trail.find((e) => e.resource === 'storage::local::rr:lastSeen')!;
     expect(ev).toMatchObject({ zombie: true, card: 'yellow', rule: 'zombie-write', epoch });
   });

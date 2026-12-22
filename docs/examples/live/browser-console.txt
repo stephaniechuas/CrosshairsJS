@@ -1,0 +1,6 @@
+# Chromium console, session 1 opened with ?crosshairs-console=1
+[startGroupCollapsed] [crosshairs] session start · s-1be9d91ee17f8119 · boot installed (pre-mount)
+[warning] [crosshairs] YELLOW css-var-collision on css-var::--brand-color by remote-react (team-cart) · fp-15f2fef416a6
+[warning] [crosshairs] YELLOW css-selector-bleed on css-rule::remote-angular::button by remote-angular (team-checkout) · fp-f6fcfb97153a
+[warning] [crosshairs] YELLOW cross-mfe-clobber on storage::local::shared:prefs by remote-react (team-cart) · fp-e72c0f7bc229
+[warning] [crosshairs] RED causal-chain on storage::local::shared:prefs by remote-react (team-cart), crashing remote-angular · fp-aecfe453115a

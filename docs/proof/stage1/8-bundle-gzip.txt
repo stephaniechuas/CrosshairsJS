@@ -1,0 +1,11 @@
+$ node -e 
+const m=require("./docs/proof/stage1/metrics.json").bundle; const t=(o)=>Object.values(o).reduce((a,b)=>a+b,0);
+for (const a of Object.keys(m.sit)) console.log(a.padEnd(16), "sit", String(m.sit[a]).padStart(7), "off", String(m.off[a]).padStart(7), "delta", String(m.sit[a]-m.off[a]).padStart(6), "bytes gzip");
+console.log("total delta", t(m.sit)-t(m.off), "bytes gzip (", m.deltaKiB, "KiB ); runtime dependencies:", JSON.stringify(m.runtimeDependencies));
+# 2026-12-21T18:11:00Z · node v22.24.0 · 006a169
+host             sit  136980 off   83689 delta  53291 bytes gzip
+remote-react     sit   61571 off   55494 delta   6077 bytes gzip
+remote-wishlist  sit  130174 off  119579 delta  10595 bytes gzip
+remote-angular   sit  272529 off  271540 delta    989 bytes gzip
+total delta 70952 bytes gzip ( 69.3 KiB ); runtime dependencies: {}
+# exit code 0

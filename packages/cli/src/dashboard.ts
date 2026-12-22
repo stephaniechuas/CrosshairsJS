@@ -1,0 +1,152 @@
+import { CLI_SCHEMA_VERSION, RUNTIME_VERSION } from '@crosshairsjs/runtime';
+import { report, compliance, incidents, map } from './fleet.js';
+import type { Store } from './store.js';
+
+/**
+ * Fleet governance dashboard: a static, read-only HTML projection of the same JSON that `report`,
+ * `compliance` and `incidents` print. No separate pipeline and no live-only state: the page embeds the CLI
+ * results and renders them client-side with textContent only (no HTML from artifacts is ever injected).
+ * It degrades honestly: missing, invalid, truncated or degraded evidence is stated at the top.
+ */
+export interface DashboardData {
+  cliSchemaVersion: typeof CLI_SCHEMA_VERSION;
+  kind: 'dashboard';
+  generatedBy: string;
+  report: ReturnType<typeof report>;
+  compliance: ReturnType<typeof compliance>;
+  incidents: Array<ReturnType<typeof incidents>['incidents'][number] & { env: string; offending: string | null }>;
+  contested: Array<{ resource: string; writers: string[]; violations: number; sessions: number }>;
+  sessions: Array<{ sessionId: string; instanceId: string; journeyId: string; env: string; degraded: boolean; degradedReasons: string[]; unknownPct: number; dropped: number; trailTruncated: boolean }>;
+  artifactBase: string;
+}
+
+export function dashboardData(store: Store, artifactBase = ''): DashboardData {
+  const rep = report(store, { all: false });
+  const comp = compliance(store);
+  const envOf = new Map(store.sessions.map((l) => [l.snap.envelope.sessionId, l.snap.env]));
+  const inc = incidents(store).incidents.map((i) => ({ ...i, env: envOf.get(i.sessionId) ?? 'unknown', offending: i.writer }));
+  const contested = new Map<string, { resource: string; writers: Set<string>; violations: number; sessions: Set<string> }>();
+  for (const l of store.sessions) {
+    const m = map(l.snap);
+    for (const c of m.contested) {
+      const e = contested.get(c.resource) ?? { resource: c.resource, writers: new Set<string>(), violations: 0, sessions: new Set<string>() };
+      for (const w of c.writers) e.writers.add(w);
+      e.sessions.add(l.snap.envelope.sessionId);
+      contested.set(c.resource, e);
+    }
+    for (const v of Object.values(l.snap.governanceViolationsByResource ?? {}).flat()) {
+      if (v.card === 'info') continue;
+      const e = contested.get(v.resource) ?? { resource: v.resource, writers: new Set<string>(), violations: 0, sessions: new Set<string>() };
+      e.violations++; if (v.mfe) e.writers.add(v.mfe); e.sessions.add(l.snap.envelope.sessionId);
+      contested.set(v.resource, e);
+    }
+  }
+  return {
+    cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard', generatedBy: `@crosshairsjs/cli ${RUNTIME_VERSION}`,
+    report: rep, compliance: comp, incidents: inc,
+    contested: [...contested.values()].filter((c) => c.writers.size > 1 || c.violations > 1)
+      .map((c) => ({ resource: c.resource, writers: [...c.writers].sort(), violations: c.violations, sessions: c.sessions.size }))
+      .sort((a, b) => b.writers.length - a.writers.length || b.violations - a.violations || a.resource.localeCompare(b.resource)).slice(0, 50),
+    sessions: store.sessions.map((l) => ({
+      sessionId: l.snap.envelope.sessionId, instanceId: l.snap.envelope.instance.instanceId, journeyId: l.snap.envelope.journeyId, env: l.snap.env,
+      degraded: !!l.snap.health?.latest?.degraded, degradedReasons: l.snap.health?.latest?.degradedReasons ?? [],
+      unknownPct: l.snap.health?.latest?.attributionUnknown.pct ?? 0, dropped: l.snap.health?.latest?.droppedEvents.total ?? 0, trailTruncated: !!l.snap.trailTruncated,
+    })),
+    artifactBase,
+  };
+}
+
+const CSS = `
+body{font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;color:#1b1f24;background:#f6f7f9}
+header{background:#14213d;color:#fff;padding:16px 24px}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;opacity:.85}header code{background:rgba(255,255,255,.15);color:#fff}
+main{padding:16px 24px;display:grid;gap:16px}section{background:#fff;border:1px solid #dde1e6;border-radius:8px;padding:12px 16px}
+h2{font-size:16px;margin:0 0 8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #eef0f3;vertical-align:top}
+th{font-weight:600;color:#4a5361;font-size:12px;text-transform:uppercase;letter-spacing:.03em}code{font:12px ui-monospace,Menlo,monospace;background:#f1f3f5;padding:1px 4px;border-radius:3px}
+.banner{padding:10px 14px;border-radius:6px;background:#fff4e5;border:1px solid #f5c26b}.ok{background:#e8f6ee;border-color:#8fd1a8}
+.red{color:#b42318;font-weight:600}.yellow{color:#9a6700;font-weight:600}.info{color:#3559a8}.muted{color:#6b7280}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;background:#eef0f3;margin-right:4px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.filters input,.filters select{font:inherit;padding:4px 6px}
+.bar{height:8px;background:#e5484d;border-radius:4px}.bary{background:#f5a524}`;
+
+const SCRIPT = `
+const D = JSON.parse(document.getElementById('crosshairs-data').textContent);
+const el = (t, attrs, ...kids) => { const e = document.createElement(t); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else e.setAttribute(k, v); } for (const k of kids) e.append(k == null ? '' : k instanceof Node ? k : String(k)); return e; };
+const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows));
+const code = (s) => el('code', {}, s);
+const $ = (id) => document.getElementById(id);
+// Honest degradation banner.
+(() => {
+  const c = D.compliance.summary, s = D.report.scope, b = $('banner');
+  const msgs = [c.text];
+  if (s.problems.length) msgs.push(s.problems.length + ' artifact(s) skipped as invalid or unreadable');
+  const trunc = D.sessions.filter((x) => x.trailTruncated).length; if (trunc) msgs.push(trunc + ' session(s) with a truncated trail');
+  if (s.currentSessionOnly) msgs.push('no persisted history: this is the current session only');
+  b.textContent = msgs.join(' · ');
+  if (!s.degradedSessions && !s.problems.length && !s.currentSessionOnly && c.reporting === c.remotes) b.classList.add('ok');
+})();
+// Leaderboard by team, with trend.
+(() => {
+  const trend = {}; for (const r of D.report.rows) { const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { latest: 0, notLatest: 0 }; trend[t][r.seenInLatestSession ? 'latest' : 'notLatest']++; }
+  const max = Math.max(1, ...D.report.byTeam.map((t) => t.findings));
+  $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'In latest session / not', ''], D.report.byTeam.map((t) => el('tr', {},
+    el('td', {}, t.team), el('td', {}, t.mfes.join(', ')), el('td', {}, t.findings), el('td', { class: 'red' }, t.red), el('td', { class: 'yellow' }, t.yellow), el('td', { class: 'info' }, t.info),
+    el('td', {}, ((trend[t.team] || {}).latest || 0) + ' / ' + ((trend[t.team] || {}).notLatest || 0)),
+    el('td', { style: 'width:120px' }, el('div', { class: 'bar' + (t.red ? '' : ' bary'), style: 'width:' + Math.round(100 * t.findings / max) + '%' }))))));
+  $('findings').append(table(['Card', 'Rule', 'Resource', 'Writer', 'Latest session', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {},
+    el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, (r.mfe || '?') + ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
+    el('td', {}, el('span', { class: 'tag' }, r.seenInLatestSession ? 'present' : 'not present')), el('td', {}, r.occurrences + 'x in ' + r.sessions + ' session(s)'),
+    el('td', {}, r.fixLocation.file ? code(r.fixLocation.file + (r.fixLocation.line != null ? ':' + r.fixLocation.line : '')) : el('span', { class: 'muted' }, r.fixLocation.symbol || 'no function on the stack')),
+    el('td', {}, code(r.fingerprint), ' ', r.incidents[0] ? code('npx crosshairs explain ' + r.incidents[0]) : code('npx crosshairs report --ticket'))))));
+})();
+// Contested resources.
+$('contested').append(D.contested.length ? table(['Resource', 'Writers', 'Flagged writes', 'Sessions'], D.contested.map((c) => el('tr', {}, el('td', {}, code(c.resource)), el('td', {}, c.writers.join(', ')), el('td', {}, c.violations), el('td', {}, c.sessions)))) : el('p', { class: 'muted' }, 'No resource has more than one writer or repeated violations.'));
+// Adoption / compliance board.
+$('compliance').append(table(['Remote', 'Team', 'Stamp', 'Plugin', 'Manifest', 'Tier', 'Sessions', 'Findings'], D.compliance.remotes.map((r) => el('tr', {},
+  el('td', {}, r.mfe), el('td', {}, r.ownerTeam || '?'), el('td', { class: r.stamp === 'stamped' ? '' : 'yellow' }, r.stamp), el('td', {}, r.pluginVersions.join(', ') || '-'),
+  el('td', { class: r.manifest === 'present' ? '' : 'yellow' }, r.manifest), el('td', {}, r.coverageTier), el('td', {}, r.sessionsSeen), el('td', { class: r.actionable ? 'yellow' : 'muted' }, r.findings.join('; ') || 'ok')))));
+$('health').append(table(['Session', 'Journey', 'Env', 'Unknown attribution', 'Dropped', 'Evidence'], D.sessions.map((s) => el('tr', {},
+  el('td', {}, code(s.sessionId)), el('td', {}, s.journeyId), el('td', {}, s.env), el('td', {}, s.unknownPct + '%'), el('td', {}, s.dropped),
+  el('td', { class: s.degraded ? 'yellow' : 'muted' }, s.degraded ? 'degraded: ' + s.degradedReasons.join('; ') : 'complete')))));
+// Incident feed with filters.
+(() => {
+  const keys = [['sessionId', 'Session'], ['journeyId', 'Journey'], ['offending', 'Offending MFE'], ['victim', 'Victim MFE'], ['causalityStatus', 'Causality'], ['env', 'Env']];
+  const f = $('incident-filters'); const sel = {};
+  for (const [k, label] of keys) {
+    const vals = [...new Set(D.incidents.map((i) => i[k]).filter(Boolean))].sort();
+    const s = el('select', { 'aria-label': label }, el('option', { value: '' }, label + ': all'), ...vals.map((v) => el('option', { value: v }, v)));
+    s.onchange = render; sel[k] = s; f.append(s);
+  }
+  function render() {
+    const host = $('incidents'); host.textContent = '';
+    const rows = D.incidents.filter((i) => keys.every(([k]) => !sel[k].value || i[k] === sel[k].value));
+    if (!rows.length) { host.append(el('p', { class: 'muted' }, D.incidents.length ? 'No incident matches the filters.' : 'No incidents recorded.')); return; }
+    host.append(table(['Incident', 'Causality', 'Writer', 'Victim', 'Error', 'Journey', 'Evidence'], rows.map((i) => el('tr', {},
+      el('td', {}, code(i.incidentId)), el('td', { class: i.causalityStatus === 'confirmed' ? 'red' : i.causalityStatus === 'correlated' ? 'yellow' : 'muted' }, i.causalityStatus),
+      el('td', {}, i.writer || '-'), el('td', {}, i.victim || '-'), el('td', {}, i.error), el('td', {}, i.journeyId),
+      el('td', {}, el('a', { href: D.artifactBase + i.file }, i.file), ' ', code('npx crosshairs explain ' + i.incidentId))))));
+  }
+  render();
+})();`;
+
+export function renderDashboard(data: DashboardData): string {
+  // JSON inside <script type="application/json">: escape < so artifact text can never close the tag.
+  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>CrosshairsJS fleet governance</title><style>${CSS}</style></head>
+<body><header><h1>CrosshairsJS fleet governance</h1><p>Read-only projection of the persisted artifacts · ${data.generatedBy} · reproducible with <code>npx crosshairs report --json</code>, <code>compliance --json</code>, <code>incidents --json</code></p></header>
+<main>
+<div id="banner" class="banner" role="status"></div>
+<section><h2>Violation leaderboard</h2><div id="leaderboard"></div></section>
+<section><h2>Findings (deduplicated by fingerprint)</h2><div id="findings"></div></section>
+<section><h2>Contested resources</h2><div id="contested"></div></section>
+<section><h2>Adoption and compliance</h2><div id="compliance"></div></section>
+<section><h2>Collector health per session</h2><div id="health"></div></section>
+<section><h2>Incident feed</h2><div id="incident-filters" class="filters"></div><div id="incidents"></div></section>
+</main>
+<script type="application/json" id="crosshairs-data">${json}</script>
+<script>${SCRIPT}</script>
+</body></html>
+`;
+}

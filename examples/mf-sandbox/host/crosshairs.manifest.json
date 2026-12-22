@@ -1,7 +1,9 @@
 {
   "$schema": "../../../schemas/crosshairs.manifest.schema.json",
+  "schemaVersion": "1.0.0",
   "mfe": "host",
   "ownerTeam": "team-platform",
+  "role": "host",
   "buildId": "host-2026.12.20",
   "approved": {
     "read": [
@@ -21,5 +23,10 @@
     "__SHARED_THEME__",
     "__AUTH_TOKEN__",
     "__CART_COUNT__"
-  ]
+  ],
+  "layout": {
+    "allowedPortalSelectors": [
+      "#modal-root"
+    ]
+  }
 }

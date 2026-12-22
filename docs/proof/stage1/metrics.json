@@ -1,0 +1,196 @@
+{
+  "generatedAt": "2026-12-21T18:10:40.690Z",
+  "browser": "chromium",
+  "attribution": {
+    "provider": "ast-esm build stamps + async-context propagation",
+    "cases": 7,
+    "correct": 7,
+    "accuracy": 1,
+    "rows": [
+      {
+        "button": "rr-add",
+        "resource": "storage::local::rr:cart",
+        "owner": "remote-react",
+        "attributed": "remote-react",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "rr-save-prefs",
+        "resource": "storage::local::shared:prefs",
+        "owner": "remote-react",
+        "attributed": "remote-react",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "wl-add",
+        "resource": "storage::local::wl:items",
+        "owner": "remote-wishlist",
+        "attributed": "remote-wishlist",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "wl-ls-yellow",
+        "resource": "storage::local::rr:cart",
+        "owner": "remote-wishlist",
+        "attributed": "remote-wishlist",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "wl-win-own",
+        "resource": "win::__WISHLIST_COUNT__",
+        "owner": "remote-wishlist",
+        "attributed": "remote-wishlist",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "wl-win-yellow",
+        "resource": "win::__CART_COUNT__",
+        "owner": "remote-wishlist",
+        "attributed": "remote-wishlist",
+        "confidence": "exact",
+        "correct": true
+      },
+      {
+        "button": "ra-reset-prefs",
+        "resource": "storage::local::shared:prefs",
+        "owner": "remote-angular",
+        "attributed": "remote-angular",
+        "confidence": "exact",
+        "correct": true
+      }
+    ],
+    "notCompared": "proxy-seam and async-zone providers are not built (Proxy identity ban; Zone is the host app's, not ours). See ADR-0001 D16."
+  },
+  "overhead": {
+    "unit": "microseconds per Storage.setItem call (10 000-call batches, host code, storm coalescing on)",
+    "native": {
+      "active": false,
+      "p50us": 4.72,
+      "p99us": 5.59
+    },
+    "crosshairs": {
+      "active": true,
+      "p50us": 8.35,
+      "p99us": 11.21
+    },
+    "addedP50us": 3.63,
+    "addedP99us": 5.62
+  },
+  "heap": {
+    "cycles": 50,
+    "unit": "bytes of used JS heap after forced GC",
+    "withoutCrosshairs": {
+      "startBytes": 8475896,
+      "endBytes": 10459520,
+      "deltaBytes": 1983624,
+      "cycles51to100DeltaBytes": 221416
+    },
+    "withCrosshairs": {
+      "startBytes": 10075392,
+      "endBytes": 11914772,
+      "deltaBytes": 1839380,
+      "cycles51to100DeltaBytes": 387604
+    },
+    "attributableToCrosshairsBytes": -144244,
+    "attributableToCrosshairsCycles51to100Bytes": 166188,
+    "collectorStoresStillGrowing": [
+      "lastWriters 2 -> 3",
+      "subKeyWriters 2 -> 3",
+      "lastWrite 2 -> 3",
+      "violations 3 -> 4",
+      "flaggedWrites 103 -> 204",
+      "chainReads 154 -> 300",
+      "tombstones 153 -> 200",
+      "timerHandles 51 -> 65",
+      "coalesceWindow 47 -> 49"
+    ],
+    "collectorStoreSizesAt100": {
+      "trail": 512,
+      "stamps": 4,
+      "manifestErrors": 0,
+      "seams": 41,
+      "seamTransitions": 9,
+      "trippedFamilies": 0,
+      "remoteActivity": 3,
+      "warnedFingerprints": 0,
+      "loggedBoundaries": 0,
+      "mfes": 4,
+      "manifests": 4,
+      "lastWriters": 3,
+      "subKeyWriters": 3,
+      "lastWrite": 3,
+      "violations": 4,
+      "redCards": 0,
+      "flaggedWrites": 204,
+      "chainReads": 300,
+      "tombstones": 200,
+      "runtimeCopies": 0,
+      "epochRaceUntil": 0,
+      "dualInstanceMfes": 0,
+      "skewMfes": 0,
+      "handles": 0,
+      "timerHandles": 65,
+      "singletons": 1,
+      "coalesceWindow": 49,
+      "detectedGlobals": 0,
+      "instrumentationErrors": 0,
+      "hooks": 41,
+      "latencies": 512,
+      "remotes": 3,
+      "fnBuildIds": 4,
+      "adapters": 2,
+      "cssVars": 4,
+      "classRules": 10,
+      "limitations": 5,
+      "fnStack": 0,
+      "dispatchStack": 0,
+      "faults": 0,
+      "baselineGlobals": 252,
+      "watchedGlobals": 4,
+      "globalValues": 4,
+      "pendingCauses": 0,
+      "manifestsByBuild": 1,
+      "unstampedCarded": 0,
+      "ignoredGlobals": 0
+    },
+    "trailLength": 512,
+    "retentionTracked": 0,
+    "ledger": {
+      "resources": 3,
+      "evicted": 0,
+      "violationResourcesDropped": 0,
+      "mfesDropped": 0,
+      "singletonsDropped": 0
+    },
+    "retainedHandleFindings": [
+      "remote-react timeout::remote-react::setTimeout remote-react::src/Cart.tsx#Cart.useEffect"
+    ],
+    "note": "remote-react Cart.useEffect never clears a setTimeout on purpose (the sandbox zombie-write bug); it is the only retained-handle finding.",
+    "dualInstance": [],
+    "epochRaces": 0,
+    "runtimeCopies": []
+  },
+  "bundle": {
+    "unit": "gzip bytes, all .js files per app",
+    "sit": {
+      "host": 136980,
+      "remote-react": 61571,
+      "remote-wishlist": 130174,
+      "remote-angular": 272529
+    },
+    "off": {
+      "host": 83689,
+      "remote-react": 55494,
+      "remote-wishlist": 119579,
+      "remote-angular": 271540
+    },
+    "deltaBytes": 70952,
+    "deltaKiB": 69.3,
+    "runtimeDependencies": {}
+  }
+}

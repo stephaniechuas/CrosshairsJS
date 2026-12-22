@@ -3,6 +3,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect, incident, gotoRoute, crosshairsAfterEach, ARTIFACT_DIR, CANARIES } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 const here = dirname(fileURLToPath(import.meta.url));
 const SANDBOX = join(here, '..', '..');

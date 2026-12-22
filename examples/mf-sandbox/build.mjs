@@ -8,6 +8,8 @@ const apps = [
   // Angular example remote (MF1). Its remoteEntry.json build manifest uses the federation-json shape.
   { app: 'remote-angular', mfe: 'remote-angular', ownerTeam: 'team-checkout', buildId: 'ra-2026.12.20', urlKey: 'remoteAngular', kind: 'mf1', react: false, federationName: 'remote_angular', exposes: { './mount': './src/mount.ts' },
     extraJson: [['remoteEntry.json', JSON.stringify({ name: 'remote-angular', exposes: [{ key: './mount', outFileName: 'remoteEntry.js' }], shared: [{ packageName: '@angular/core', version: '18.2.14', singleton: false, strictVersion: false }] }, null, 2)]] },
+  // A third-party remote that skipped the build-plugin mandate: never instrumented, no crosshairs.manifest.json.
+  { app: 'remote-legacy', mfe: 'remote-legacy', ownerTeam: 'team-vendor', buildId: 'lg-2026.12.21', urlKey: 'remoteLegacy', kind: 'mf1', react: false, federationName: 'remote_legacy', exposes: { './mount': './src/mount.ts' }, crosshairs: false },
 ];
 
 for (const a of apps) {

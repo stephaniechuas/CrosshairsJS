@@ -19,14 +19,20 @@ export function currentOwnerFiber(React: any): Fiber | null {
   } catch { return null; }
 }
 
-/** Walk __reactFiber$* upward from a DOM node to the nearest function/class component. */
-export function fiberFromDom(node: any): Fiber | null {
+/**
+ * Walk __reactFiber$* upward from a DOM node to the nearest function/class component.
+ * strict: every element on the way must itself be React-rendered. An element without a fiber under a React
+ * node was put there by something else (another framework's remote mounted into a host slot, innerHTML),
+ * so attributing it to the host component would be a guess: return null instead.
+ */
+export function fiberFromDom(node: any, strict = false): Fiber | null {
   let el = node;
   for (let i = 0; el && i < 50; i++, el = el.parentNode) {
     let keys: string[] = [];
     try { keys = Object.keys(el); } catch { return null; }
     const k = keys.find((x) => x.startsWith('__reactFiber$'));
     if (k) return el[k] as Fiber;
+    if (strict && el.nodeType === 1) return null;
   }
   return null;
 }
@@ -64,13 +70,14 @@ export function summarizeFiber(f: Fiber | null): Record<string, unknown> | null 
 export function createReactAdapter(React: any): CrosshairsAdapter {
   return {
     name: 'react',
+    version: '0.5.0',
     resolveOwner() {
       const f = currentOwnerFiber(React);
       const c = nearestComponent(f);
       return c ? { component: c.component, mfe: mfeOfFiber(c.fiber) } : null;
     },
     resolveFromDom(node: unknown) {
-      const c = nearestComponent(fiberFromDom(node));
+      const c = nearestComponent(fiberFromDom(node, true));
       return c ? { component: c.component, mfe: mfeOfFiber(c.fiber) } : null;
     },
   };

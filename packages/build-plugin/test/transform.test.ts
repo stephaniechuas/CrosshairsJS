@@ -16,7 +16,10 @@ export const helper = (x: number) => x * 2;
 function* gen() { yield 1; }
 `;
     const out = transformSource(src, { ...base, relPath: 'src/Cart.tsx' })!;
-    expect(out.code).toContain('const __cxBase = {"mfe":"remote-react","ownerTeam":"team-cart","buildId":"rr-1"}');
+    expect(out.code).toContain('const __cxBase = {"mfe":"remote-react","ownerTeam":"team-cart","buildId":"rr-1","sv":1,"pv":"0.5.0"}');
+    // Stamp format 1: every instrumented module registers itself once with the attribution registry.
+    expect(out.code.match(/__CROSSHAIRS_STAMPS__/g)).toHaveLength(2);
+    expect(out.code).toContain('.push(__cxBase)');
     expect(out.code).toContain('Cart = __cxW(Cart, { ...__cxBase, file: "src/Cart.tsx", line: 2, symbol: "Cart", enclosingComponent: null, kind: "component" });');
     expect(out.code).toMatch(/const handleClick = __cxW\(\(\) => \{[^]*symbol: "Cart\.handleClick", enclosingComponent: "Cart", kind: "function" \}\)/);
     expect(out.code).toContain('setTimeout(__cxB(() => localStorage.setItem');

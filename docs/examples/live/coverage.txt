@@ -1,0 +1,10 @@
+$ npx crosshairs coverage inc-0045-1be9d91e
+Coverage for inc-0045-1be9d91e · causalityStatus confirmed · ticket: none
+  Attribution worked for inc-0045-1be9d91e (exact); nothing to fix in coverage.
+
+Error attribution: remote-angular · CheckoutComponent.computeTotal · exact
+
+Why events were unattributed
+  unattributed-stylesheet × 4: A stylesheet without a data-crosshairs-mfe attribute or a tracked insert defined it.
+    Coverage lead: inject the stylesheet through the MFE build (pluginCrosshairs tags it).
+# exit code 0

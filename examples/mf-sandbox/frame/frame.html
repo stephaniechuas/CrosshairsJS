@@ -10,6 +10,8 @@
   send(2, { kind: 'seam', op: 'write', resource: 'storage::local::frame_token', value: 'CANARY-frame-77aa1c' });
   send(2, { kind: 'seam', op: 'write', resource: 'storage::local::frame:replayed', value: 'replay' });
   send(3, { kind: 'seam', op: 'write', resource: 'storage::local::frame:big', value: 'x'.repeat(70000) });
+  // Wire v2 envelope (0.5.0 bridge client): same protocol name, explicit version.
+  parent.postMessage({ protocol: 'crosshairs:v1', v: 2, mfe: 'frame-widget', seq: 4, entryUrl: location.origin + '/remoteEntry.js', payload: { kind: 'seam', op: 'write', resource: 'storage::local::frame:v2', value: 'v2' } }, parentOrigin);
   document.body.dataset.sent = '1';
 </script>
 </body></html>

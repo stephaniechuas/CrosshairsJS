@@ -1,6 +1,6 @@
 {
   "name": "@crosshairsjs/cli",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -19,12 +19,13 @@
     "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@crosshairsjs/runtime": "workspace:*"
+    "@crosshairsjs/runtime": "workspace:*",
+    "@crosshairsjs/dev-middleware": "workspace:*"
   },
   "bin": {
     "crosshairs": "./bin/crosshairs.js"
   },
-  "description": "CrosshairsJS agent CLI: impact, incident, explain and reset queries over .crosshairs artifacts.",
+  "description": "CrosshairsJS CLI: per-incident (incident, explain, coverage, impact, tail, map), fleet (report, compliance, incidents, journey, diff, status, dashboard), MFE onboarding (init, doctor, manifest --check) and collector workflows over .crosshairs artifacts.",
   "keywords": [
     "crosshairs",
     "crosshairsjs",

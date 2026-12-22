@@ -1,5 +1,8 @@
 import { test, expect, snapshot, incident, violations, gotoRoute, crosshairsAfterEach, CANARIES } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 
 test.describe('governance cards', () => {
@@ -14,7 +17,8 @@ test.describe('governance cards', () => {
     const z = violations(await snapshot(page), 'zombie-write')[0];
     expect(z).toMatchObject({ card: 'yellow', resource: 'storage::local::rr:lastSeen', mfe: 'remote-react', ownerTeam: 'team-cart', epoch: mountedEpoch, activeEpoch: null });
     expect(z.callingComponent).toBe('Cart');
-    expect(['exact', 'inherited']).toContain(z.attributionConfidence);
+    // Stage 1: past T_grace (250 ms) a continuation of an unmounted epoch keeps its owner but is 'recovered'.
+    expect(z.attributionConfidence).toBe('recovered');
   });
 
   test('cross-MFE clobber, CSS collision and selector bleed, cyclic CustomEvent chain', async ({ page }) => {

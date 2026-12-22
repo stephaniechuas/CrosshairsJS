@@ -1,0 +1,14 @@
+$ npx crosshairs init --mfe remote-search --team team-search --manifests <tmp>
+Created <tmp>/crosshairs.manifest.json
+
+Build plugin setup:
+// rsbuild.config.ts
+import { pluginCrosshairs } from '@crosshairsjs/build-plugin/rsbuild';
+export default defineConfig({
+  plugins: [pluginCrosshairs({ mfe: 'remote-search', ownerTeam: 'team-search', buildId: process.env.BUILD_ID ?? 'local', env: 'sit' })],
+});
+// webpack: plugins: [crosshairsWebpack({ mfe: 'remote-search', ownerTeam: 'team-search', buildId })] from '@crosshairsjs/build-plugin'
+// Ship crosshairs.manifest.json next to remoteEntry.js; build with ENABLE_CROSSHAIRS=true for dev/SIT only.
+
+Then verify with: npx crosshairs doctor --dist <build output dir>
+# exit code 0

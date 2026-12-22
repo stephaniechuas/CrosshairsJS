@@ -1,0 +1,129 @@
+{
+  "envelope": {
+    "sessionId": "s-97b687f2fc3b3898",
+    "journeyId": "browse",
+    "seq": 61,
+    "instance": {
+      "instanceId": "i-1deedb6089ba7a6d",
+      "loadIndex": 1,
+      "env": "sit",
+      "runtimeVersion": "0.5.0",
+      "origin": "http://localhost:4100",
+      "path": "/",
+      "startedAt": "2026-12-21T08:54:07.264Z",
+      "userAgentClass": "chromium"
+    }
+  },
+  "active": true,
+  "bootStatus": "installed",
+  "degraded": false,
+  "degradedReasons": [],
+  "cards": {
+    "info": 1,
+    "yellow": 6,
+    "red": 0
+  },
+  "incident": null,
+  "hookCoverage": {
+    "BroadcastChannel.postMessage": "installed",
+    "Cache.add": "installed",
+    "Cache.addAll": "installed",
+    "Cache.delete": "installed",
+    "Cache.match": "installed",
+    "Cache.put": "installed",
+    "CacheStorage.delete": "installed",
+    "CacheStorage.match": "installed",
+    "CacheStorage.open": "installed",
+    "CSSStyleDeclaration.getPropertyValue": "installed",
+    "CSSStyleSheet.insertRule": "installed",
+    "CSSStyleSheet.replaceSync": "installed",
+    "Document.adoptedStyleSheets": "installed",
+    "Element.attachShadow": "installed",
+    "EventTarget.dispatchEvent": "installed",
+    "History.pushState": "installed",
+    "History.replaceState": "installed",
+    "MessagePort.postMessage": "installed",
+    "Node.appendChild": "installed",
+    "Node.insertBefore": "installed",
+    "Promise.then": "zone-chained",
+    "queueMicrotask": "zone-chained",
+    "requestAnimationFrame": "zone-chained",
+    "setInterval": "zone-chained",
+    "setTimeout": "zone-chained",
+    "ShadowRoot.adoptedStyleSheets": "installed",
+    "Storage.clear": "installed",
+    "Storage.getItem": "installed",
+    "Storage.removeItem": "installed",
+    "Storage.setItem": "installed",
+    "Worker.postMessage": "installed"
+  },
+  "droppedEvents": {
+    "total": 0,
+    "ringOverflow": 0,
+    "queueOverflow": 0,
+    "redactionFailure": 0,
+    "truncated": false
+  },
+  "sinks": [
+    {
+      "name": "dev",
+      "state": "enabled",
+      "sent": 3,
+      "failures": 0
+    }
+  ],
+  "compliance": [
+    {
+      "mfe": "remote-angular",
+      "loaded": true,
+      "isolatedFrame": false,
+      "stamp": "stamped",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "manifest": "present",
+      "manifestKind": "federation-json",
+      "buildId": "ra-2026.12.20",
+      "ownerTeam": "team-checkout",
+      "loadErrors": 0
+    },
+    {
+      "mfe": "remote-legacy",
+      "loaded": true,
+      "isolatedFrame": false,
+      "stamp": "unstamped",
+      "pluginVersion": null,
+      "stalePlugin": false,
+      "manifest": "missing",
+      "manifestKind": "none",
+      "buildId": "unknown",
+      "ownerTeam": null,
+      "loadErrors": 0
+    },
+    {
+      "mfe": "remote-react",
+      "loaded": true,
+      "isolatedFrame": false,
+      "stamp": "stamped",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "manifest": "present",
+      "manifestKind": "none",
+      "buildId": "rr-2026.12.20",
+      "ownerTeam": "team-cart",
+      "loadErrors": 0
+    },
+    {
+      "mfe": "remote-wishlist",
+      "loaded": true,
+      "isolatedFrame": false,
+      "stamp": "stamped",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "manifest": "present",
+      "manifestKind": "federation-stats",
+      "buildId": "wl-2026.12.20",
+      "ownerTeam": "team-wishlist",
+      "loadErrors": 0
+    }
+  ]
+}

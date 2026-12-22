@@ -1,6 +1,16 @@
-/** CrosshairsJS shared types. Schema contracts mirror schemas/*.schema.json (schemaVersion 1). */
+/** CrosshairsJS shared types. Schema contracts mirror schemas/*.schema.json (schemaVersion 2). */
+import type { Envelope } from './envelope.js';
+import type { HealthReport, HealthThresholds, UnknownCause } from './health.js';
+import type { PolicyConfig, PolicyMode } from './policy.js';
+import type { RedactionPolicy } from './redact.js';
+import type { SinkConfig } from './transport.js';
+import type { Detected } from './detect.js';
+import type { ApprovalState, HostPolicy, MapOrigin, RootKind, SeamReason, SourceMapStatus } from './artifact.js';
+export type { ApprovalState, HostPolicy, MapOrigin, RootKind, SeamReason, SourceMapStatus };
+export type { Envelope, HealthReport, HealthThresholds, UnknownCause, PolicyConfig, PolicyMode, RedactionPolicy, SinkConfig, Detected };
 
-export type Env = 'dev' | 'sit';
+/** 'uat' covers UAT and pre-prod: opt-in activation, and every sink needs an egress approval. */
+export type Env = 'dev' | 'sit' | 'uat';
 export type CardTier = 'info' | 'yellow' | 'red';
 export type AttributionConfidence = 'exact' | 'inherited' | 'recovered' | 'unknown';
 export type AttributionSource =
@@ -26,6 +36,24 @@ export interface FnMeta {
   /** 'component' when the function itself is a React/Angular component. */
   kind?: 'component' | 'function' | 'method';
   bodyHash?: string;
+  /** Stamp format version (absent on stamps from build plugins before 0.5.0 = format 0). */
+  sv?: number;
+  /** Build-plugin version that wrote the stamp. */
+  pv?: string;
+}
+
+/** Per-module registration emitted by the 0.5.0 build plugin (the attribution registry's build-time seed). */
+export interface StampInfo { mfe: string; ownerTeam?: string; buildId?: string; sv?: number; pv?: string }
+
+export interface AttributionEntry {
+  mfe: string;
+  ownerTeam: string | null;
+  buildId: string | null;
+  pluginVersion: string | null;
+  stampVersion: number;
+  status: 'ok' | 'legacy' | 'stale' | 'unsupported';
+  modules: number;
+  firstSeenSeq: number;
 }
 
 export interface CrosshairsManifest {
@@ -38,6 +66,28 @@ export interface CrosshairsManifest {
   css?: { scopePrefix?: string; tokens?: string[] };
   /** Resources this MFE may share writes with other MFEs without a clobber card. */
   multiWriter?: string[];
+  /** Manifest format version (absent = 1). */
+  manifestVersion?: number;
+  /** Who tickets for this MFE go to (defaults to ownerTeam). */
+  escalation?: { owner?: string; channel?: string };
+  /** Team-owned fix-pattern templates per rule, used by explain/--ticket ahead of the built-in wording. */
+  fixTemplates?: Record<string, string>;
+  /** Stage 1 manifest schema, semver "1.x" (absent = "1.0.0"). A different major degrades this MFE's rules to noop. */
+  schemaVersion?: string;
+  /** 'host' marks the platform host's own manifest (its declarations are the host's own, not requests). */
+  role?: 'host' | 'remote';
+  /** Window globals this MFE reads and writes, and permissions it requests from the host (never self-approving). */
+  globals?: { reads?: string[]; writes?: string[]; requestedPermissions?: Array<{ key: string; access: 'read' | 'write' | 'readwrite'; reason?: string; repoRef?: string }> };
+  /** Script origins whose global writes are vendor seams (reported as seam metadata, not this MFE's fault). */
+  vendorAllowlist?: string[];
+  /** Incident class 1: handles that may outlive an unmount, and the teardown grace period. */
+  lifecycle?: { maxRetainedHandles?: number; teardownGraceMs?: number; allowedPersistentSubscriptions?: string[] };
+  /** Incident class 3: module singletons and whether they reset on unmount or may carry keys across routes. */
+  state?: { esmSingletons?: Array<{ name: string; resetOnUnmount?: boolean; allowedCrossRouteKeys?: string[] }> };
+  /** Incident class 4: z-index budget, allowed portal roots and how styles are scoped. */
+  layout?: { maxZIndex?: number; allowedPortalSelectors?: string[]; styleScopeMode?: string };
+  /** A persistent shell MFE whose async work may legitimately span routes. */
+  crossRouteRetention?: boolean;
 }
 
 export interface Attribution {
@@ -76,6 +126,18 @@ export interface TrailEvent extends Attribution {
   isolatedFrame?: boolean;
   note?: string;
   zombie?: boolean;
+  /** Why attribution is 'unknown', when the collector could tell. */
+  unknownCause?: UnknownCause;
+  /** The frame's own sequence number for bridge events (host `seq` stays monotonic). */
+  frameSeq?: number;
+  /** SPA route epoch when recorded (incremented per route transition). */
+  routeEpoch?: number;
+  /** How many identical events in the same second were folded into this one (storm coalescing). */
+  coalesced?: number;
+  rootKind?: RootKind;
+  seamReason?: SeamReason;
+  epochRace?: boolean;
+  dualInstance?: boolean;
 }
 
 export interface Violation {
@@ -91,7 +153,14 @@ export interface Violation {
     | 'event-cycle'
     | 'event-depth-exceeded'
     | 'secret-write'
-    | 'causal-chain';
+    | 'causal-chain'
+    | 'unstamped-remote'
+    | 'retained-handle'
+    | 'global-delete'
+    | 'esm-singleton-bleed'
+    | 'esm-singleton-not-reset'
+    | 'layout-portal-escape'
+    | 'layout-zindex-budget';
   resource: string;
   seq: number;
   t: number;
@@ -113,6 +182,32 @@ export interface Violation {
   activeEpoch?: number | null;
   causalityStatus?: CausalityStatus;
   enforceable?: boolean;
+  /** rule + resource + writer MFE + sub-key: stable across sessions, so one finding is one ticket. */
+  fingerprint?: string;
+  policyMode?: PolicyMode;
+  /** Team a ticket goes to (writer's team, or the platform team for compliance rules). */
+  escalationOwner?: string | null;
+  // Stage 1 artifact inputs, recorded at violation time (no values).
+  sinkKind?: string;
+  routeEpoch?: number | null;
+  rootKind?: RootKind;
+  seamReason?: SeamReason;
+  vendorScript?: string | null;
+  epochRace?: boolean;
+  dualInstance?: boolean;
+  hookTiming?: 'pre-host' | 'post-host';
+  sourceMapStatus?: SourceMapStatus;
+  mapOrigin?: MapOrigin;
+  manifestVersion?: string | null;
+  approvalState?: ApprovalState;
+  hostDecision?: 'denied' | 'revoked' | null;
+  policyVersion?: string | null;
+  /** Writer's stamped location for a causal-chain record (the fix is there, not where the victim crashed). */
+  fixFile?: string | null;
+  fixLine?: number | null;
+  fixSymbol?: string | null;
+  /** Stage 1 sha256 fingerprint (the 0.5.0 `fingerprint` above stays the report's dedupe key). */
+  artifactFingerprint?: string;
 }
 
 export interface WriterEntry { mfe: string | null; seq: number; subKey: string; epoch: number | null }
@@ -163,8 +258,10 @@ export interface CausalRecord {
 }
 
 export interface Incident {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  envelope: Envelope;
   incidentId: string;
+  fingerprint: string;
   frozenAtSeq: number;
   error: {
     name: string; message: string; mfe: string | null; source: string; componentStack?: string; offendingSymbol: string | null; callingComponent: string | null; attributionConfidence: AttributionConfidence;
@@ -188,9 +285,33 @@ export interface MfeState {
   lastEpoch: number | null;
 }
 
+export interface ComplianceRow {
+  mfe: string;
+  loaded: boolean;
+  isolatedFrame: boolean;
+  stamp: 'stamped' | 'legacy-stamp' | 'unsupported-stamp' | 'unstamped' | 'not-loaded-yet';
+  pluginVersion: string | null;
+  stalePlugin: boolean;
+  manifest: 'present' | 'missing';
+  manifestKind: NormalizedRemoteDescriptor['manifestKind'] | null;
+  buildId: string | null;
+  ownerTeam: string | null;
+  loadErrors: number;
+}
+
 export interface Snapshot {
-  schemaVersion: 1;
+  schemaVersion: 2;
+  envelope: Envelope;
   env: Env;
+  trailCapacity: number;
+  /** Events evicted from the ring since boot (or the last logout rotation). */
+  trailDropped: number;
+  trailTruncated: boolean;
+  health: { start: HealthReport; latest: HealthReport };
+  registries: Record<string, unknown>;
+  compliance: ComplianceRow[];
+  detected: Detected[];
+  flushes: { count: number; byReason: Record<string, number>; lastExportedSeq: number };
   bootPhase: 'pre-mount' | 'late';
   /** Collector sequence at which Zone.js was first seen (null: never loaded). Pre-mount boot means this is > the boot event. */
   zoneDetectedAtSeq: number | null;
@@ -205,7 +326,7 @@ export interface Snapshot {
   redCards: Violation[];
   incident: { incidentId: string; causalityStatus: CausalityStatus; card: CardTier | null } | null;
   instrumentationErrors: Array<{ hook: string; message: string; seq: number }>;
-  hooks: Array<{ target: string; state: 'installed' | 'rechained' | 'zone-chained' | 'restored' | 'passthrough' }>;
+  hooks: Array<{ target: string; state: 'installed' | 'rechained' | 'zone-chained' | 'restored' | 'passthrough' | 'tripped' }>;
   telemetry: Telemetry;
   coverage: Coverage;
   profiler: Record<string, { commits: number; actualMs: number; maxMs: number }>;
@@ -213,6 +334,8 @@ export interface Snapshot {
 
 export interface CrosshairsAdapter {
   name: string;
+  /** Adapter version; registering the same name with a higher version swaps the adapter in. */
+  version?: string;
   /** Step 4: active render owner (React) or current component context. */
   resolveOwner?(): { component: string; mfe?: string | null } | null;
   /** Step 5: DOM node to component resolver. */
@@ -230,4 +353,42 @@ export interface BootOptions {
   bridgeOrigins?: string[];
   budgets?: Partial<Telemetry['budgets']>;
   maxEventDepth?: number;
+  /** Max wrapped-call depth tracked for attribution (deeper calls run untracked). Default 256. */
+  maxStackDepth?: number;
+  /** Extra sinks (the dev sink from `sinkUrl` is registered as 'dev'). */
+  sinks?: SinkConfig[];
+  policy?: PolicyConfig;
+  redaction?: RedactionPolicy;
+  thresholds?: Partial<HealthThresholds>;
+  /** Browser console health summary. Default: on in dev, off in sit/uat (opt in with true or ?crosshairs-console=1). */
+  console?: boolean;
+  /** Runtime kill switch. `disabled: true` (or window.__CROSSHAIRS_KILL__ / localStorage 'crosshairs:kill' = '1') skips boot; `url` is polled after boot, and again every `pollMs` (min 30 s) when set. */
+  killSwitch?: { disabled?: boolean; url?: string; timeoutMs?: number; pollMs?: number };
+  /**
+   * Stage 1 safe-rollout switch. false = the collector never starts. When absent: on in dev, and in sit/uat only
+   * when the tab opted in (?crosshairs=1, localStorage.crosshairs = '1' or the Playwright flag). Toggle later with setEnabled().
+   */
+  enabled?: boolean;
+  /** Host-owned effective policy: default global allowlist and CI-approved, SHA-pinned grants. */
+  hostPolicy?: HostPolicy;
+  /** How values enter the ring buffer. Default 'previews' (redacted, 120 chars) in dev; 'keys-and-types-only' in sit and uat. In sit a tab can opt back in to previews with `?crosshairs-previews=1` or sessionStorage 'crosshairs:previews' = '1'. Setting this option overrides both. */
+  payloadPolicy?: 'previews' | 'keys-and-types-only';
+  /** Teardown grace after an unmount before late callbacks and live handles count (default 250 ms; a manifest's lifecycle.teardownGraceMs wins). */
+  teardownGraceMs?: number;
+  /** Max queued calls drained from window.__CROSSHAIRS__ at boot (default 256). The earliest calls are kept (manifests register first); the overflow is counted in health. crosshairsCall() always enqueues at most 256. */
+  preBootQueueLimit?: number;
+  /** Storm coalescing: identical events (kind, op, resource, MFE) beyond `perSecond` in one second are folded (default 32; 0 = off). */
+  coalesce?: { perSecond?: number };
+  journeyId?: string;
+  correlation?: Record<string, string>;
+  flush?: {
+    /** Flush when this many events are recorded since the last export (default 75% of the ring). */
+    watermark?: number;
+    onRouteChange?: boolean;
+    onHidden?: boolean;
+  };
+  /** Extra window globals (patterns with *) the checkpoint diff ignores, e.g. a vendor SDK's handles. */
+  ignoreGlobals?: string[];
+  /** Passive auto-detection of host libraries and scripts (default true). */
+  autodetect?: boolean;
 }

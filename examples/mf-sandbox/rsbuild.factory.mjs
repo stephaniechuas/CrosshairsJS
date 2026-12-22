@@ -15,6 +15,7 @@ export const URLS = {
   frame: 'http://localhost:4103',
   frameEvil: 'http://localhost:4104',
   remoteWishlist: 'http://localhost:4105',
+  remoteLegacy: 'http://localhost:4106',
 };
 
 export const reactShared = {
@@ -41,12 +42,12 @@ class EmitJson {
  *       'mf1'   - classic Module Federation 1 container (rspack.container.ModuleFederationPluginV1), remoteEntry.js only
  *       'mf2'   - Module Federation 2 remote, emits mf-manifest.json
  */
-export async function buildApp({ app, mfe, ownerTeam, buildId, urlKey, kind, react = true, federationName, exposes, extraJson = [], outDir }) {
-  const enabled = process.env.ENABLE_CROSSHAIRS === 'true';
+export async function buildApp({ app, mfe, ownerTeam, buildId, urlKey, kind, react = true, federationName, exposes, extraJson = [], outDir, crosshairs = true }) {
+  const enabled = process.env.ENABLE_CROSSHAIRS === 'true' && crosshairs;
   const env = process.env.CROSSHAIRS_ENV === 'dev' ? 'dev' : 'sit';
   console.log("env", env)
   const appDir = resolve(here, app);
-  const crosshairsManifest = readFileSync(resolve(appDir, 'crosshairs.manifest.json'), 'utf8');
+  const crosshairsManifest = crosshairs ? readFileSync(resolve(appDir, 'crosshairs.manifest.json'), 'utf8') : null;
   const emit = [...extraJson, ...(enabled ? [['crosshairs.manifest.json', crosshairsManifest]] : [])];
 
   const mfOptions = {

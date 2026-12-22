@@ -1,0 +1,44 @@
+$ npx crosshairs explain --cards --manifests .
+7 card(s), Yellow first
+
+YELLOW css-var-collision · css-var::--brand-color
+  remote-react (team-cart) redefined CSS variable --brand-color on :root, which host had set (#0057b8 to #e11d48).
+  At (stylesheet, no function on the stack) · confidence unknown
+  Fix (owner: team-cart): Rename remote-react's variable to --rr-brand-color instead of redefining --brand-color on :root.
+    - :root { --brand-color: #e11d48; }
+    + :root { --rr-brand-color: #e11d48; }
+
+YELLOW css-selector-bleed · css-rule::remote-angular::button
+  remote-angular (team-checkout) added the unscoped selector button, which can style other MFEs.
+  At (stylesheet, no function on the stack) · confidence inherited
+  Fix (owner: team-checkout): Prefix the selector button with remote-angular's .ra- scope.
+
+YELLOW undeclared-write · storage::local::rr:cart
+  remote-wishlist (team-wishlist) wrote localStorage key "rr:cart", outside the keys its manifest approves (null to {"items":0}).
+  At src/Wishlist.tsx#Wishlist.resetCartCount, function at line 38 · confidence exact
+  Fix (owner: team-wishlist): Write remote-wishlist's value to its own localStorage key "wl:cart" instead of localStorage key "rr:cart".
+    - localStorage.setItem('rr:cart', '{"items":0}')
+    + localStorage.setItem('wl:cart', '{"items":0}')
+
+YELLOW undeclared-write · win::__CART_COUNT__
+  remote-wishlist (team-wishlist) wrote window.__CART_COUNT__, outside the keys its manifest approves (undefined to 0).
+  At src/Wishlist.tsx#Wishlist.globalOverride, function at line 62 · confidence exact
+  Fix (owner: team-wishlist): Write to a key in remote-wishlist's approved namespace instead of window.__CART_COUNT__.
+
+YELLOW css-var-collision · css-var::--rr-accent
+  remote-wishlist (team-wishlist) redefined CSS variable --rr-accent on :root, which remote-react had set (#fb7185 to #7c3aed).
+  At src/Wishlist.tsx#addStyle, function at line 8 · confidence exact
+  Fix (owner: team-wishlist): Stop redefining --rr-accent: it carries remote-react's rr prefix. Use a --wl- variable of remote-wishlist's own.
+
+YELLOW unstamped-remote · remote::remote-legacy
+  remote-legacy loaded and ran without build-plugin stamps, so its writes can't be attributed to a function.
+  At no wrapped function on the stack · confidence exact
+  Fix: Add pluginCrosshairs() from @crosshairsjs/build-plugin to remote-legacy's build and ship crosshairs.manifest.json (run npx crosshairs init, then npx crosshairs doctor).
+
+INFO undeclared-read · storage::local::rr:cart
+  remote-wishlist (team-wishlist) read localStorage key "rr:cart", which its manifest doesn't declare.
+  At src/Wishlist.tsx#readJson, function at line 4 · confidence exact
+  Fix (owner: team-wishlist): Add "storage::local::rr:cart" to approved.read in remote-wishlist's crosshairs.manifest.json, so the dependency is visible.
+
+Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+# exit code 0

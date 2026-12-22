@@ -1,0 +1,21 @@
+$ npx crosshairs diff session-a.json session-b.json
+Diff s-1be9d91ee17f8119#46 -> s-97b687f2fc3b3898#61
+
+New writers
+  css-var::--rr-accent: remote-wishlist
+  storage::local::rr:cart: remote-wishlist
+  win::__CART_COUNT__: remote-wishlist
+
+New violations
+  + YELLOW undeclared-write win::__CART_COUNT__ (remote-wishlist) fp-0c3d1e931c37
+  + YELLOW css-var-collision css-var::--rr-accent (remote-wishlist) fp-1666bd17ca12
+  + YELLOW undeclared-write storage::local::rr:cart (remote-wishlist) fp-347122b0ddf8
+  + YELLOW unstamped-remote remote::remote-legacy (remote-legacy) fp-b075bd3e6f03
+  + INFO undeclared-read storage::local::rr:cart (remote-wishlist) fp-dc82ec0c8e2e
+
+No longer seen
+  - RED causal-chain storage::local::shared:prefs (remote-react) fp-aecfe453115a
+  - YELLOW cross-mfe-clobber storage::local::shared:prefs (remote-react) fp-e72c0f7bc229
+
+New remotes: remote-legacy
+# exit code 0

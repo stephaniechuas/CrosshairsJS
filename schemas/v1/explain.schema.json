@@ -1,0 +1,523 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/explain.schema.json",
+  "title": "crosshairs explain --json (cliSchemaVersion 1)",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/explain"
+    },
+    {
+      "$ref": "#/$defs/explainCards"
+    }
+  ],
+  "$defs": {
+    "explain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "incidentId",
+        "causalityStatus",
+        "summary",
+        "writer",
+        "victim",
+        "shapeChange",
+        "fixes",
+        "alsoAffected",
+        "lastEvents",
+        "coverage",
+        "limitations"
+      ],
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "explain"
+        },
+        "incidentId": {
+          "type": "string"
+        },
+        "causalityStatus": {
+          "enum": [
+            "confirmed",
+            "correlated",
+            "unknown"
+          ]
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4
+        },
+        "writer": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/writer"
+            }
+          ]
+        },
+        "victim": {
+          "$ref": "#/$defs/victim"
+        },
+        "shapeChange": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "subKey",
+                "from",
+                "to"
+              ],
+              "properties": {
+                "subKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        },
+        "fixes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fix"
+          }
+        },
+        "alsoAffected": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mfe",
+              "symbol"
+            ],
+            "properties": {
+              "mfe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "symbol": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "lastEvents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5
+        },
+        "coverage": {
+          "$ref": "#/$defs/coverage"
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "explainCards": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "cards",
+        "omitted",
+        "coverage"
+      ],
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "explain-cards"
+        },
+        "cards": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/card"
+          },
+          "maxItems": 20
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "$ref": "#/$defs/coverage"
+        }
+      }
+    },
+    "writer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mfe",
+        "ownerTeam",
+        "symbol",
+        "file",
+        "line",
+        "attributionConfidence",
+        "buildId",
+        "card",
+        "rule",
+        "resource",
+        "subKey",
+        "before",
+        "after"
+      ],
+      "properties": {
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attributionConfidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "buildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "card": {
+          "enum": [
+            "yellow",
+            "info",
+            "red"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "subKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "before": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "after": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "victim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mfe",
+        "ownerTeam",
+        "symbol",
+        "file",
+        "line",
+        "attributionConfidence",
+        "error"
+      ],
+      "properties": {
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attributionConfidence": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "message",
+            "source"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner",
+        "kind",
+        "rule",
+        "pattern",
+        "text",
+        "diff"
+      ],
+      "properties": {
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "primary",
+            "hardening"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "diff": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4
+        }
+      }
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "card",
+        "rule",
+        "resource",
+        "mfe",
+        "ownerTeam",
+        "symbol",
+        "file",
+        "line",
+        "attributionConfidence",
+        "summary",
+        "fixes"
+      ],
+      "properties": {
+        "card": {
+          "enum": [
+            "yellow",
+            "info"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attributionConfidence": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "fixes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fix"
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "storage",
+        "cacheStorage",
+        "windowGlobals",
+        "css",
+        "asyncContext",
+        "crossOriginFrames",
+        "limitations"
+      ],
+      "properties": {
+        "storage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "cacheStorage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "windowGlobals": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "css": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "asyncContext": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "crossOriginFrames": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

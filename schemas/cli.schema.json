@@ -1,0 +1,1709 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/cli.schema.json",
+  "title": "CrosshairsJS CLI --json output (cliSchemaVersion 2), except explain (explain.schema.json) and incident (incident.schema.json plus cliSchemaVersion and kind)",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/report"
+    },
+    {
+      "$ref": "#/$defs/compliance"
+    },
+    {
+      "$ref": "#/$defs/coverage"
+    },
+    {
+      "$ref": "#/$defs/journey"
+    },
+    {
+      "$ref": "#/$defs/incidents"
+    },
+    {
+      "$ref": "#/$defs/diff"
+    },
+    {
+      "$ref": "#/$defs/map"
+    },
+    {
+      "$ref": "#/$defs/tail"
+    },
+    {
+      "$ref": "#/$defs/status"
+    },
+    {
+      "$ref": "#/$defs/manifestCheck"
+    },
+    {
+      "$ref": "#/$defs/ticket"
+    },
+    {
+      "$ref": "#/$defs/impact"
+    },
+    {
+      "$ref": "#/$defs/init"
+    },
+    {
+      "$ref": "#/$defs/doctor"
+    }
+  ],
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "journeyId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "instance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "instanceId": {
+              "type": "string"
+            },
+            "loadIndex": {
+              "type": "integer"
+            },
+            "env": {
+              "enum": [
+                "dev",
+                "sit",
+                "uat"
+              ]
+            },
+            "runtimeVersion": {
+              "type": "string"
+            },
+            "origin": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "userAgentClass": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "instanceId",
+            "loadIndex",
+            "env",
+            "runtimeVersion",
+            "origin",
+            "path",
+            "startedAt",
+            "userAgentClass"
+          ]
+        },
+        "correlation": {
+          "type": "object",
+          "maxProperties": 8,
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "required": [
+        "sessionId",
+        "journeyId",
+        "seq",
+        "instance"
+      ]
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sessions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "sessionId": {
+                "type": "string"
+              },
+              "instanceId": {
+                "type": "string"
+              },
+              "journeyId": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              },
+              "degraded": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "sessionId",
+              "instanceId",
+              "journeyId",
+              "seq",
+              "degraded"
+            ]
+          }
+        },
+        "incidents": {
+          "type": "integer"
+        },
+        "currentSessionOnly": {
+          "type": "boolean"
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "problem": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "problem"
+            ]
+          }
+        },
+        "degradedSessions": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "sessions",
+        "incidents",
+        "currentSessionOnly",
+        "problems",
+        "degradedSessions"
+      ]
+    },
+    "reportRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^fp-[0-9a-f]{12}$"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "card": {
+          "enum": [
+            "info",
+            "yellow",
+            "red"
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "subKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "escalationOwner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "policyMode": {
+          "enum": [
+            "observe",
+            "warn",
+            "report"
+          ]
+        },
+        "seenInLatestSession": {
+          "type": "boolean",
+          "description": "Observed fact only: the finding appears in the newest session that loaded its writer. Status (fixed, open) is owned by the team's tracker, never inferred here."
+        },
+        "lastSeenBuildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latestBuildId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "firstSeen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionId": {
+              "type": "string"
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sessionId",
+            "startedAt",
+            "seq"
+          ]
+        },
+        "lastSeen": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionId": {
+              "type": "string"
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "seq": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sessionId",
+            "startedAt",
+            "seq"
+          ]
+        },
+        "sessions": {
+          "type": "integer"
+        },
+        "occurrences": {
+          "type": "integer"
+        },
+        "incidents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "confirmedIncidents": {
+          "type": "integer"
+        },
+        "fixLocation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "line": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "symbol": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "confidence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "symbol",
+            "confidence"
+          ]
+        },
+        "previousWriter": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "instanceId": {
+                "type": "string"
+              },
+              "journeyId": {
+                "type": "string"
+              },
+              "seq": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "file",
+              "sessionId",
+              "instanceId",
+              "journeyId"
+            ]
+          }
+        }
+      },
+      "required": [
+        "fingerprint",
+        "rule",
+        "card",
+        "resource",
+        "subKey",
+        "mfe",
+        "ownerTeam",
+        "escalationOwner",
+        "policyMode",
+        "seenInLatestSession",
+        "lastSeenBuildId",
+        "latestBuildId",
+        "firstSeen",
+        "lastSeen",
+        "sessions",
+        "occurrences",
+        "incidents",
+        "confirmedIncidents",
+        "fixLocation",
+        "previousWriter",
+        "evidence"
+      ]
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "report"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "filters": {
+          "type": "object"
+        },
+        "byTeam": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "team": {
+                "type": "string"
+              },
+              "mfes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "findings": {
+                "type": "integer"
+              },
+              "red": {
+                "type": "integer"
+              },
+              "yellow": {
+                "type": "integer"
+              },
+              "info": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "team",
+              "mfes",
+              "findings",
+              "red",
+              "yellow",
+              "info"
+            ]
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/reportRow"
+          }
+        },
+        "omittedByMode": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "scope",
+        "filters",
+        "byTeam",
+        "rows",
+        "omittedByMode"
+      ]
+    },
+    "compliance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "compliance"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "remotes": {
+              "type": "integer"
+            },
+            "reporting": {
+              "type": "integer"
+            },
+            "unstamped": {
+              "type": "integer"
+            },
+            "stale": {
+              "type": "integer"
+            },
+            "missingManifest": {
+              "type": "integer"
+            },
+            "degradedSessions": {
+              "type": "integer"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "remotes",
+            "reporting",
+            "unstamped",
+            "stale",
+            "missingManifest",
+            "degradedSessions",
+            "text"
+          ]
+        },
+        "remotes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "ownerTeam": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessionsSeen": {
+                "type": "integer"
+              },
+              "stamp": {
+                "type": "string"
+              },
+              "pluginVersions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "stalePlugin": {
+                "type": "boolean"
+              },
+              "manifest": {
+                "type": "string"
+              },
+              "manifestKind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "buildIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "loadErrors": {
+                "type": "integer"
+              },
+              "coverageTier": {
+                "enum": [
+                  "full",
+                  "partial",
+                  "unobserved"
+                ]
+              },
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "actionable": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mfe",
+              "ownerTeam",
+              "sessionsSeen",
+              "stamp",
+              "pluginVersions",
+              "stalePlugin",
+              "manifest",
+              "manifestKind",
+              "buildIds",
+              "loadErrors",
+              "coverageTier",
+              "findings",
+              "actionable"
+            ]
+          }
+        },
+        "surfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "surface": {
+                "type": "string"
+              },
+              "level": {
+                "type": "string"
+              },
+              "sessions": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "surface",
+              "level",
+              "sessions"
+            ]
+          }
+        },
+        "seams": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seam": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "sessions": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "seam",
+              "state",
+              "sessions"
+            ]
+          }
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "attributionUnknownPct": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "droppedEvents": {
+              "type": "integer"
+            },
+            "sinkFailures": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "attributionUnknownPct",
+            "droppedEvents",
+            "sinkFailures"
+          ]
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "scope",
+        "summary",
+        "remotes",
+        "surfaces",
+        "seams",
+        "health"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "coverage"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "incidentId": {
+          "type": "string"
+        },
+        "causalityStatus": {
+          "type": "string"
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mfe": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "symbol": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "attributionConfidence": {
+              "type": "string"
+            },
+            "cause": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "mfe",
+            "symbol",
+            "attributionConfidence",
+            "cause"
+          ]
+        },
+        "causes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "cause": {
+                "type": "string"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "explanation": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "cause",
+              "count",
+              "explanation",
+              "action"
+            ]
+          }
+        },
+        "unattributedWrites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "seq": {
+                "type": "integer"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string"
+              },
+              "cause": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "seq",
+              "resource",
+              "op",
+              "cause"
+            ]
+          }
+        },
+        "unstampedRemotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ticket": {
+          "enum": [
+            "coverage",
+            "compliance",
+            "manual-lead",
+            "none"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "envelope",
+        "incidentId",
+        "causalityStatus",
+        "error",
+        "causes",
+        "unattributedWrites",
+        "unstampedRemotes",
+        "limitations",
+        "ticket",
+        "summary"
+      ]
+    },
+    "journey": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "journey"
+        },
+        "journeyId": {
+          "type": "string"
+        },
+        "sessions": {
+          "$ref": "#/$defs/scope/properties/sessions"
+        },
+        "incidents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "incidentId": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "causalityStatus": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "incidentId",
+              "sessionId",
+              "causalityStatus",
+              "error",
+              "fingerprint",
+              "file"
+            ]
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "card": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "mfe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sessions": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "rule",
+              "card",
+              "resource",
+              "mfe",
+              "sessions"
+            ]
+          }
+        },
+        "events": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "journeyId",
+        "sessions",
+        "incidents",
+        "findings",
+        "events"
+      ]
+    },
+    "incidents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "incidents"
+        },
+        "filters": {
+          "type": "object"
+        },
+        "incidents": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "incidentId": {
+                "type": "string"
+              },
+              "sessionId": {
+                "type": "string"
+              },
+              "journeyId": {
+                "type": "string"
+              },
+              "causalityStatus": {
+                "type": "string"
+              },
+              "writer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "victim": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "incidentId",
+              "sessionId",
+              "journeyId",
+              "causalityStatus",
+              "writer",
+              "victim",
+              "error",
+              "fingerprint",
+              "file"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "filters",
+        "incidents"
+      ]
+    },
+    "diff": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "diff"
+        },
+        "a": {
+          "$ref": "#/$defs/envelope"
+        },
+        "b": {
+          "$ref": "#/$defs/envelope"
+        },
+        "newWriters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "mfes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "resource",
+              "mfes"
+            ]
+          }
+        },
+        "newViolations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diffRow"
+          }
+        },
+        "notSeenInB": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/diffRow"
+          }
+        },
+        "newRemotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removedRemotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "buildChanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "from": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "mfe",
+              "from",
+              "to"
+            ]
+          }
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "aDegraded": {
+              "type": "boolean"
+            },
+            "bDegraded": {
+              "type": "boolean"
+            },
+            "aUnknownPct": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "bUnknownPct": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "aDegraded",
+            "bDegraded",
+            "aUnknownPct",
+            "bUnknownPct"
+          ]
+        },
+        "changed": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "a",
+        "b",
+        "newWriters",
+        "newViolations",
+        "notSeenInB",
+        "newRemotes",
+        "removedRemotes",
+        "buildChanges",
+        "health",
+        "changed"
+      ]
+    },
+    "diffRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "card": {
+          "type": "string"
+        },
+        "resource": {
+          "type": "string"
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fingerprint",
+        "rule",
+        "card",
+        "resource",
+        "mfe"
+      ]
+    },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "map"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "mfes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "ownerTeam": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "buildId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reads": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "writes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "dispatches": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "mfe",
+              "ownerTeam",
+              "buildId",
+              "reads",
+              "writes",
+              "dispatches"
+            ]
+          }
+        },
+        "contested": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "writers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "resource",
+              "writers"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "envelope",
+        "mfes",
+        "contested"
+      ]
+    },
+    "tail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "tail"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "capacity": {
+          "type": "integer"
+        },
+        "held": {
+          "type": "integer"
+        },
+        "dropped": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "lostBeforeExport": {
+          "type": "integer"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "envelope",
+        "capacity",
+        "held",
+        "dropped",
+        "truncated",
+        "lostBeforeExport",
+        "events"
+      ]
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "status"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "file": {
+          "type": "string"
+        },
+        "start": {
+          "type": "object",
+          "required": [
+            "healthSchemaVersion",
+            "phase",
+            "bootStatus",
+            "hookCoverage",
+            "degraded"
+          ]
+        },
+        "latest": {
+          "type": "object",
+          "required": [
+            "healthSchemaVersion",
+            "phase",
+            "bootStatus",
+            "hookCoverage",
+            "degraded"
+          ]
+        },
+        "registries": {
+          "type": "object"
+        },
+        "migratedFrom": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "envelope",
+        "file",
+        "start",
+        "latest",
+        "registries",
+        "migratedFrom"
+      ]
+    },
+    "manifestCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "manifest-check"
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "manifests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "ownerTeam": {
+                "type": "string"
+              },
+              "observed": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "reads": {
+                    "type": "integer"
+                  },
+                  "writes": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "reads",
+                  "writes"
+                ]
+              },
+              "undeclaredReads": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "undeclaredWrites": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "unusedApprovals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mfe",
+              "ownerTeam",
+              "observed",
+              "undeclaredReads",
+              "undeclaredWrites",
+              "unusedApprovals",
+              "ok"
+            ]
+          }
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "scope",
+        "manifests",
+        "ok"
+      ]
+    },
+    "ticket": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "ticket"
+        },
+        "tickets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "team": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mfe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contract": {
+                "type": "string"
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "fixLocation": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "body": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "team",
+              "mfe",
+              "contract",
+              "evidence",
+              "fixLocation",
+              "fingerprint",
+              "body"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "tickets"
+      ]
+    },
+    "impact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "impact"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "target": {
+          "type": "string"
+        },
+        "matched": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "requestedDepth": {
+          "type": "integer"
+        },
+        "ownership": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "violations": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "lastWriters": {
+          "type": "object"
+        },
+        "coverage": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "envelope",
+        "target",
+        "matched",
+        "depth",
+        "requestedDepth",
+        "ownership",
+        "nodes",
+        "violations",
+        "lastWriters",
+        "coverage"
+      ]
+    },
+    "init": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "init"
+        },
+        "file": {
+          "type": "string"
+        },
+        "created": {
+          "type": "boolean"
+        },
+        "manifest": {
+          "type": "object"
+        },
+        "snippet": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "file",
+        "created",
+        "manifest",
+        "snippet"
+      ]
+    },
+    "doctor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "doctor"
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "check": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "check",
+              "ok",
+              "required",
+              "detail"
+            ]
+          }
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "mfe",
+        "checks",
+        "ok"
+      ]
+    }
+  }
+}

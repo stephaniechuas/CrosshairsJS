@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { serializeArtifact } from '@crosshairsjs/runtime';
 import { test, expect, snapshot, incident, gotoRoute } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 /**
  * Regenerates the CLI's explain fixtures from real sandbox runs in Chromium.
  * Run on purpose only: CAPTURE_FIXTURES=1 npx playwright test --project=tools

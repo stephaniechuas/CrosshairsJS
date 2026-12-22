@@ -1,0 +1,20 @@
+$ npx crosshairs impact storage::local::shared:prefs --depth 2
+Impact of storage::local::shared:prefs (depth 2)
+- [resource] storage::local::shared:prefs
+  - [mfe] mfe::remote-angular  <- wrote (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit  <- reads (reverse) storage::local::shared:prefs
+  - [function] remote-angular::src/checkout.component.ts#CheckoutComponent.resetPrefs  <- writes (reverse) storage::local::shared:prefs
+  - [function] remote-react::src/Cart.tsx#readPrefs  <- reads (reverse) storage::local::shared:prefs
+  - [function, helper] remote-wishlist::src/Wishlist.tsx#readJson  <- reads (reverse) storage::local::shared:prefs  (shared helper, not expanded)
+    - [resource] css-rule::remote-angular::button  <- writes mfe::remote-angular
+    - [resource] css-var::--ra-accent  <- writes mfe::remote-angular
+    - [mfe] mfe::remote-react  <- owns (reverse) remote-react::src/Cart.tsx#readPrefs
+    - [resource] remote::remote-angular  <- writes mfe::remote-angular
+
+Governance cards:
+  YELLOW css-selector-bleed   css-rule::remote-angular::button  mfe=remote-angular team=team-checkout fn=(stylesheet) seq=40
+  INFO   undeclared-read      storage::local::rr:cart  mfe=remote-wishlist team=team-wishlist fn=remote-wishlist::src/Wishlist.tsx#readJson seq=42
+  YELLOW undeclared-write     storage::local::rr:cart  mfe=remote-wishlist team=team-wishlist fn=remote-wishlist::src/Wishlist.tsx#Wishlist.resetCartCount seq=45
+
+Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+# exit code 0

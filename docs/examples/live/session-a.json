@@ -1,0 +1,2055 @@
+{
+  "bootPhase": "pre-mount",
+  "cards": {
+    "info": 0,
+    "red": 1,
+    "yellow": 3
+  },
+  "compliance": [
+    {
+      "buildId": "ra-2026.12.20",
+      "isolatedFrame": false,
+      "loadErrors": 0,
+      "loaded": true,
+      "manifest": "present",
+      "manifestKind": "federation-json",
+      "mfe": "remote-angular",
+      "ownerTeam": "team-checkout",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "stamp": "stamped"
+    },
+    {
+      "buildId": "rr-2026.12.20",
+      "isolatedFrame": false,
+      "loadErrors": 0,
+      "loaded": true,
+      "manifest": "present",
+      "manifestKind": "none",
+      "mfe": "remote-react",
+      "ownerTeam": "team-cart",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "stamp": "stamped"
+    },
+    {
+      "buildId": "wl-2026.12.20",
+      "isolatedFrame": false,
+      "loadErrors": 0,
+      "loaded": true,
+      "manifest": "present",
+      "manifestKind": "federation-stats",
+      "mfe": "remote-wishlist",
+      "ownerTeam": "team-wishlist",
+      "pluginVersion": "0.5.0",
+      "stalePlugin": false,
+      "stamp": "stamped"
+    }
+  ],
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence \"inherited\").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence \"unknown\".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+      "Zone.js present: ZoneAwarePromise reactions run in Zone's own microtask drain and do not inherit context (reported \"unknown\")."
+    ],
+    "storage": "active",
+    "windowGlobals": "partial"
+  },
+  "detected": [
+    {
+      "firstSeenSeq": 1,
+      "kind": "federation",
+      "name": "module-federation-runtime",
+      "version": "2.9.7",
+      "via": "window.__FEDERATION__"
+    },
+    {
+      "firstSeenSeq": 10,
+      "kind": "script-origin",
+      "name": "http://localhost:4101",
+      "version": null,
+      "via": "document.scripts"
+    },
+    {
+      "firstSeenSeq": 10,
+      "kind": "script-origin",
+      "name": "http://localhost:4102",
+      "version": null,
+      "via": "document.scripts"
+    },
+    {
+      "firstSeenSeq": 19,
+      "kind": "script-origin",
+      "name": "http://localhost:4105",
+      "version": null,
+      "via": "document.scripts"
+    },
+    {
+      "firstSeenSeq": 33,
+      "kind": "framework",
+      "name": "angular",
+      "version": null,
+      "via": "window.ng / [ng-version]"
+    },
+    {
+      "firstSeenSeq": 33,
+      "kind": "framework",
+      "name": "zone.js",
+      "version": null,
+      "via": "window.Zone"
+    }
+  ],
+  "env": "sit",
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-ae0c04c25569b8d7",
+      "loadIndex": 1,
+      "origin": "http://localhost:4100",
+      "path": "/",
+      "runtimeVersion": "0.5.0",
+      "startedAt": "2026-12-21T08:54:04.668Z",
+      "userAgentClass": "chromium"
+    },
+    "journeyId": "checkout",
+    "seq": 46,
+    "sessionId": "s-1be9d91ee17f8119"
+  },
+  "flushes": {
+    "byReason": {
+      "crash": 1,
+      "manual": 1,
+      "pagehide": 1,
+      "route": 1
+    },
+    "count": 4,
+    "lastExportedSeq": 45
+  },
+  "frozen": true,
+  "governanceViolationsByResource": {
+    "css-rule::remote-angular::button": [
+      {
+        "attributionConfidence": "inherited",
+        "buildId": "unknown",
+        "callingComponent": "CheckoutComponent",
+        "card": "yellow",
+        "enclosingComponent": null,
+        "escalationOwner": "team-checkout",
+        "fingerprint": "fp-f6fcfb97153a",
+        "mfe": "remote-angular",
+        "offendingSymbol": null,
+        "ownerTeam": "team-checkout",
+        "policyMode": "report",
+        "resource": "css-rule::remote-angular::button",
+        "rule": "css-selector-bleed",
+        "selector": "button",
+        "seq": 40,
+        "t": 586.3
+      }
+    ],
+    "css-var::--brand-color": [
+      {
+        "after": "#e11d48",
+        "attributionConfidence": "unknown",
+        "before": "#0057b8",
+        "buildId": "unknown",
+        "callingComponent": null,
+        "card": "yellow",
+        "enclosingComponent": null,
+        "escalationOwner": "team-cart",
+        "fingerprint": "fp-15f2fef416a6",
+        "mfe": "remote-react",
+        "offendingSymbol": null,
+        "ownerTeam": "team-cart",
+        "policyMode": "report",
+        "previousWriter": "host",
+        "resource": "css-var::--brand-color",
+        "rule": "css-var-collision",
+        "selector": ":root",
+        "seq": 17,
+        "t": 431.2
+      }
+    ],
+    "storage::local::shared:prefs": [
+      {
+        "after": "{\"currency\":\"USD\",\"locale\":\"en-SG\"}",
+        "attributionConfidence": "exact",
+        "before": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+        "buildId": "unknown",
+        "callingComponent": "Cart",
+        "card": "yellow",
+        "enclosingComponent": "Cart",
+        "escalationOwner": "team-cart",
+        "fingerprint": "fp-e72c0f7bc229",
+        "mfe": "remote-react",
+        "offendingFile": "src/Cart.tsx",
+        "offendingLine": 29,
+        "offendingSymbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd",
+        "ownerTeam": "team-cart",
+        "policyMode": "report",
+        "previousWriter": "remote-angular",
+        "resource": "storage::local::shared:prefs",
+        "rule": "cross-mfe-clobber",
+        "seq": 43,
+        "subKey": "currency",
+        "t": 636.4
+      },
+      {
+        "attributionConfidence": "exact",
+        "buildId": "unknown",
+        "callingComponent": "CheckoutComponent",
+        "card": "red",
+        "causalityStatus": "confirmed",
+        "enclosingComponent": "CheckoutComponent",
+        "enforceable": true,
+        "escalationOwner": "team-cart",
+        "fingerprint": "fp-aecfe453115a",
+        "mfe": "remote-angular",
+        "offendingFile": "src/checkout.component.ts",
+        "offendingLine": 48,
+        "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+        "ownerTeam": "team-checkout",
+        "policyMode": "report",
+        "previousWriter": "remote-react",
+        "resource": "storage::local::shared:prefs",
+        "rule": "causal-chain",
+        "seq": 45,
+        "t": 690.9
+      }
+    ]
+  },
+  "health": {
+    "latest": {
+      "attributionUnknown": {
+        "byCause": {
+          "async-boundary": 1,
+          "unattributed-stylesheet": 4
+        },
+        "count": 5,
+        "pct": 29.4,
+        "total": 17
+      },
+      "bootStatus": {
+        "bootPhase": "pre-mount",
+        "instrumentationErrors": 0,
+        "status": "installed",
+        "transitions": [
+          {
+            "seam": "setTimeout",
+            "seq": 32,
+            "to": "zone-chained"
+          },
+          {
+            "seam": "setInterval",
+            "seq": 32,
+            "to": "zone-chained"
+          },
+          {
+            "seam": "queueMicrotask",
+            "seq": 32,
+            "to": "zone-chained"
+          },
+          {
+            "seam": "requestAnimationFrame",
+            "seq": 32,
+            "to": "zone-chained"
+          },
+          {
+            "seam": "Promise.then",
+            "seq": 32,
+            "to": "zone-chained"
+          }
+        ],
+        "zoneDetectedAtSeq": 32
+      },
+      "degraded": false,
+      "degradedReasons": [],
+      "droppedEvents": {
+        "queueOverflow": 0,
+        "redactionFailure": 0,
+        "ringOverflow": 0,
+        "total": 0,
+        "truncated": false
+      },
+      "envelope": {
+        "instance": {
+          "env": "sit",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "loadIndex": 1,
+          "origin": "http://localhost:4100",
+          "path": "/",
+          "runtimeVersion": "0.5.0",
+          "startedAt": "2026-12-21T08:54:04.668Z",
+          "userAgentClass": "chromium"
+        },
+        "journeyId": "checkout",
+        "seq": 46,
+        "sessionId": "s-1be9d91ee17f8119"
+      },
+      "healthSchemaVersion": 1,
+      "hookCoverage": {
+        "BroadcastChannel.postMessage": "installed",
+        "CSSStyleDeclaration.getPropertyValue": "installed",
+        "CSSStyleSheet.insertRule": "installed",
+        "CSSStyleSheet.replaceSync": "installed",
+        "Cache.add": "installed",
+        "Cache.addAll": "installed",
+        "Cache.delete": "installed",
+        "Cache.match": "installed",
+        "Cache.put": "installed",
+        "CacheStorage.delete": "installed",
+        "CacheStorage.match": "installed",
+        "CacheStorage.open": "installed",
+        "Document.adoptedStyleSheets": "installed",
+        "Element.attachShadow": "installed",
+        "EventTarget.dispatchEvent": "installed",
+        "History.pushState": "installed",
+        "History.replaceState": "installed",
+        "MessagePort.postMessage": "installed",
+        "Node.appendChild": "installed",
+        "Node.insertBefore": "installed",
+        "Promise.then": "zone-chained",
+        "ShadowRoot.adoptedStyleSheets": "installed",
+        "Storage.clear": "installed",
+        "Storage.getItem": "installed",
+        "Storage.removeItem": "installed",
+        "Storage.setItem": "installed",
+        "Worker.postMessage": "installed",
+        "queueMicrotask": "zone-chained",
+        "requestAnimationFrame": "zone-chained",
+        "setInterval": "zone-chained",
+        "setTimeout": "zone-chained"
+      },
+      "hookCoverageChanges": {
+        "lost": [],
+        "restored": [],
+        "tripped": []
+      },
+      "hookLatency": {
+        "budgetExceeded": false,
+        "budgetP50": 0.5,
+        "budgetP95": 3,
+        "p50": 0,
+        "p95": 0.4,
+        "samples": 68
+      },
+      "memory": {
+        "baselineBytes": 1086,
+        "budgetBytes": 1000000,
+        "budgetExceeded": false,
+        "bytes": 61858
+      },
+      "phase": "end",
+      "queueDepth": {
+        "capacity": 8,
+        "depth": 0,
+        "drainConfirmed": null,
+        "drainMethod": null,
+        "emptied": true
+      },
+      "redactionRemovals": {
+        "bridge": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "cli": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "console": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "export": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "middleware": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "record": {
+          "removed": 0,
+          "truncated": 1
+        },
+        "sink": {
+          "removed": 0,
+          "truncated": 0
+        }
+      },
+      "sinkFailures": [
+        {
+          "failures": 0,
+          "lastErrorClass": null,
+          "sink": "dev",
+          "state": "enabled",
+          "undelivered": 0
+        }
+      ],
+      "thresholds": {
+        "attributionUnknownPct": 60,
+        "droppedEvents": 0,
+        "sinkFailures": 0
+      }
+    },
+    "start": {
+      "attributionUnknown": {
+        "byCause": {},
+        "count": 0,
+        "pct": 0,
+        "total": 0
+      },
+      "bootStatus": {
+        "bootPhase": "pre-mount",
+        "instrumentationErrors": 0,
+        "status": "installed",
+        "transitions": [],
+        "zoneDetectedAtSeq": null
+      },
+      "degraded": false,
+      "degradedReasons": [],
+      "droppedEvents": {
+        "queueOverflow": 0,
+        "redactionFailure": 0,
+        "ringOverflow": 0,
+        "total": 0,
+        "truncated": false
+      },
+      "envelope": {
+        "instance": {
+          "env": "sit",
+          "instanceId": "i-ae0c04c25569b8d7",
+          "loadIndex": 1,
+          "origin": "http://localhost:4100",
+          "path": "/",
+          "runtimeVersion": "0.5.0",
+          "startedAt": "2026-12-21T08:54:04.668Z",
+          "userAgentClass": "chromium"
+        },
+        "journeyId": "checkout",
+        "seq": 2,
+        "sessionId": "s-1be9d91ee17f8119"
+      },
+      "healthSchemaVersion": 1,
+      "hookCoverage": {
+        "BroadcastChannel.postMessage": "installed",
+        "CSSStyleDeclaration.getPropertyValue": "installed",
+        "CSSStyleSheet.insertRule": "installed",
+        "CSSStyleSheet.replaceSync": "installed",
+        "Cache.add": "installed",
+        "Cache.addAll": "installed",
+        "Cache.delete": "installed",
+        "Cache.match": "installed",
+        "Cache.put": "installed",
+        "CacheStorage.delete": "installed",
+        "CacheStorage.match": "installed",
+        "CacheStorage.open": "installed",
+        "Document.adoptedStyleSheets": "installed",
+        "Element.attachShadow": "installed",
+        "EventTarget.dispatchEvent": "installed",
+        "History.pushState": "installed",
+        "History.replaceState": "installed",
+        "MessagePort.postMessage": "installed",
+        "Node.appendChild": "installed",
+        "Node.insertBefore": "installed",
+        "Promise.then": "installed",
+        "ShadowRoot.adoptedStyleSheets": "installed",
+        "Storage.clear": "installed",
+        "Storage.getItem": "installed",
+        "Storage.removeItem": "installed",
+        "Storage.setItem": "installed",
+        "Worker.postMessage": "installed",
+        "queueMicrotask": "installed",
+        "requestAnimationFrame": "installed",
+        "setInterval": "installed",
+        "setTimeout": "installed"
+      },
+      "hookCoverageChanges": {
+        "lost": [],
+        "restored": [],
+        "tripped": []
+      },
+      "hookLatency": {
+        "budgetExceeded": false,
+        "budgetP50": 0.5,
+        "budgetP95": 3,
+        "p50": 0,
+        "p95": 0,
+        "samples": 0
+      },
+      "memory": {
+        "baselineBytes": 1086,
+        "budgetBytes": 1000000,
+        "budgetExceeded": false,
+        "bytes": 1086
+      },
+      "phase": "start",
+      "queueDepth": {
+        "capacity": 8,
+        "depth": 0,
+        "drainConfirmed": null,
+        "drainMethod": null,
+        "emptied": null
+      },
+      "redactionRemovals": {
+        "bridge": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "cli": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "console": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "export": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "middleware": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "record": {
+          "removed": 0,
+          "truncated": 0
+        },
+        "sink": {
+          "removed": 0,
+          "truncated": 0
+        }
+      },
+      "sinkFailures": [
+        {
+          "failures": 0,
+          "lastErrorClass": null,
+          "sink": "dev",
+          "state": "enabled",
+          "undelivered": 0
+        }
+      ],
+      "thresholds": {
+        "attributionUnknownPct": 60,
+        "droppedEvents": 0,
+        "sinkFailures": 0
+      }
+    }
+  },
+  "hooks": [
+    {
+      "state": "installed",
+      "target": "Storage.setItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.getItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.removeItem"
+    },
+    {
+      "state": "installed",
+      "target": "Storage.clear"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.open"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.delete"
+    },
+    {
+      "state": "installed",
+      "target": "CacheStorage.match"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.put"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.add"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.addAll"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.delete"
+    },
+    {
+      "state": "installed",
+      "target": "Cache.match"
+    },
+    {
+      "state": "installed",
+      "target": "EventTarget.dispatchEvent"
+    },
+    {
+      "state": "zone-chained",
+      "target": "setTimeout"
+    },
+    {
+      "state": "zone-chained",
+      "target": "setInterval"
+    },
+    {
+      "state": "zone-chained",
+      "target": "queueMicrotask"
+    },
+    {
+      "state": "zone-chained",
+      "target": "requestAnimationFrame"
+    },
+    {
+      "state": "zone-chained",
+      "target": "Promise.then"
+    },
+    {
+      "state": "installed",
+      "target": "MessagePort.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "BroadcastChannel.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "Worker.postMessage"
+    },
+    {
+      "state": "installed",
+      "target": "Node.appendChild"
+    },
+    {
+      "state": "installed",
+      "target": "Node.insertBefore"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleSheet.insertRule"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleSheet.replaceSync"
+    },
+    {
+      "state": "installed",
+      "target": "Document.adoptedStyleSheets"
+    },
+    {
+      "state": "installed",
+      "target": "ShadowRoot.adoptedStyleSheets"
+    },
+    {
+      "state": "installed",
+      "target": "Element.attachShadow"
+    },
+    {
+      "state": "installed",
+      "target": "CSSStyleDeclaration.getPropertyValue"
+    },
+    {
+      "state": "installed",
+      "target": "History.pushState"
+    },
+    {
+      "state": "installed",
+      "target": "History.replaceState"
+    }
+  ],
+  "incident": {
+    "card": "red",
+    "causalityStatus": "confirmed",
+    "incidentId": "inc-0045-1be9d91e"
+  },
+  "instrumentationErrors": [],
+  "lastWriterByResource": {
+    "storage::local::shared:prefs": [
+      {
+        "epoch": 4,
+        "mfe": "remote-angular",
+        "seq": 38,
+        "subKey": "currency,locale"
+      },
+      {
+        "epoch": 2,
+        "mfe": "remote-react",
+        "seq": 43,
+        "subKey": "currency"
+      }
+    ],
+    "win::__SHARED_THEME__": [
+      {
+        "epoch": 1,
+        "mfe": "host",
+        "seq": 8,
+        "subKey": "$"
+      }
+    ]
+  },
+  "mfes": {
+    "host": {
+      "activeEpoch": 1,
+      "buildId": "host-2026.12.20",
+      "lastEpoch": 1,
+      "mfe": "host",
+      "mountCount": 1,
+      "ownerTeam": "team-platform"
+    },
+    "remote-angular": {
+      "activeEpoch": 4,
+      "buildId": "unknown",
+      "lastEpoch": 4,
+      "mfe": "remote-angular",
+      "mountCount": 1,
+      "ownerTeam": "team-checkout"
+    },
+    "remote-react": {
+      "activeEpoch": 2,
+      "buildId": "unknown",
+      "lastEpoch": 2,
+      "mfe": "remote-react",
+      "mountCount": 1,
+      "ownerTeam": "team-cart"
+    },
+    "remote-wishlist": {
+      "activeEpoch": 3,
+      "buildId": "wl-2026.12.20",
+      "lastEpoch": 3,
+      "mfe": "remote-wishlist",
+      "mountCount": 1,
+      "ownerTeam": "team-wishlist"
+    }
+  },
+  "profiler": {
+    "host": {
+      "actualMs": 4.4,
+      "commits": 5,
+      "maxMs": 2.4
+    },
+    "remote-react": {
+      "actualMs": 1,
+      "commits": 1,
+      "maxMs": 1
+    },
+    "remote-wishlist": {
+      "actualMs": 2.2,
+      "commits": 1,
+      "maxMs": 2.2
+    }
+  },
+  "redCards": [
+    {
+      "attributionConfidence": "exact",
+      "buildId": "unknown",
+      "callingComponent": "CheckoutComponent",
+      "card": "red",
+      "causalityStatus": "confirmed",
+      "enclosingComponent": "CheckoutComponent",
+      "enforceable": true,
+      "escalationOwner": "team-cart",
+      "fingerprint": "fp-aecfe453115a",
+      "mfe": "remote-angular",
+      "offendingFile": "src/checkout.component.ts",
+      "offendingLine": 48,
+      "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+      "ownerTeam": "team-checkout",
+      "policyMode": "report",
+      "previousWriter": "remote-react",
+      "resource": "storage::local::shared:prefs",
+      "rule": "causal-chain",
+      "seq": 45,
+      "t": 690.9
+    }
+  ],
+  "registries": {
+    "adapters": [
+      {
+        "name": "react",
+        "resolveFromDom": true,
+        "resolveOwner": true,
+        "summarizeFirstError": false,
+        "version": "0.5.0"
+      },
+      {
+        "name": "angular",
+        "resolveFromDom": true,
+        "resolveOwner": false,
+        "summarizeFirstError": false,
+        "version": "0.5.0"
+      }
+    ],
+    "attribution": {
+      "acceptedStampVersions": [
+        0,
+        1
+      ],
+      "entries": [
+        {
+          "buildId": "host-2026.12.20",
+          "firstSeenSeq": 0,
+          "mfe": "host",
+          "modules": 4,
+          "ownerTeam": "team-platform",
+          "pluginVersion": "0.5.0",
+          "stampVersion": 1,
+          "status": "ok"
+        },
+        {
+          "buildId": "ra-2026.12.20",
+          "firstSeenSeq": 31,
+          "mfe": "remote-angular",
+          "modules": 2,
+          "ownerTeam": "team-checkout",
+          "pluginVersion": "0.5.0",
+          "stampVersion": 1,
+          "status": "ok"
+        },
+        {
+          "buildId": "rr-2026.12.20",
+          "firstSeenSeq": 16,
+          "mfe": "remote-react",
+          "modules": 2,
+          "ownerTeam": "team-cart",
+          "pluginVersion": "0.5.0",
+          "stampVersion": 1,
+          "status": "ok"
+        },
+        {
+          "buildId": "wl-2026.12.20",
+          "firstSeenSeq": 24,
+          "mfe": "remote-wishlist",
+          "modules": 3,
+          "ownerTeam": "team-wishlist",
+          "pluginVersion": "0.5.0",
+          "stampVersion": 1,
+          "status": "ok"
+        }
+      ],
+      "stampFormatVersion": 1
+    },
+    "bridge": {
+      "accepted": 0,
+      "acceptedWireVersions": [
+        1,
+        2
+      ],
+      "dropped": 0,
+      "droppedBy": {},
+      "mixedVersion": 0,
+      "origins": [
+        "http://localhost:4103"
+      ],
+      "protocol": "crosshairs:v1"
+    },
+    "budgets": {
+      "maxEventDepth": 5,
+      "maxStackDepth": 256,
+      "memoryBytes": 1000000,
+      "p50Ms": 0.5,
+      "p95Ms": 3,
+      "stackOverflowSkips": 0,
+      "watermark": 150
+    },
+    "contracts": {
+      "errors": [],
+      "manifests": [
+        {
+          "manifestVersion": 1,
+          "mfe": "host",
+          "multiWriter": 0,
+          "ownerTeam": "team-platform",
+          "read": 4,
+          "scopePrefix": null,
+          "watchGlobals": 3,
+          "write": 4
+        },
+        {
+          "manifestVersion": 1,
+          "mfe": "remote-angular",
+          "multiWriter": 0,
+          "ownerTeam": "team-checkout",
+          "read": 5,
+          "scopePrefix": ".ra-",
+          "watchGlobals": 0,
+          "write": 4
+        },
+        {
+          "manifestVersion": 1,
+          "mfe": "remote-react",
+          "multiWriter": 0,
+          "ownerTeam": "team-cart",
+          "read": 4,
+          "scopePrefix": ".rr-",
+          "watchGlobals": 0,
+          "write": 6
+        },
+        {
+          "manifestVersion": 1,
+          "mfe": "remote-wishlist",
+          "multiWriter": 0,
+          "ownerTeam": "team-wishlist",
+          "read": 1,
+          "scopePrefix": ".wl-",
+          "watchGlobals": 1,
+          "write": 4
+        }
+      ]
+    },
+    "eventSources": {
+      "BroadcastChannel.postMessage": "installed",
+      "CSSStyleDeclaration.getPropertyValue": "installed",
+      "CSSStyleSheet.insertRule": "installed",
+      "CSSStyleSheet.replaceSync": "installed",
+      "Cache.add": "installed",
+      "Cache.addAll": "installed",
+      "Cache.delete": "installed",
+      "Cache.match": "installed",
+      "Cache.put": "installed",
+      "CacheStorage.delete": "installed",
+      "CacheStorage.match": "installed",
+      "CacheStorage.open": "installed",
+      "Document.adoptedStyleSheets": "installed",
+      "Element.attachShadow": "installed",
+      "EventTarget.dispatchEvent": "installed",
+      "History.pushState": "installed",
+      "History.replaceState": "installed",
+      "MessagePort.postMessage": "installed",
+      "Node.appendChild": "installed",
+      "Node.insertBefore": "installed",
+      "Promise.then": "zone-chained",
+      "ShadowRoot.adoptedStyleSheets": "installed",
+      "Storage.clear": "installed",
+      "Storage.getItem": "installed",
+      "Storage.removeItem": "installed",
+      "Storage.setItem": "installed",
+      "Worker.postMessage": "installed",
+      "queueMicrotask": "zone-chained",
+      "requestAnimationFrame": "zone-chained",
+      "setInterval": "zone-chained",
+      "setTimeout": "zone-chained"
+    },
+    "policy": {
+      "name": "builtin",
+      "platformTeam": "team-platform",
+      "rules": [
+        {
+          "card": "info",
+          "escalation": "writer-team",
+          "id": "undeclared-read",
+          "modes": {
+            "dev": "observe",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "undeclared-write",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "cross-mfe-clobber",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "zombie-write",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "css-var-collision",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "css-class-collision",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "css-selector-bleed",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "event-cycle",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "writer-team",
+          "id": "event-depth-exceeded",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "red",
+          "escalation": "writer-team",
+          "id": "secret-write",
+          "modes": {
+            "dev": "report",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "red",
+          "escalation": "writer-team",
+          "id": "causal-chain",
+          "modes": {
+            "dev": "report",
+            "sit": "report",
+            "uat": "report"
+          }
+        },
+        {
+          "card": "yellow",
+          "escalation": "platform",
+          "id": "unstamped-remote",
+          "modes": {
+            "dev": "warn",
+            "sit": "report",
+            "uat": "report"
+          }
+        }
+      ],
+      "version": 1
+    },
+    "redaction": {
+      "benignKeys": [
+        "author",
+        "author_name",
+        "cookie_banner",
+        "cookie_banner_dismissed",
+        "cookie_consent"
+      ],
+      "maxDepth": 2,
+      "maxFields": 10,
+      "maxPreview": 120,
+      "name": "builtin",
+      "sensitivePairs": 5,
+      "sensitiveTokens": 17
+    },
+    "sinks": {
+      "queueCapacity": 8,
+      "queueDepth": 0,
+      "sinks": [
+        {
+          "approvedBy": "default-dev-sit-profile",
+          "dataClass": "full",
+          "failures": 0,
+          "kind": "same-origin",
+          "lastErrorClass": null,
+          "name": "dev",
+          "sent": 5,
+          "state": "enabled",
+          "undelivered": 0,
+          "url": "/__crosshairs"
+        }
+      ],
+      "version": 1
+    },
+    "version": 1
+  },
+  "remotes": [
+    {
+      "buildId": "rr-2026.12.20",
+      "buildIdSource": "fn-meta",
+      "entryUrl": "http://localhost:4101/remoteEntry.js",
+      "entrypoints": [],
+      "exposes": [],
+      "isolatedFrame": false,
+      "manifestKind": "none",
+      "mfe": "remote-react",
+      "ownerTeam": "team-cart",
+      "remotes": [],
+      "shared": []
+    },
+    {
+      "buildId": "ra-2026.12.20",
+      "buildIdSource": "fn-meta",
+      "entryUrl": "http://localhost:4102/remoteEntry.js",
+      "entrypoints": [],
+      "exposes": [
+        {
+          "file": "remoteEntry.js",
+          "key": "./mount"
+        }
+      ],
+      "isolatedFrame": false,
+      "manifestKind": "federation-json",
+      "manifestUrl": "http://localhost:4102/remoteEntry.json",
+      "mfe": "remote-angular",
+      "ownerTeam": "team-checkout",
+      "remotes": [],
+      "shared": [
+        {
+          "packageName": "@angular/core",
+          "singleton": false,
+          "strictVersion": false,
+          "version": "18.2.14"
+        }
+      ]
+    },
+    {
+      "buildId": "wl-2026.12.20",
+      "buildIdSource": "fn-meta",
+      "diagnostics": [
+        "remote identity mismatch: manifest name remote_wishlist vs declared remote-wishlist"
+      ],
+      "entryUrl": "http://localhost:4105/remoteEntry.js",
+      "entrypoints": [],
+      "exposes": [
+        {
+          "file": "static/js/async/__federation_expose_mount.68b39385.js",
+          "key": "./mount"
+        }
+      ],
+      "isolatedFrame": false,
+      "manifestKind": "federation-stats",
+      "manifestUrl": "http://localhost:4105/mf-manifest.json",
+      "mfe": "remote-wishlist",
+      "ownerTeam": "team-wishlist",
+      "remotes": [],
+      "shared": [
+        {
+          "packageName": "react",
+          "requiredVersion": "18.3.1",
+          "singleton": true,
+          "version": "18.3.1"
+        },
+        {
+          "packageName": "react-dom",
+          "requiredVersion": "18.3.1",
+          "singleton": true,
+          "version": "18.3.1"
+        },
+        {
+          "packageName": "react-dom/client",
+          "requiredVersion": "18.3.1",
+          "singleton": true,
+          "version": "18.3.1"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 2,
+  "seq": 46,
+  "telemetry": {
+    "budgets": {
+      "memoryBytes": 1000000,
+      "p50Ms": 0.5,
+      "p95Ms": 3
+    },
+    "hookCalls": 159,
+    "hookLatencyMs": {
+      "p50": 0,
+      "p95": 0.4,
+      "samples": 68
+    },
+    "memoryBytes": 61858
+  },
+  "trail": [
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "env=sit phase=pre-mount runtime=0.5.0",
+      "offendingSymbol": null,
+      "op": "boot",
+      "resource": null,
+      "seq": 1,
+      "t": 59.2
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "federation module-federation-runtime@2.9.7",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 2,
+      "t": 59.6
+    },
+    {
+      "after": "#0057b8",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "host",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--brand-color",
+      "seq": 3,
+      "t": 89,
+      "unknownCause": "unattributed-stylesheet"
+    },
+    {
+      "after": "#f6f8fb",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "host",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--surface",
+      "seq": 4,
+      "t": 89.1,
+      "unknownCause": "unattributed-stylesheet"
+    },
+    {
+      "after": "null",
+      "args": [
+        "\"[Node DIV]\""
+      ],
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 5,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": "host",
+      "offendingFile": "src/App.tsx",
+      "offendingLine": 80,
+      "offendingSymbol": "host::src/App.tsx#mountApp",
+      "op": "send",
+      "resource": "message::MessagePort",
+      "ret": "undefined",
+      "seq": 5,
+      "t": 90.9
+    },
+    {
+      "attributionConfidence": "exact",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": 1,
+      "kind": "lifecycle",
+      "mfe": "host",
+      "offendingSymbol": null,
+      "op": "mount",
+      "resource": "mfe::host",
+      "seq": 6,
+      "t": 97.6
+    },
+    {
+      "after": "null",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 6,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": null,
+      "offendingSymbol": null,
+      "op": "send",
+      "resource": "message::MessagePort",
+      "seq": 7,
+      "t": 98.4
+    },
+    {
+      "after": "light",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "before": "undefined",
+      "callingComponent": "Shell",
+      "chainId": 7,
+      "enclosingComponent": "Shell",
+      "epoch": 1,
+      "kind": "win",
+      "mfe": "host",
+      "offendingFile": "src/App.tsx",
+      "offendingLine": 31,
+      "offendingSymbol": "host::src/App.tsx#Shell.useEffect",
+      "op": "write",
+      "resource": "win::__SHARED_THEME__",
+      "ret": "\"[Function anonymous]\"",
+      "seq": 8,
+      "t": 98.9
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "popstate /#/both",
+      "offendingSymbol": null,
+      "op": "route",
+      "resource": null,
+      "seq": 9,
+      "t": 147.4
+    },
+    {
+      "after": "null",
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "Shell",
+      "chainId": 8,
+      "enclosingComponent": null,
+      "epoch": 1,
+      "kind": "message",
+      "mfe": "host",
+      "offendingSymbol": null,
+      "op": "send",
+      "resource": "message::MessagePort",
+      "seq": 10,
+      "t": 151.4
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "script-origin http://localhost:4101",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 11,
+      "t": 162.9
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "script-origin http://localhost:4102",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 12,
+      "t": 163
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 10,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4101/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "mfe": "remote-react",
+      "offendingSymbol": null,
+      "op": "loaded",
+      "resource": "remote::remote-react",
+      "seq": 13,
+      "t": 182.5
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 10,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4101/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "mfe": "remote-react",
+      "note": "share scope: react-dom/client@18.3.1, react-dom@18.3.1, react@18.3.1",
+      "offendingSymbol": null,
+      "op": "init",
+      "resource": "remote::remote-react",
+      "seq": 14,
+      "t": 183.4
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 12,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4102/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "manifestUrl": "http://localhost:4102/remoteEntry.json",
+      "mfe": "remote-angular",
+      "offendingSymbol": null,
+      "op": "loaded",
+      "resource": "remote::remote-angular",
+      "seq": 15,
+      "t": 190.6
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 12,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4102/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "manifestUrl": "http://localhost:4102/remoteEntry.json",
+      "mfe": "remote-angular",
+      "note": "share scope: react-dom/client@18.3.1, react-dom@18.3.1, react@18.3.1",
+      "offendingSymbol": null,
+      "op": "init",
+      "resource": "remote::remote-angular",
+      "seq": 16,
+      "t": 191.4
+    },
+    {
+      "after": "#e11d48",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "before": "#0057b8",
+      "callingComponent": null,
+      "card": "yellow",
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "remote-react",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--brand-color",
+      "rule": "css-var-collision",
+      "seq": 17,
+      "t": 431.2,
+      "unknownCause": "unattributed-stylesheet"
+    },
+    {
+      "after": "#fb7185",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "css",
+      "mfe": "remote-react",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--rr-accent",
+      "seq": 18,
+      "t": 432.2,
+      "unknownCause": "unattributed-stylesheet"
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 15,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4101/remoteEntry.js",
+      "epoch": null,
+      "kind": "remote",
+      "mfe": "remote-react",
+      "note": "exposed ./mount",
+      "offendingSymbol": null,
+      "op": "get",
+      "resource": "remote::remote-react",
+      "seq": 19,
+      "t": 432.8
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "script-origin http://localhost:4105",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 20,
+      "t": 433.1
+    },
+    {
+      "after": "null",
+      "args": [
+        "\"[Node DIV]\""
+      ],
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "RemoteSlot",
+      "chainId": 8,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": "remote-react",
+      "offendingFile": "src/mount.tsx",
+      "offendingLine": 6,
+      "offendingSymbol": "remote-react::src/mount.tsx#mount",
+      "op": "send",
+      "resource": "message::MessagePort",
+      "ret": "\"[Function anonymous]\"",
+      "seq": 21,
+      "t": 433.6
+    },
+    {
+      "after": "null",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-stack",
+      "callingComponent": "Cart",
+      "chainId": 17,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "storage",
+      "mfe": "remote-react",
+      "observedWriteSeq": null,
+      "offendingFile": "src/Cart.tsx",
+      "offendingLine": 5,
+      "offendingSymbol": "remote-react::src/Cart.tsx#readPrefs",
+      "op": "read",
+      "resource": "storage::local::shared:prefs",
+      "ret": "{}",
+      "seq": 22,
+      "t": 437.7
+    },
+    {
+      "attributionConfidence": "exact",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": 2,
+      "kind": "lifecycle",
+      "mfe": "remote-react",
+      "offendingSymbol": null,
+      "op": "mount",
+      "resource": "mfe::remote-react",
+      "seq": 23,
+      "t": 438.4
+    },
+    {
+      "after": "null",
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 18,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "storage",
+      "mfe": null,
+      "observedWriteSeq": null,
+      "offendingSymbol": null,
+      "op": "read",
+      "resource": "storage::local::FEDERATION_DEBUG",
+      "seq": 24,
+      "t": 441.8,
+      "unknownCause": "async-boundary"
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 19,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4105/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "manifestUrl": "http://localhost:4105/mf-manifest.json",
+      "mfe": "remote-wishlist",
+      "offendingSymbol": null,
+      "op": "loaded",
+      "resource": "remote::remote-wishlist",
+      "seq": 25,
+      "t": 445.9
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 19,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4105/remoteEntry.js",
+      "epoch": null,
+      "isolatedFrame": false,
+      "kind": "remote",
+      "manifestUrl": "http://localhost:4105/mf-manifest.json",
+      "mfe": "remote-wishlist",
+      "note": "share scope: react-dom/client@18.3.1, react-dom@18.3.1, react@18.3.1",
+      "offendingSymbol": null,
+      "op": "init",
+      "resource": "remote::remote-wishlist",
+      "seq": 26,
+      "t": 446.2
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 21,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4105/mf-manifest.json",
+      "epoch": null,
+      "kind": "remote",
+      "mfe": "remote-wishlist",
+      "note": "exposed ./mount",
+      "offendingSymbol": null,
+      "op": "get",
+      "resource": "remote::remote-wishlist",
+      "seq": 27,
+      "t": 456.9
+    },
+    {
+      "after": "null",
+      "args": [
+        "\"[Node DIV]\""
+      ],
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "RemoteSlot",
+      "chainId": 8,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "message",
+      "mfe": "remote-wishlist",
+      "offendingFile": "src/mount.tsx",
+      "offendingLine": 6,
+      "offendingSymbol": "remote-wishlist::src/mount.tsx#mount",
+      "op": "send",
+      "resource": "message::MessagePort",
+      "ret": "\"[Function anonymous]\"",
+      "seq": 28,
+      "t": 457.5
+    },
+    {
+      "after": "null",
+      "args": [
+        "wl:items",
+        "[]"
+      ],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-stack",
+      "callingComponent": "Wishlist",
+      "chainId": 22,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "storage",
+      "mfe": "remote-wishlist",
+      "observedWriteSeq": null,
+      "offendingFile": "src/Wishlist.tsx",
+      "offendingLine": 4,
+      "offendingSymbol": "remote-wishlist::src/Wishlist.tsx#readJson",
+      "op": "read",
+      "resource": "storage::local::wl:items",
+      "ret": "[]",
+      "seq": 29,
+      "t": 458.4
+    },
+    {
+      "after": "null",
+      "args": [
+        "shared:prefs",
+        "{}"
+      ],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-stack",
+      "callingComponent": "Wishlist",
+      "chainId": 22,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "storage",
+      "mfe": "remote-wishlist",
+      "observedWriteSeq": null,
+      "offendingFile": "src/Wishlist.tsx",
+      "offendingLine": 4,
+      "offendingSymbol": "remote-wishlist::src/Wishlist.tsx#readJson",
+      "op": "read",
+      "resource": "storage::local::shared:prefs",
+      "ret": "{}",
+      "seq": 30,
+      "t": 459.4
+    },
+    {
+      "attributionConfidence": "exact",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": 3,
+      "kind": "lifecycle",
+      "mfe": "remote-wishlist",
+      "offendingSymbol": null,
+      "op": "mount",
+      "resource": "mfe::remote-wishlist",
+      "seq": 31,
+      "t": 461.7
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": 23,
+      "enclosingComponent": null,
+      "entryUrl": "http://localhost:4102/remoteEntry.js",
+      "epoch": null,
+      "kind": "remote",
+      "mfe": "remote-angular",
+      "note": "exposed ./mount",
+      "offendingSymbol": null,
+      "op": "get",
+      "resource": "remote::remote-angular",
+      "seq": 32,
+      "t": 552.1
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "Zone.js detected at checkpoint remote.onLoad",
+      "offendingSymbol": null,
+      "op": "zone-detected",
+      "resource": null,
+      "seq": 33,
+      "t": 552.3
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "framework zone.js",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 34,
+      "t": 552.6
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "framework angular",
+      "offendingSymbol": null,
+      "op": "detected",
+      "resource": null,
+      "seq": 35,
+      "t": 552.7
+    },
+    {
+      "attributionConfidence": "exact",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": 4,
+      "kind": "lifecycle",
+      "mfe": "remote-angular",
+      "offendingSymbol": null,
+      "op": "mount",
+      "resource": "mfe::remote-angular",
+      "seq": 36,
+      "t": 553
+    },
+    {
+      "after": "null",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "callingComponent": "CheckoutComponent",
+      "chainId": 25,
+      "enclosingComponent": "CheckoutComponent",
+      "epoch": 4,
+      "kind": "storage",
+      "mfe": "remote-angular",
+      "observedWriteSeq": null,
+      "offendingFile": "src/checkout.component.ts",
+      "offendingLine": 27,
+      "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit",
+      "op": "read",
+      "resource": "storage::local::shared:prefs",
+      "ret": "undefined",
+      "seq": 37,
+      "t": 582
+    },
+    {
+      "after": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "before": "null",
+      "callingComponent": "CheckoutComponent",
+      "chainId": 25,
+      "enclosingComponent": "CheckoutComponent",
+      "epoch": 4,
+      "kind": "storage",
+      "mfe": "remote-angular",
+      "offendingFile": "src/checkout.component.ts",
+      "offendingLine": 34,
+      "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.resetPrefs",
+      "op": "write",
+      "resource": "storage::local::shared:prefs",
+      "ret": "undefined",
+      "seq": 38,
+      "t": 582.2
+    },
+    {
+      "after": "#0a7d32",
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "CheckoutComponent",
+      "chainId": 25,
+      "enclosingComponent": null,
+      "epoch": 4,
+      "kind": "css",
+      "mfe": "remote-angular",
+      "note": ":root",
+      "offendingSymbol": null,
+      "op": "define",
+      "resource": "css-var::--ra-accent",
+      "seq": 39,
+      "t": 586.1
+    },
+    {
+      "after": "button",
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "CheckoutComponent",
+      "card": "yellow",
+      "chainId": 25,
+      "enclosingComponent": null,
+      "epoch": 4,
+      "kind": "css",
+      "mfe": "remote-angular",
+      "offendingSymbol": null,
+      "op": "rule",
+      "resource": "css-rule::remote-angular::button",
+      "rule": "css-selector-bleed",
+      "seq": 40,
+      "t": 586.3
+    },
+    {
+      "after": "null",
+      "attributionConfidence": "inherited",
+      "attributionSource": "async-parent",
+      "callingComponent": "RemoteSlot",
+      "chainId": 8,
+      "enclosingComponent": null,
+      "epoch": 1,
+      "kind": "message",
+      "mfe": "host",
+      "offendingSymbol": null,
+      "op": "send",
+      "resource": "message::MessagePort",
+      "seq": 41,
+      "t": 588.4
+    },
+    {
+      "after": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "callingComponent": "Cart",
+      "chainId": 26,
+      "enclosingComponent": null,
+      "epoch": 2,
+      "kind": "storage",
+      "mfe": "remote-react",
+      "observedWriteSeq": 38,
+      "offendingFile": "src/Cart.tsx",
+      "offendingLine": 5,
+      "offendingSymbol": "remote-react::src/Cart.tsx#readPrefs",
+      "op": "read",
+      "resource": "storage::local::shared:prefs",
+      "ret": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+      "seq": 42,
+      "t": 636.2
+    },
+    {
+      "after": "{\"currency\":\"USD\",\"locale\":\"en-SG\"}",
+      "args": [
+        "{\"_reactName\":\"onClick\",\"_targetInst\":null,\"type\":\"click\",\"nativeEvent\":{\"isTrusted\":true},\"target\":\"[Node BUTTON]\",\"cu…"
+      ],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "before": "{\"currency\":{\"code\":\"SGD\",\"symbol\":\"S$\"},\"locale\":\"en-SG\"}",
+      "callingComponent": "Cart",
+      "card": "yellow",
+      "chainId": 26,
+      "enclosingComponent": "Cart",
+      "epoch": 2,
+      "kind": "storage",
+      "mfe": "remote-react",
+      "offendingFile": "src/Cart.tsx",
+      "offendingLine": 29,
+      "offendingSymbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd",
+      "op": "write",
+      "resource": "storage::local::shared:prefs",
+      "ret": "undefined",
+      "rule": "cross-mfe-clobber",
+      "seq": 43,
+      "subKey": "currency",
+      "t": 636.4
+    },
+    {
+      "after": "{\"currency\":\"USD\",\"locale\":\"en-SG\"}",
+      "args": [],
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "callingComponent": "CheckoutComponent",
+      "chainId": 27,
+      "enclosingComponent": "CheckoutComponent",
+      "epoch": 4,
+      "kind": "storage",
+      "mfe": "remote-angular",
+      "observedWriteSeq": 43,
+      "offendingFile": "src/checkout.component.ts",
+      "offendingLine": 48,
+      "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+      "op": "read",
+      "resource": "storage::local::shared:prefs",
+      "seq": 44,
+      "t": 690
+    },
+    {
+      "after": "TypeError: Cannot read properties of undefined (reading 'toUpperCase')",
+      "attributionConfidence": "exact",
+      "attributionSource": "fn-meta-enclosing",
+      "callingComponent": "CheckoutComponent",
+      "card": "red",
+      "chainId": 27,
+      "enclosingComponent": "CheckoutComponent",
+      "epoch": 4,
+      "kind": "error",
+      "mfe": "remote-angular",
+      "offendingFile": "src/checkout.component.ts",
+      "offendingLine": 48,
+      "offendingSymbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+      "op": "window.error",
+      "resource": "mfe::remote-angular",
+      "rule": "causal-chain",
+      "seq": 45,
+      "t": 690.9
+    },
+    {
+      "attributionConfidence": "unknown",
+      "attributionSource": "none",
+      "callingComponent": null,
+      "chainId": null,
+      "enclosingComponent": null,
+      "epoch": null,
+      "kind": "lifecycle",
+      "mfe": null,
+      "note": "pagehide",
+      "offendingSymbol": null,
+      "op": "session-end",
+      "resource": null,
+      "seq": 46,
+      "t": 1050.7
+    }
+  ],
+  "trailCapacity": 200,
+  "trailDropped": 0,
+  "trailTruncated": false,
+  "zoneDetectedAtSeq": 32
+}

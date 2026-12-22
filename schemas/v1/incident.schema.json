@@ -1,0 +1,559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/incident.schema.json",
+  "title": "CrosshairsJS incident-latest.json (schemaVersion 1)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "incidentId": {
+      "type": "string"
+    },
+    "frozenAtSeq": {
+      "type": "integer"
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string"
+        },
+        "componentStack": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "offendingSymbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "callingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attributionConfidence": {
+          "enum": [
+            "exact",
+            "inherited",
+            "recovered",
+            "unknown"
+          ]
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "t": {
+          "type": "number"
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "message",
+        "mfe",
+        "source",
+        "offendingSymbol",
+        "callingComponent",
+        "attributionConfidence"
+      ]
+    },
+    "causalityStatus": {
+      "enum": [
+        "confirmed",
+        "correlated",
+        "unknown"
+      ]
+    },
+    "card": {
+      "oneOf": [
+        {
+          "enum": [
+            "info",
+            "yellow",
+            "red"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "enforceable": {
+      "type": "boolean"
+    },
+    "causalRecord": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "resource": {
+              "type": "string"
+            },
+            "writer": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mfe": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ownerTeam": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "buildId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "offendingSymbol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "enclosingComponent": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "seq": {
+                  "type": "integer"
+                },
+                "rule": {
+                  "type": "string"
+                },
+                "t": {
+                  "type": "number"
+                },
+                "offendingFile": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "offendingLine": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "attributionConfidence": {
+                  "enum": [
+                    "exact",
+                    "inherited",
+                    "recovered",
+                    "unknown"
+                  ]
+                },
+                "before": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "after": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "subKey": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "mfe",
+                "ownerTeam",
+                "buildId",
+                "offendingSymbol",
+                "enclosingComponent",
+                "seq",
+                "rule"
+              ]
+            },
+            "victim": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mfe": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "journey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "readSeq": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "buildId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ownerTeam": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "mfe",
+                "journey",
+                "readSeq",
+                "buildId"
+              ]
+            },
+            "relation": {
+              "enum": [
+                "consumed",
+                "temporal"
+              ]
+            }
+          },
+          "required": [
+            "resource",
+            "writer",
+            "victim",
+            "relation"
+          ]
+        }
+      ]
+    },
+    "firstErrorFiber": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "maxProperties": 10
+        }
+      ]
+    },
+    "trail": {
+      "type": "array",
+      "maxItems": 150,
+      "items": {
+        "$ref": "#/$defs/trailEvent"
+      }
+    },
+    "coverage": {
+      "$ref": "#/$defs/coverage"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "incidentId",
+    "frozenAtSeq",
+    "error",
+    "causalityStatus",
+    "card",
+    "enforceable",
+    "causalRecord",
+    "trail",
+    "coverage"
+  ],
+  "$defs": {
+    "trailEvent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "t": {
+          "type": "number"
+        },
+        "kind": {
+          "enum": [
+            "storage",
+            "cache",
+            "win",
+            "css",
+            "event",
+            "remote",
+            "error",
+            "lifecycle",
+            "message",
+            "instrumentation"
+          ]
+        },
+        "op": {
+          "type": "string"
+        },
+        "resource": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "epoch": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "offendingSymbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enclosingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "callingComponent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "attributionSource": {
+          "enum": [
+            "fn-meta-stack",
+            "fn-meta-enclosing",
+            "async-parent",
+            "react-owner",
+            "dom-fiber",
+            "adapter-dom",
+            "none"
+          ]
+        },
+        "attributionConfidence": {
+          "enum": [
+            "exact",
+            "inherited",
+            "recovered",
+            "unknown"
+          ]
+        },
+        "chainId": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "fnId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "before": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "after": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "args": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "ret": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "card": {
+          "enum": [
+            "info",
+            "yellow",
+            "red"
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "subKey": {
+          "type": "string"
+        },
+        "observedWriteSeq": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "causalDepth": {
+          "type": "integer"
+        },
+        "causalSource": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entryUrl": {
+          "type": "string"
+        },
+        "manifestUrl": {
+          "type": "string"
+        },
+        "isolatedFrame": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "zombie": {
+          "type": "boolean"
+        },
+        "offendingFile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offendingLine": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "seq",
+        "t",
+        "kind",
+        "op",
+        "resource",
+        "mfe",
+        "epoch",
+        "offendingSymbol",
+        "enclosingComponent",
+        "callingComponent",
+        "attributionSource",
+        "attributionConfidence",
+        "chainId"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "storage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "cacheStorage": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "windowGlobals": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "css": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "asyncContext": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "crossOriginFrames": {
+          "enum": [
+            "active",
+            "partial",
+            "unavailable"
+          ]
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "storage",
+        "cacheStorage",
+        "windowGlobals",
+        "css",
+        "asyncContext",
+        "crossOriginFrames",
+        "limitations"
+      ]
+    }
+  }
+}

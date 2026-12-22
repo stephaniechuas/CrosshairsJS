@@ -1,0 +1,11 @@
+$ npx crosshairs journey checkout
+Journey checkout · 2 session(s) · 2 incident(s) · 92 trail event(s)
+  inc-0045-1be9d91e confirmed  TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+  inc-0045-9f39686f confirmed  TypeError: Cannot read properties of undefined (reading 'toUpperCase')
+
+Findings
+  RED    causal-chain         storage::local::shared:prefs · remote-react · fp-aecfe453115a
+  YELLOW cross-mfe-clobber    storage::local::shared:prefs · remote-react · fp-e72c0f7bc229
+  YELLOW css-var-collision    css-var::--brand-color · remote-react · fp-15f2fef416a6
+  YELLOW css-selector-bleed   css-rule::remote-angular::button · remote-angular · fp-f6fcfb97153a
+# exit code 0

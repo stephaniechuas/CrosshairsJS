@@ -4,7 +4,7 @@ import { MfeProfilerBoundary, registerReactAdapter } from '@crosshairsjs/react-a
 import { loadRemoteModule, type RemoteKey } from './remotes';
 import './host.css';
 
-type Route = 'home' | 'react' | 'angular' | 'wishlist' | 'both';
+type Route = 'home' | 'react' | 'angular' | 'wishlist' | 'both' | 'legacy';
 const routeFromHash = (): Route => (location.hash.replace('#/', '') as Route) || 'home';
 
 function RemoteSlot({ name }: { name: RemoteKey }) {
@@ -38,6 +38,14 @@ function Shell() {
   const unrelatedCrash = () => {
     setTimeout(() => { throw new TypeError('host analytics widget failed (unrelated to shared state)'); }, 0);
   };
+  // Logout: drain Crosshairs before auth is cleared, then clear it (the drain never blocks longer than 1.5 s).
+  const logout = async () => {
+    if (__CROSSHAIRS_ENABLED__) await (window as any).__CROSSHAIRS__?.logout?.();
+    localStorage.removeItem('authToken');
+    sessionStorage.removeItem('session_id');
+    setLoggedOut(true);
+  };
+  const [loggedOut, setLoggedOut] = React.useState(false);
   const openFrames = () => {
     for (const [id, origin] of [['frame-ok', __SANDBOX_URLS__.frame], ['frame-evil', __SANDBOX_URLS__.frameEvil]]) {
       const f = document.createElement('iframe');
@@ -57,11 +65,14 @@ function Shell() {
         <button data-testid="nav-both" onClick={() => go('both')}>Both</button>
         <button data-testid="host-unrelated-crash" onClick={unrelatedCrash}>Unrelated crash</button>
         <button data-testid="host-open-frames" onClick={openFrames}>Open frames</button>
+        <button data-testid="nav-legacy" onClick={() => go('legacy')}>Legacy (unstamped)</button>
+        <button data-testid="host-logout" onClick={logout}>Log out</button>
       </nav>
-      <p data-testid="route">route: {route}</p>
+      <p data-testid="route">route: {route}{loggedOut ? ' · logged out' : ''}</p>
       {(route === 'react' || route === 'both') && <RemoteSlot name="remote-react" />}
       {(route === 'angular' || route === 'both') && <RemoteSlot name="remote-angular" />}
       {(route === 'wishlist' || route === 'both') && <RemoteSlot name="remote-wishlist" />}
+      {route === 'legacy' && <RemoteSlot name="remote-legacy" />}
     </div>
   );
 }

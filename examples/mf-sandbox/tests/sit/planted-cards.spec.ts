@@ -5,6 +5,9 @@ import type { Page, TestInfo } from '@playwright/test';
 import { serializeArtifact, type Snapshot, type TrailEvent } from '@crosshairsjs/runtime';
 import { test, expect, snapshot, incident, gotoRoute, crosshairsAfterEach } from '../support/crosshairs';
 
+// These specs assert before/after values: opt the SIT tab in to previews (default is keys and types only).
+test.use({ previews: true });
+
 test.afterEach(crosshairsAfterEach);
 const EVIDENCE = process.env.CROSSHAIRS_EVIDENCE_DIR ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'test-results', 'evidence');
 
@@ -42,7 +45,7 @@ function checkCards(results: Array<Step & { event: TrailEvent }>) {
   }
 }
 
-async function evidence(page: Page, testInfo: TestInfo, surface: string, results: Array<Step & { event: TrailEvent }>, pageErrors: string[]) {
+async function evidence(page: Page, testInfo: TestInfo, surface: string, results: Array<Step & { event: TrailEvent }>, pageErrors: Error[]) {
   const s = await snapshot(page);
   expect(pageErrors).toEqual([]);
   expect(await incident(page)).toBeNull();

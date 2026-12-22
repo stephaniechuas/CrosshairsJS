@@ -1,15 +1,28 @@
-/** Fixed-capacity ring buffer (oldest evicted first). */
+/** Fixed-capacity FIFO ring buffer (oldest evicted first). O(1) push; no array shifting on the hot path. */
 export class RingBuffer<T> {
-  private buf: T[] = [];
-  constructor(readonly capacity: number) {}
-  push(v: T): void {
-    this.buf.push(v);
-    if (this.buf.length > this.capacity) this.buf.splice(0, this.buf.length - this.capacity);
+  private buf: Array<T | undefined>;
+  private head = 0; // index of the oldest item
+  private size = 0;
+  constructor(readonly capacity: number) { this.buf = new Array(capacity); }
+  /** Total items evicted since creation (or the last clear). */
+  evicted = 0;
+  /** Pushes `v`; returns the evicted item when the buffer was full. */
+  push(v: T): T | undefined {
+    if (this.size < this.capacity) { this.buf[(this.head + this.size) % this.capacity] = v; this.size++; return undefined; }
+    const old = this.buf[this.head];
+    this.buf[this.head] = v;
+    this.head = (this.head + 1) % this.capacity;
+    this.evicted++;
+    return old;
   }
-  toArray(): T[] { return this.buf.slice(); }
-  get length(): number { return this.buf.length; }
-  clear(): void { this.buf = []; }
-  find(pred: (v: T) => boolean): T | undefined { for (let i = this.buf.length - 1; i >= 0; i--) if (pred(this.buf[i])) return this.buf[i]; return undefined; }
+  toArray(): T[] { const out: T[] = new Array(this.size); for (let i = 0; i < this.size; i++) out[i] = this.buf[(this.head + i) % this.capacity] as T; return out; }
+  get length(): number { return this.size; }
+  clear(): void { this.buf = new Array(this.capacity); this.head = 0; this.size = 0; this.evicted = 0; }
+  /** Newest match first. */
+  find(pred: (v: T) => boolean): T | undefined {
+    for (let i = this.size - 1; i >= 0; i--) { const v = this.buf[(this.head + i) % this.capacity] as T; if (pred(v)) return v; }
+    return undefined;
+  }
 }
 
 export function percentile(sorted: number[], p: number): number {

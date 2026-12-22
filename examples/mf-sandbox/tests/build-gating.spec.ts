@@ -36,6 +36,8 @@ const MARKERS: Array<[string, string, string[]]> = [
   ['Module Federation 2 runtime plugin', 'crosshairs-federation', ['host']],
   ['crosshairs:v1 frame bridge', 'crosshairs:v1', ['host']],
   ['dev sink endpoint', '/__crosshairs', ['host']],
+  ['stamp format 1 per-module registration', '__CROSSHAIRS_STAMPS__', ['host', 'remote-react', 'remote-wishlist', 'remote-angular']],
+  ['kill-switch flag poll', 'crosshairs-flag.json', ['host']],
   ['React adapter (MfeProfilerBoundary epochs)', 'react.componentDidCatch', ['host', 'remote-react', 'remote-wishlist']],
   ['Angular adapter ErrorHandler', 'angular.ErrorHandler', ['remote-angular']],
   ['style attribution attribute', 'data-crosshairs-mfe', ['remote-react', 'remote-wishlist', 'remote-angular']],
@@ -62,6 +64,11 @@ test.describe('ENABLE_CROSSHAIRS=false strips instrumentation', () => {
     for (const app of apps.slice(1)) expect(existsSync(join(root, 'dist-on', app, 'crosshairs.manifest.json'))).toBe(true);
     for (const app of apps) expect(existsSync(join(root, 'dist-off', app, 'crosshairs.manifest.json'))).toBe(false);
     expect(bundleBytes('dist-off')).toBeLessThan(bundleBytes('dist-on'));
+  });
+
+  test('a remote that opted out of the build plugin carries no instrumentation even in the enabled build', () => {
+    for (const marker of ['crosshairs.fnMeta', '__CROSSHAIRS_WRAP__', '__CROSSHAIRS_STAMPS__']) expect(bundleText('dist-on', 'remote-legacy')).not.toContain(marker);
+    expect(existsSync(join(root, 'dist-on', 'remote-legacy', 'crosshairs.manifest.json'))).toBe(false);
   });
 
   test('NODE_ENV is not the gate: both builds are Rsbuild production (minified) builds', () => {

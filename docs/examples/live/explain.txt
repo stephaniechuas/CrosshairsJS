@@ -1,0 +1,34 @@
+$ npx crosshairs explain inc-0045-1be9d91e --manifests .
+Incident inc-0045-1be9d91e · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
+
+What happened
+  remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.
+  remote-react (team-cart) wrote localStorage key "shared:prefs" 55 ms earlier: currency changed from an object with code, symbol to the string "USD".
+  remote-angular then read that value in the same chain of calls.
+
+Who did it
+  remote-react (team-cart) · src/Cart.tsx#Cart.savePrefsUsd, function at line 29 · confidence exact
+  Card: YELLOW cross-mfe-clobber on storage::local::shared:prefs, subkey currency
+
+Who broke
+  remote-angular (team-checkout) · src/checkout.component.ts#CheckoutComponent.computeTotal, function at line 48 · confidence exact
+
+Suggested fix, owner team-cart
+  Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')
+  Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')
+
+Hardening (optional), owner team-checkout
+  Check that currency is an object with code, symbol before using it, and fall back when it isn't.
+
+Also affected (not failed yet)
+  remote-wishlist · readJson also reads localStorage key "shared:prefs"
+
+Coverage
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+  Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
+# exit code 0

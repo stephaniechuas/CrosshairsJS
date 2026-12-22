@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { boot, getCrosshairs, type FnMeta } from '@crosshairsjs/runtime';
+import { crosshairsDevMiddleware, validateArtifact, readIndex } from '../../dev-middleware/src/index.js';
+import { main, requestArtifacts, startCollector, loadStore } from '../src/index.js';
+import { report } from '../src/fleet.js';
+
+/**
+ * Fleet journeys end to end: three sessions recorded by the real runtime, persisted by the real dev middleware
+ * over HTTP, then queried with the CLI. Every --json output is validated against schemas/cli.schema.json.
+ */
+const here = dirname(fileURLToPath(import.meta.url));
+const manifests = [
+  { mfe: 'remote-react', ownerTeam: 'team-cart', approved: { read: ['storage::local::shared:*'], write: ['storage::local::rr:*', 'storage::local::shared:prefs'] } },
+  { mfe: 'remote-angular', ownerTeam: 'team-checkout', approved: { read: ['storage::local::shared:*'], write: ['storage::local::shared:prefs', 'storage::local::ra:*'] } },
+];
+const m = (mfe: string, symbol: string, extra: Partial<FnMeta> = {}): FnMeta => ({ mfe, file: `src/${symbol}.ts`, line: 7, symbol, ownerTeam: mfe === 'remote-react' ? 'team-cart' : 'team-checkout', buildId: `${mfe}-b1`, sv: 1, pv: '0.5.0', ...extra });
+let server: Server; let base = ''; let dir = ''; let mdir = '';
+const SECRET = 'CANARY-fleet-77c1';
+
+async function session(journeyId: string, crash: boolean, clobber = true) {
+  sessionStorage.clear(); localStorage.clear();
+  const cx = boot({ env: 'sit', activate: true, autoFlush: true, console: false, sinkUrl: base, manifests, journeyId })!;
+  cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: { code: 'SGD', symbol: 'S$' } })), m('remote-angular', 'initPrefs'))();
+  if (clobber) cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: 'USD' })), m('remote-react', 'Cart.savePrefs', { enclosingComponent: 'Cart' }))();
+  cx.wrapFn(() => localStorage.setItem('rr:token', SECRET), m('remote-react', 'login'))();
+  cx.wrapFn(() => localStorage.getItem('rr:cart'), m('remote-angular', 'peek'))();
+  const container = { init: () => undefined, get: () => () => ({}) };
+  cx.attachRemote({ mfe: 'remote-legacy', entryUrl: 'http://localhost:4199/remoteEntry.js', container });
+  container.get('./x');
+  if (crash) {
+    let err: unknown;
+    try { cx.wrapFn(() => JSON.parse(localStorage.getItem('shared:prefs')!).currency.symbol.toUpperCase(), m('remote-angular', 'Checkout.total', { enclosingComponent: 'Checkout' }))(); } catch (e) { err = e; }
+    cx.reportError(err, { source: 'angular.ErrorHandler', mfe: 'remote-angular' });
+  }
+  expect(await cx.flush()).toBe(true);
+  cx.reset();
+}
+
+const run = async (...args: string[]) => {
+  let out = ''; let err = '';
+  const code = await main([...args, '--dir', dir], { out: (s) => (out += s + '\n'), err: (s) => (err += s + '\n') });
+  return { code, out, err, json: () => JSON.parse(out) };
+};
+const cli = (j: unknown) => expect(validateArtifact('cli', j)).toEqual({ ok: true, errors: [] });
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'cx-fleet-'));
+  mdir = mkdtempSync(join(tmpdir(), 'cx-manifests-'));
+  for (const mf of manifests) { mkdirSync(join(mdir, mf.mfe)); writeFileSync(join(mdir, mf.mfe, 'crosshairs.manifest.json'), JSON.stringify(mf)); }
+  const mw = crosshairsDevMiddleware({ dir });
+  server = createServer((req, res) => mw(req, res, () => { res.statusCode = 404; res.end(); }));
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(server.address() as any).port}/__crosshairs`;
+  await session('checkout', true);
+  await session('checkout', true);
+  await session('browse', false, false);
+});
+afterAll(() => { getCrosshairs()?.reset(); server.close(); });
+
+describe('dev middleware persistence (§3, §10)', () => {
+  it('keeps one snapshot per instance, an append-only event history and an index', async () => {
+    const ix = await readIndex(dir);
+    expect(ix.sessions).toHaveLength(3);
+    expect(ix.incidents).toHaveLength(2);
+    for (const s of ix.sessions) {
+      expect(existsSync(join(dir, s.file))).toBe(true);
+      expect(s.eventsPersisted).toBeGreaterThan(0);
+      expect(s.eventsLost).toBe(0);
+      const lines = readFileSync(join(dir, s.eventsFile), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(lines.map((e) => e.seq)).toEqual([...lines.map((e) => e.seq)].sort((a, b) => a - b));
+    }
+    const all = JSON.stringify(ix) + ix.sessions.map((s) => readFileSync(join(dir, s.file), 'utf8') + readFileSync(join(dir, s.eventsFile), 'utf8')).join('');
+    expect(all).not.toContain(SECRET);
+  });
+  it('dedupes retried or overlapping flushes for the same instance (older seq is ignored)', async () => {
+    const ix = await readIndex(dir);
+    const snap = JSON.parse(readFileSync(join(dir, ix.sessions[0].file), 'utf8'));
+    const older = { ...snap, seq: snap.seq - 1, envelope: { ...snap.envelope, seq: snap.seq - 1 } };
+    const r = await (await fetch(`${base}/flush`, { method: 'POST', body: JSON.stringify(older) })).json();
+    expect(r).toMatchObject({ ok: true, deduped: true });
+  });
+  it('migrates a schemaVersion 1 (0.2.0) artifact on receipt', async () => {
+    const v1 = JSON.parse(readFileSync(join(here, 'fixtures', 'confirmed-clobber', 'incident-latest.json'), 'utf8'));
+    expect(v1.schemaVersion).toBe(1);
+    const r = await (await fetch(`${base}/incident`, { method: 'POST', body: JSON.stringify(v1) })).json();
+    expect(r).toMatchObject({ ok: true, migratedFrom: 1 });
+    const stored = JSON.parse(readFileSync(join(dir, 'incidents', `${v1.incidentId}.json`), 'utf8'));
+    expect(stored.schemaVersion).toBe(2);
+    expect(stored.envelope.journeyId).toBe('legacy');
+  });
+});
+
+describe('fleet CLI (§9, §12)', () => {
+  it('report: one row per fingerprint, grouped by team, with incidents and fix locations', async () => {
+    const r = await run('report', '--json'); cli(r.json());
+    const j = r.json();
+    const clobber = j.rows.find((x: any) => x.rule === 'cross-mfe-clobber');
+    expect(clobber).toMatchObject({ mfe: 'remote-react', ownerTeam: 'team-cart', sessions: 2, occurrences: 2, seenInLatestSession: false, fixLocation: { file: 'src/Cart.savePrefs.ts', line: 7 } });
+    // Two from these sessions plus the migrated 0.2.0 incident posted above: same writer, contract and resource.
+    expect(clobber.incidents).toHaveLength(3);
+    expect(j.rows.find((x: any) => x.rule === 'unstamped-remote')).toMatchObject({ escalationOwner: 'team-platform', sessions: 3, seenInLatestSession: true });
+    expect(j.byTeam.map((t: any) => t.team)).toContain('team-cart');
+    expect(new Set(j.rows.map((x: any) => x.fingerprint)).size).toBe(j.rows.length);
+    expect((await run('report')).out).toMatch(/^Violation report · \d+ finding\(s\) by fingerprint/);
+    const t = await run('report', '--ticket', '--writer', 'remote-react');
+    expect(t.out).toContain('[Crosshairs] YELLOW cross-mfe-clobber: remote-react on localStorage key "shared:prefs"');
+    expect(t.out).toContain('Suggested fix location: src/Cart.savePrefs.ts:7');
+    expect(t.out).toMatch(/Dedupe key: fp-[0-9a-f]{12}/);
+    cli((await run('report', '--ticket', '--json')).json());
+  });
+  it('compliance: unstamped remotes and missing manifests are actionable rows', async () => {
+    const r = await run('compliance', '--json'); cli(r.json());
+    const row = r.json().remotes.find((x: any) => x.mfe === 'remote-legacy');
+    expect(row).toMatchObject({ stamp: 'unstamped', manifest: 'missing', coverageTier: 'unobserved', actionable: true });
+    expect(r.json().summary.text).toMatch(/^\d+ of \d+ remotes reporting stamped evidence/);
+  });
+  it('incidents --writer (victim blame-proofing) and journey across sessions', async () => {
+    const r = await run('incidents', '--writer', 'remote-react', '--json'); cli(r.json());
+    expect(r.json().incidents.filter((i: any) => i.journeyId === 'checkout')).toHaveLength(2);
+    const j = await run('journey', 'checkout', '--json'); cli(j.json());
+    expect(j.json()).toMatchObject({ journeyId: 'checkout' });
+    expect(j.json().sessions).toHaveLength(2);
+    expect((await run('journey', 'nope')).code).toBe(1);
+  });
+  it('report never marks a finding resolved or quiet: it states observed facts and leaves status to the tracker (Jira)', async () => {
+    const store = await loadStore(dir);
+    const before = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
+    expect(before).not.toHaveProperty('status');
+    expect(before.seenInLatestSession).toBe(false);
+    const newest = store.sessions[store.sessions.length - 1].snap as any;
+    if (newest.mfes?.['remote-react']) newest.mfes['remote-react'].buildId = 'remote-react-b2';
+    else newest.mfes = { ...(newest.mfes ?? {}), 'remote-react': { mfe: 'remote-react', ownerTeam: 'team-cart', buildId: 'remote-react-b2' } };
+    // A new writer build without the finding is reported as a fact, never as "resolved".
+    const after = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
+    expect(after).toMatchObject({ seenInLatestSession: false, latestBuildId: 'remote-react-b2' });
+    expect(after).not.toHaveProperty('status');
+    expect(after.lastSeenBuildId).not.toBe('remote-react-b2');
+    const ticket = (await run('report', '--ticket', '--writer', 'remote-react')).out;
+    expect(ticket).not.toMatch(/\b(resolved|quiet)\b/);
+  });
+  it('coverage explains attribution and status shows the health report', async () => {
+    const ix = await readIndex(dir);
+    const ours = ix.incidents.find((i: any) => !String(i.incidentId).includes('legacy') && ix.sessions.some((s: any) => s.sessionId === i.sessionId))!;
+    const c = await run('coverage', ours.incidentId, '--json'); cli(c.json());
+    // The incident's own session is used (not latest.json from another session), and attribution worked, so no ticket.
+    expect(c.json()).toMatchObject({ incidentId: ours.incidentId, unstampedRemotes: ['remote-legacy'], ticket: 'none' });
+    const s = await run('status', '--json'); cli(s.json());
+    expect(s.json().latest.healthSchemaVersion).toBe(1);
+    expect((await run('status')).out).toMatch(/^Session s-[0-9a-f]+ · journey browse/);
+  });
+  it('diff, map and tail', async () => {
+    const ix = await readIndex(dir);
+    const r = await main(['diff', join(dir, ix.sessions[2].file), join(dir, ix.sessions[0].file), '--json'], { out: (s) => { const j = JSON.parse(s); cli(j); expect(j.newViolations.some((v: any) => v.rule === 'cross-mfe-clobber')).toBe(true); expect(j.changed).toBe(true); }, err: () => undefined });
+    expect(r).toBe(0);
+    const mp = await run('map', '--json'); cli(mp.json());
+    expect(mp.json().mfes.map((x: any) => x.mfe)).toContain('remote-angular');
+    const t = await run('tail', '-n', '3', '--json'); cli(t.json());
+    expect(t.json().events).toHaveLength(3);
+  });
+  it('manifest --check flags undeclared reads and writes for the MFE (exit 4)', async () => {
+    const r = await run('manifest', '--check', '--manifests', mdir, '--json'); cli(r.json());
+    const rr = r.json().manifests.find((x: any) => x.mfe === 'remote-react');
+    expect(rr.ok).toBe(true);
+    const ra = r.json().manifests.find((x: any) => x.mfe === 'remote-angular');
+    expect(ra.undeclaredReads).toEqual(['storage::local::rr:cart']);
+    expect(r.code).toBe(4);
+  });
+  it('dashboard: static, read-only, escapes artifact text and states what is missing', async () => {
+    const r = await run('dashboard', '--json');
+    const html = readFileSync(r.json().file, 'utf8');
+    expect(html).toContain('Content-Security-Policy');
+    expect(html).toContain('"kind":"dashboard"');
+    expect(html).not.toContain(SECRET);
+    expect(html).not.toMatch(/<\/script>[^]*<\/script>[^]*<\/script>/); // exactly two script blocks
+  });
+  it('collector serves the dashboard and artifacts; request copies them for offline queries', async () => {
+    const cdir = mkdtempSync(join(tmpdir(), 'cx-col-'));
+    cpSync(dir, cdir, { recursive: true });
+    const { server: s, url } = await startCollector({ dir: cdir, port: 0 });
+    try {
+      expect((await fetch(`${url}/`)).headers.get('content-type')).toMatch(/text\/html/);
+      expect((await fetch(`${url}/__crosshairs/artifacts/../package.json`)).status).not.toBe(200);
+      const out = mkdtempSync(join(tmpdir(), 'cx-req-'));
+      const r = await requestArtifacts({ from: `${url}/__crosshairs`, dir: out });
+      expect(r.failed).toEqual([]);
+      expect(r.files.some((f) => f.endsWith('.events.jsonl'))).toBe(true);
+      let o = '';
+      expect(await main(['report', '--json', '--dir', out], { out: (x) => (o += x), err: () => undefined })).toBe(0);
+      expect(JSON.parse(o).rows.length).toBeGreaterThan(0);
+    } finally { s.close(); }
+  });
+});
+
+describe('onboarding (§12)', () => {
+  it('init scaffolds a valid manifest and doctor verifies it, failing without stamps (exit 4)', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cx-init-'));
+    let out = '';
+    const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
+    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d, '--json'], io)).toBe(0);
+    cli(JSON.parse(out));
+    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d], io)).toBe(2); // won't overwrite
+    const dist = join(d, 'dist'); mkdirSync(dist);
+    writeFileSync(join(dist, 'main.js'), 'console.log(1)');
+    out = '';
+    expect(await main(['doctor', '--manifests', d, '--dist', dist, '--json', '--dir', join(d, '.none')], io)).toBe(4);
+    const j = JSON.parse(out); cli(j);
+    expect(j.checks.find((c: any) => c.check === 'stamps in build output').ok).toBe(false);
+    writeFileSync(join(dist, 'main.js'), 'var b={mfe:"remote-new",ownerTeam:"team-new",buildId:"x",sv:1,pv:"0.5.0"};Symbol.for("crosshairs.fnMeta")');
+    writeFileSync(join(dist, 'crosshairs.manifest.json'), '{}');
+    out = '';
+    expect(await main(['doctor', '--manifests', d, '--dist', dist, '--dir', join(d, '.none')], io)).toBe(0);
+    expect(out).toContain('ok   stamps in build output: stamp format 1, plugin 0.5.0');
+  });
+  it('help lists every command and exit codes; unknown commands exit 2', async () => {
+    let out = '';
+    expect(await main(['--help'], { out: (s) => (out += s), err: () => undefined })).toBe(0);
+    for (const c of ['report', 'compliance', 'diff', 'coverage', 'manifest --check', 'journey', 'init', 'doctor', 'status', 'collector', 'request', 'tail', 'map', 'dashboard']) expect(out).toContain(c);
+    expect(await main(['frobnicate'], { out: () => undefined, err: () => undefined })).toBe(2);
+  });
+});

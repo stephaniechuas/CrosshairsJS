@@ -125,6 +125,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@crosshairsjs/dev-middleware':
+        specifier: workspace:*
+        version: link:../dev-middleware
       '@crosshairsjs/runtime':
         specifier: workspace:*
         version: link:../runtime

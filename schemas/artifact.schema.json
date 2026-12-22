@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/artifact.schema.json",
+  "title": "CrosshairsJS incident artifact export (Stage 1 envelope 1.0.0)",
+  "description": "Output of exportArtifacts(filter) and `crosshairs artifacts`. fingerprint covers canonical fields only (never meta, governance or buildId). Values are never present: keys-and-types only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "artifacts",
+    "matched",
+    "truncated"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "artifacts": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/artifact"
+      }
+    },
+    "matched": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  },
+  "$defs": {
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": {
+          "const": "1.0.0"
+        },
+        "artifactId": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "incidentClass": {
+          "enum": [
+            "unbounded-retention",
+            "shared-global-pollution",
+            "esm-singleton-bleed",
+            "layout-interference"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "exact",
+            "inherited",
+            "recovered",
+            "unknown"
+          ]
+        },
+        "seam": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "direct",
+                "vendor",
+                "unstamped",
+                "expired"
+              ]
+            },
+            "vendorScript": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "reason": {
+              "enum": [
+                "third-party-vendor",
+                "uninstrumented-esm",
+                "epoch-expired",
+                "missing-manifest",
+                null
+              ]
+            },
+            "dualInstance": {
+              "type": "boolean"
+            },
+            "epochRace": {
+              "type": "boolean"
+            },
+            "hookTiming": {
+              "enum": [
+                "pre-host",
+                "post-host"
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "vendorScript",
+            "reason",
+            "dualInstance",
+            "epochRace",
+            "hookTiming"
+          ]
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mfeId": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "team": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 60
+            },
+            "buildId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            },
+            "manifestVersion": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 20
+            }
+          },
+          "required": [
+            "mfeId",
+            "team",
+            "buildId",
+            "manifestVersion"
+          ]
+        },
+        "governance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "approvalState": {
+              "enum": [
+                "host-default",
+                "approved-partial",
+                "pending-review",
+                "unmanifested"
+              ]
+            },
+            "hostDecision": {
+              "enum": [
+                "approved",
+                "denied",
+                "revoked",
+                null
+              ]
+            },
+            "card": {
+              "enum": [
+                "red",
+                "yellow",
+                "info"
+              ]
+            }
+          },
+          "required": [
+            "approvalState",
+            "hostDecision",
+            "card"
+          ]
+        },
+        "violatedContract": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ruleId": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "manifestPath": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "summary": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "legacyRule": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          "required": [
+            "ruleId",
+            "manifestPath",
+            "summary",
+            "legacyRule"
+          ]
+        },
+        "sink": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "target": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "mountEpoch": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "routeEpoch": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "rootKind": {
+              "enum": [
+                "document",
+                "shadow-open",
+                "shadow-closed"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "target",
+            "mountEpoch",
+            "routeEpoch",
+            "rootKind"
+          ]
+        },
+        "fixLocation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sourceMapStatus": {
+              "enum": [
+                "resolved",
+                "partial-fleet",
+                "unavailable"
+              ]
+            },
+            "mapOrigin": {
+              "enum": [
+                "local",
+                "remote-artifact",
+                "none"
+              ]
+            },
+            "file": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 300
+            },
+            "line": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "column": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            },
+            "symbol": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "sourceMapStatus",
+            "mapOrigin",
+            "file",
+            "line",
+            "column",
+            "symbol"
+          ]
+        },
+        "redaction": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "payloadPolicy": {
+              "const": "keys-and-types-only"
+            },
+            "urlPolicy": {
+              "const": "parameterized-path-only"
+            }
+          },
+          "required": [
+            "payloadPolicy",
+            "urlPolicy"
+          ]
+        },
+        "meta": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            },
+            "tabId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            },
+            "runId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            },
+            "scenarioId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            },
+            "policyVersion": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            },
+            "journeyId": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 120
+            },
+            "seq": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          },
+          "required": [
+            "sessionId",
+            "tabId",
+            "runId",
+            "scenarioId",
+            "policyVersion",
+            "journeyId",
+            "seq"
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "artifactId",
+        "fingerprint",
+        "incidentClass",
+        "confidence",
+        "seam",
+        "owner",
+        "governance",
+        "violatedContract",
+        "sink",
+        "fixLocation",
+        "redaction",
+        "meta"
+      ]
+    }
+  }
+}

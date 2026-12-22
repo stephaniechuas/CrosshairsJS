@@ -2,7 +2,7 @@ import { createUnplugin } from 'unplugin';
 import { relative, isAbsolute } from 'node:path';
 import { transformSource } from './transform.js';
 
-export { transformSource, bodyHash } from './transform.js';
+export { transformSource, bodyHash, PLUGIN_VERSION, STAMP_FORMAT_VERSION } from './transform.js';
 
 export interface CrosshairsBuildOptions {
   mfe: string;
@@ -12,8 +12,8 @@ export interface CrosshairsBuildOptions {
   enabled?: boolean;
   /** 8-char SHA-1 body hashes (dev only; SIT uses buildId). */
   includeBodyHash?: boolean;
-  /** 'dev' | 'sit' baked into __CROSSHAIRS_ENV__. */
-  env?: 'dev' | 'sit';
+  /** 'dev' | 'sit' | 'uat' baked into __CROSSHAIRS_ENV__. */
+  env?: 'dev' | 'sit' | 'uat';
   root?: string;
   include?: RegExp;
   exclude?: RegExp;
