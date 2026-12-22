@@ -1,6 +1,8 @@
 # CrosshairsJS
 
-CrosshairsJS finds which micro-frontend changed shared browser state and broke another one. It works across independently deployed Module Federation remotes, and it names the team, the file, and the function.
+CrosshairsJS  traces who changed shared browser state, which MFE consumed it, and whether that change caused a later bug. It works across independently deployed Module Federation remotes, and it names the team, the file, and the function.
+
+It aims to tag all functions and resources at compile time and collects observations at runtime seams that are hard to trace.
 
 Read the docs at [stephaniechuas.github.io/CrosshairsJS](https://stephaniechuas.github.io/CrosshairsJS/).
 
