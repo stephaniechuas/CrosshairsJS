@@ -184,7 +184,7 @@ Verdict BLOCK: 1 P0 and 5 P1. All six are fixed; see [Review 3 outcome](#review-
 
 ## Proof
 
-`bash scripts/proof-stage1.sh` writes the raw outputs to `docs/proof/stage1/` on your machine. They aren't committed, because they hold local paths and session ids from the machine that ran them, and `.gitignore` excludes the folder. The script writes:
+`bash scripts/proof-stage1.sh` writes the raw outputs to `docs/proof/stage1/` on your machine. They aren't committed, because they hold local paths and session ids from the machine that ran them, and `.gitignore` excludes the folder. The Proof workflow in `.github/workflows/proof.yml` runs the script on every pull request and push to main, and keeps the outputs as a build artifact. The script writes:
 
 - `metrics.json`: Experiment 1, which covers:
   - attribution accuracy

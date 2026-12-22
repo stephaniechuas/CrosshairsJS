@@ -14,7 +14,8 @@ run() { # run <file> <command...>: tee raw output, record the exit code at the e
   { echo "\$ $*"; echo "# $(date -u +%Y-%m-%dT%H:%M:%SZ) · node $(node -v) · $(git rev-parse --short HEAD)"; "$@" 2>&1; echo "# exit code $?"; } > "$f"
   echo "$name: $(tail -n 1 "$f")"
 }
-run 1-typecheck.txt bash -c 'for p in packages/*; do echo "== $p"; (cd "$p" && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors"); done; echo "== examples/mf-sandbox"; (cd examples/mf-sandbox && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors")'
+# The packages import each other's built types, so typecheck after a quiet build. Gate 2 shows the build output.
+run 1-typecheck.txt bash -ec 'pnpm -s build >/dev/null 2>&1 || true; for p in packages/*; do echo "== $p"; (cd "$p" && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors"); done; echo "== examples/mf-sandbox"; (cd examples/mf-sandbox && npx tsc --noEmit -p . && echo "tsc --noEmit: 0 errors")'
 run 2-build.txt bash -c 'pnpm build && pnpm sandbox:build'
 run 3-unit-and-invariants.txt npx vitest run
 run 4-playwright-sit-and-gating.txt bash -c 'cd examples/mf-sandbox && npx playwright test --project=gating --project=sit'
@@ -25,3 +26,8 @@ run 8-bundle-gzip.txt node -e '
 const m=require("./docs/proof/stage1/metrics.json").bundle; const t=(o)=>Object.values(o).reduce((a,b)=>a+b,0);
 for (const a of Object.keys(m.sit)) console.log(a.padEnd(16), "sit", String(m.sit[a]).padStart(7), "off", String(m.off[a]).padStart(7), "delta", String(m.sit[a]-m.off[a]).padStart(6), "bytes gzip");
 console.log("total delta", t(m.sit)-t(m.off), "bytes gzip (", m.deltaKiB, "KiB ); runtime dependencies:", JSON.stringify(m.runtimeDependencies));'
+
+# Fail when any gate failed, so CI and callers see it.
+failed=0
+for f in "$OUT"/[0-9]-*.txt; do [ "$(tail -n 1 "$f")" = "# exit code 0" ] || { echo "FAILED: $(basename "$f")"; failed=1; }; done
+exit $failed
