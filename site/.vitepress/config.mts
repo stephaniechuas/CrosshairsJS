@@ -20,14 +20,17 @@ export default defineConfig({
 		],
 		sidebar: [
 			{ text: 'Start here', items: [
+				{ text: 'Journeys', link: '/journeys' },
 				{ text: 'Trace a crash in the sandbox', link: '/tutorial/trace-a-crash' },
 				{ text: 'Example output', link: '/examples' },
 			] },
 			{ text: 'For developers', items: [
 				{ text: 'Add CrosshairsJS to your app', link: '/guide/add-to-your-app' },
 				{ text: 'Find the cause of a crash', link: '/guide/debug-a-crash' },
+				{ text: 'Check your remote\'s health and permissions', link: '/guide/check-remote-health' },
 				{ text: 'Gate a build in CI', link: '/guide/gate-a-build-in-ci' },
 				{ text: 'Collect evidence from SIT and UAT', link: '/guide/collect-from-sit-and-uat' },
+				{ text: 'Give a coding agent the evidence', link: '/guide/give-an-agent-the-evidence' },
 			] },
 			{ text: 'For tech leads', items: [
 				{ text: 'Decide whether to adopt it', link: '/adopt/evaluate' },
@@ -41,6 +44,7 @@ export default defineConfig({
 				{ text: 'Build plugin', link: '/reference/build-plugin' },
 				{ text: 'Manifest', link: '/reference/manifest' },
 				{ text: 'Rules', link: '/reference/rules' },
+				{ text: 'Finding artifacts', link: '/reference/artifacts' },
 				{ text: 'CLI', link: '/reference/cli' },
 				{ text: 'Dev middleware', link: '/reference/dev-middleware' },
 			] },

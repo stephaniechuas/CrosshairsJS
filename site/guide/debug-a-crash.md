@@ -42,6 +42,16 @@ await window.__CROSSHAIRS__.flush();
 	npx crosshairs tail -n 30
 	```
 
+## When the fix location is missing
+
+CrosshairsJS takes the file, line, and function from the build plugin's stamps. It never fetches source maps. When another team's remote is part of the crash, its location depends on how it was built:
+
+- The remote's stamp gives the file, so you see the file, line, and function. Its artifacts say `sourceMapStatus: resolved`.
+- The remote is stamped, but the event has no location. You see the micro-frontend and its `buildId`, and no file. Its artifacts say `partial-fleet`.
+- The remote has no stamp. You see no owner location, and CrosshairsJS doesn't guess one. Its artifacts say `unavailable`, and `coverage` gives the cause `untagged-mfe`.
+
+In the last two cases, ask the owning team for the code at that `buildId`. The [artifact reference](/reference/artifacts#fixlocation) describes the fields.
+
 ## See who else depends on the resource
 
 Run `impact` on the resource from the incident. It shows which micro-frontends read and write it, two steps out by default.
