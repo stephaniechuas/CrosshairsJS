@@ -24,7 +24,7 @@ const middleware = crosshairsDevMiddleware({ dir: resolve(here, process.env.CROS
 | `validate` | on | Rejects bodies that don't match `schemas/latest.schema.json` or `schemas/incident.schema.json` after migration. |
 | `maxBytes` | 5 MB | Rejects larger bodies. |
 | `allowOrigins` | none | Origins allowed to POST cross-origin (CORS). Same-origin only by default. |
-| `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a hosted collector opts in. |
+| `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a sink that `crosshairs request` reads from opts in. |
 | `retain` | 500 | Per-instance session files kept; the oldest are pruned. |
 
 ## What it stores
@@ -64,10 +64,12 @@ Redaction runs again here (the `middleware` boundary) before anything is written
 
 ## Hosted SIT or UAT
 
+In SIT and UAT, the platform provides the sink, behind its own HTTPS gateway and auth. The platform's service can mount this middleware with `serveArtifacts: true`, so that `crosshairs request` can copy the store:
+
 ```sh
-npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
-npx crosshairs request --from http://sit-collector:4199/__crosshairs --dir ./.crosshairs
+export CROSSHAIRS_TOKEN=<token from your platform>
+npx crosshairs request --from https://sink.example.internal/__crosshairs --dir ./.crosshairs
 npx crosshairs report
 ```
 
-The first command runs this middleware plus the dashboard. The browser only sends to it when the sink is configured with `optIn: true` and `approvedBy` (UAT and external sinks start `blocked-egress`). The second copies the store locally so every CLI query runs offline.
+The browser sends to the sink only when the sink has `optIn: true` and `approvedBy`. UAT and external sinks start `blocked-egress`. Give the sink `headers` when the gateway needs a token.

@@ -15,8 +15,10 @@ A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `s
 - Bridge wire version 2 with origin, source, size, sequence and schema checks, and drop counters; version 1 frames are still read.
 - Passive detection of frameworks, the Module Federation runtime and common analytics and APM scripts.
 - Dev middleware: per-session, per-instance store with append-only event history, gap accounting, dedupe of older flushes, migration on receipt, index, CORS allowlist and an opt-in read-only artifacts endpoint.
-- CLI: new `report`, `compliance`, `coverage`, `incidents`, `journey`, `diff`, `map`, `tail`, `status`, `dashboard`, `manifest --check`, `init`, `doctor`, `collector`, `request`, `--ticket` and `--strict`; documented exit codes 0 to 5; `schemas/cli.schema.json`.
+- CLI: new `report`, `compliance`, `coverage`, `incidents`, `journey`, `diff`, `map`, `tail`, `status`, `dashboard`, `manifest --check`, `init`, `doctor`, `request`, `--ticket` and `--strict`; documented exit codes 0 to 5; `schemas/cli.schema.json`.
 - Runtime helpers `crosshairsGate()` and `migrateArtifact()`.
+- Sinks take `headers` (an object, or a function called before each send) and `credentials`, so a sink behind an auth gateway receives the platform's token. A sink with headers drains through `fetch` with `keepalive`, because a beacon can't carry headers. `crosshairs request` takes `--header "Name: value"` and reads `CROSSHAIRS_TOKEN`.
+- Removed the `crosshairs collector` command. SIT and UAT send to a sink that the platform provides.
 - React adapter: stricter DOM resolution so writes from a non-React remote aren't blamed on the React host.
 - Sandbox: a fourth remote built without the plugin (`remote-legacy`, port 4106), a kill-switch flag, a logout button, 0.5.0 browser tests, and a live-examples recorder that feeds every package README.
 

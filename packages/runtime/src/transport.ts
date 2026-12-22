@@ -6,12 +6,14 @@ import type { Env } from './types.js';
  * Sink/output registry and transport-agnostic delivery.
  *
  * Egress policy (who may receive data, and which data):
- *  - dev and sit: same-origin sinks (the dev middleware or a SIT collector behind the same host) are allowed by default.
+ *  - dev and sit: same-origin sinks (the dev middleware, or a sink served from the same host) are allowed by default.
  *  - uat, and any sink on another origin ("external"), need `optIn: true` and a named `approvedBy`
  *    (the platform tech lead who approved the egress). Without both the sink is registered as `blocked-egress`,
  *    never called, and the health report says so.
  *  - `dataClass` limits what leaves the browser: 'full' (redacted previews) or 'metadata' (ids, attribution,
  *    cards and counts; every value preview stripped).
+ *  - `headers` and `credentials` let a sink behind an auth gateway receive the platform's token. Header values never
+ *    appear in the registry, the health report or any artifact.
  * Production builds don't contain the runtime at all, so there is no production egress to approve.
  */
 export type SinkErrorClass = 'network' | 'timeout' | 'schema-rejection' | 'payload-too-large' | 'http' | 'egress-blocked';
@@ -23,6 +25,25 @@ export interface SinkConfig {
   approvedBy?: string;
   dataClass?: 'full' | 'metadata';
   timeoutMs?: number;
+  /**
+   * Extra request headers, such as `Authorization` for an auth gateway. A function is called before each send, so it
+   * can return a fresh token. `content-type` is always `application/json` and can't be overridden.
+   */
+  headers?: SinkHeaders | (() => SinkHeaders | Promise<SinkHeaders>);
+  /** Fetch credentials mode. Use 'include' when the gateway authenticates with the session cookie. Default 'same-origin'. */
+  credentials?: 'omit' | 'same-origin' | 'include';
+}
+export type SinkHeaders = Record<string, string>;
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+/** Keeps valid header names and single-line string values, and drops content-type. Never throws. */
+export function cleanSinkHeaders(h: unknown): SinkHeaders {
+  const out: SinkHeaders = {};
+  if (!h || typeof h !== 'object') return out;
+  for (const [k, v] of Object.entries(h as Record<string, unknown>)) {
+    if (typeof v !== 'string' || !HEADER_NAME.test(k) || /[\r\n\0]/.test(v) || k.toLowerCase() === 'content-type') continue;
+    out[k] = v;
+  }
+  return out;
 }
 export interface SinkState {
   name: string;
@@ -55,6 +76,8 @@ export interface TransportDeps {
 export class Transport {
   readonly sinks: SinkState[] = [];
   private configs = new Map<string, SinkConfig>();
+  /** The last headers each sink resolved, for the synchronous final drain. */
+  private lastHeaders = new Map<string, SinkHeaders>();
   private queue: QueueItem[] = [];
   private inFlight = 0;
   queueOverflow = 0;
@@ -137,7 +160,8 @@ export class Transport {
       const cfg = this.configs.get(s.name)!;
       let text: string;
       try { text = this.payloadFor(s, item.body); } catch { s.undelivered++; continue; }
-      const r = await this.post(`${s.url}/${item.kind}`, text, cfg.timeoutMs ?? 4000);
+      const headers = await this.headersFor(cfg);
+      const r = await this.post(`${s.url}/${item.kind}`, text, cfg.timeoutMs ?? 4000, false, headers, cfg.credentials);
       if (r === 'ok') { s.sent++; continue; }
       s.failures++; s.lastErrorClass = r;
       if (r === 'network' || r === 'timeout' || r === 'http') { retry = true; failed.push(s); } else s.undelivered++;
@@ -151,13 +175,34 @@ export class Transport {
     } catch { for (const s of failed) s.undelivered++; }
   }
 
-  private async post(url: string, text: string, timeoutMs: number, keepalive = false): Promise<'ok' | SinkErrorClass> {
+  /** Resolves a sink's headers. A throwing or rejecting header function falls back to the last good headers. */
+  private async headersFor(cfg: SinkConfig): Promise<SinkHeaders> {
+    if (!cfg.headers) return {};
+    try {
+      const h = cleanSinkHeaders(typeof cfg.headers === 'function' ? await cfg.headers() : cfg.headers);
+      this.lastHeaders.set(cfg.name, h);
+      return h;
+    } catch { return this.lastHeaders.get(cfg.name) ?? {}; }
+  }
+
+  /** Synchronous variant for the final drain: a promise from the header function can't be awaited at pagehide. */
+  private headersNow(cfg: SinkConfig): SinkHeaders {
+    if (!cfg.headers) return {};
+    if (typeof cfg.headers !== 'function') return cleanSinkHeaders(cfg.headers);
+    try {
+      const h = cfg.headers();
+      if (h && typeof (h as Promise<SinkHeaders>).then === 'function') { void (h as Promise<SinkHeaders>).then(undefined, () => undefined); return this.lastHeaders.get(cfg.name) ?? {}; }
+      return cleanSinkHeaders(h);
+    } catch { return this.lastHeaders.get(cfg.name) ?? {}; }
+  }
+
+  private async post(url: string, text: string, timeoutMs: number, keepalive = false, headers: SinkHeaders = {}, credentials?: SinkConfig['credentials']): Promise<'ok' | SinkErrorClass> {
     const f = this.d.fetch!;
     let timer: unknown; let timedOut = false;
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     try {
       const res = await Promise.race([
-        f(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: text, keepalive, ...(ctrl ? { signal: ctrl.signal } : {}) }),
+        f(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive, ...(credentials ? { credentials } : {}), ...(ctrl ? { signal: ctrl.signal } : {}) }),
         new Promise<never>((_, rej) => { timer = this.d.setTimeout(() => { timedOut = true; try { ctrl?.abort(); } catch { /* ignore */ } rej(new Error('timeout')); }, timeoutMs); }),
       ]);
       if (res.ok) return 'ok';
@@ -187,13 +232,17 @@ export class Transport {
     for (const s of enabled) {
       const text = this.payloadFor(s, body);
       const url = `${s.url}/${kind}`;
+      const cfg = this.configs.get(s.name);
+      const headers = cfg ? this.headersNow(cfg) : {};
+      // A beacon can't carry headers, so a sink with headers drains through fetch keepalive.
+      const canBeacon = Object.keys(headers).length === 0 && !cfg?.headers;
       let queued = false;
-      if (this.d.sendBeacon && text.length < 60_000) {
+      if (canBeacon && this.d.sendBeacon && text.length < 60_000) {
         try { queued = this.d.sendBeacon(url, new Blob([text], { type: 'application/json' })); } catch { queued = false; }
         if (queued) method = 'beacon';
       }
       if (!queued && this.d.fetch && text.length < 60_000) {
-        try { void this.d.fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: text, keepalive: true }).catch(() => undefined); queued = true; method = 'fetch-keepalive'; } catch { /* ignore */ }
+        try { void this.d.fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: text, keepalive: true, ...(cfg?.credentials ? { credentials: cfg.credentials } : {}) }).catch(() => undefined); queued = true; method = 'fetch-keepalive'; } catch { /* ignore */ }
       }
       if (queued) s.sent++; else { s.failures++; s.undelivered++; s.lastErrorClass = text.length >= 60_000 ? 'payload-too-large' : 'network'; }
     }
