@@ -1,6 +1,6 @@
 # Find the cause of a crash
 
-Use this guide when one micro-frontend crashes and you suspect that another one changed shared state. Run the commands from the folder that holds `.crosshairs/`, or pass `--dir <path>`.
+Use this guide when one micro-frontend crashes and you suspect that another one changed shared state. Run the commands from the folder that holds `.crosshairs/`, or pass `--dir <path>`. The [example output](/examples#debug-a-crash) shows what each command prints for a real crash.
 
 ## Get the evidence onto disk
 

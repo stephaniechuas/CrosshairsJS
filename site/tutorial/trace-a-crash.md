@@ -94,6 +94,7 @@ CrosshairsJS freezes the first error as an incident and sends it to the sandbox 
 
 ## Next steps
 
+- See what the other commands print in the [example output](/examples).
 - [Add CrosshairsJS to your app](/guide/add-to-your-app).
 - [Find the cause of a crash](/guide/debug-a-crash) in your own app.
 - Read how CrosshairsJS decides between `confirmed`, `correlated`, and `unknown` in [attribution and causality](/concepts/attribution-and-causality).

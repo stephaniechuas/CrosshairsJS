@@ -68,7 +68,7 @@ Run `compliance` against the SIT store to see which remotes report stamped evide
 npx crosshairs compliance
 ```
 
-The output lists each remote with its stamp state, plugin version, manifest state, and tier. A remote that loads without stamps shows as `unstamped`, with an `unstamped-remote` finding for the platform team.
+The output lists each remote with its stamp state, plugin version, manifest state, and tier. See [example `compliance` output](/examples#track-adoption). A remote that loads without stamps shows as `unstamped`, with an `unstamped-remote` finding for the platform team.
 
 For a page to share, build the dashboard:
 
@@ -92,7 +92,7 @@ The dashboard is one static HTML file. It shows a findings leaderboard by team, 
 	npx crosshairs report --writer remote-react --ticket
 	```
 
-	Each ticket carries a dedupe key. The same finding in another session, tab, or build gets the same key, so it maps to one ticket. The finding goes to the team that wrote the value, not to the team whose code crashed.
+	Each ticket carries a dedupe key, as in the [example ticket](/examples#print-a-finding-as-a-ticket). The same finding in another session, tab, or build gets the same key, so it maps to one ticket. The finding goes to the team that wrote the value, not to the team whose code crashed.
 
 3. Set the status in your tracker. `crosshairs report` never marks a finding fixed. It shows `seenInLatestSession`, `lastSeenBuildId`, and `latestBuildId`, so the team can confirm a fix before it closes the ticket.
 

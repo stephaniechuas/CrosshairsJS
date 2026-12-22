@@ -8,7 +8,7 @@ In a Module Federation app, each team builds and deploys its micro-frontend on i
 
 When Checkout crashes on a value in `localStorage`, the code that wrote the value may be in Cart's repository, built from a commit that Checkout's team has never seen. A search of Checkout's repository finds the read and not the write. The usual result is a long chat between teams to find the writer.
 
-CrosshairsJS closes that gap at runtime. The build plugin stamps each function with its micro-frontend, team, build, file, and line. The runtime records each read and write at the shared seams with that stamp. When a crash happens, the CLI names the writer and says whether the write caused the crash.
+CrosshairsJS closes that gap at runtime. The build plugin stamps each function with its micro-frontend, team, build, file, and line. The runtime records each read and write at the shared seams with that stamp. When a crash happens, the CLI names the writer and says whether the write caused the crash. The [example output](/examples) shows what teams get, from one crash to the whole fleet.
 
 ## What it never does
 

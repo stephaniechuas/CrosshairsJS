@@ -14,12 +14,14 @@ export default defineConfig({
 		nav: [
 			{ text: 'Developers', link: '/guide/add-to-your-app' },
 			{ text: 'Tech leads', link: '/adopt/evaluate' },
+			{ text: 'Examples', link: '/examples' },
 			{ text: 'Reference', link: '/reference/cli' },
 			{ text: '0.5.0', link: `${repo}/blob/release-0.5.0/CHANGELOG.md` },
 		],
 		sidebar: [
 			{ text: 'Start here', items: [
 				{ text: 'Trace a crash in the sandbox', link: '/tutorial/trace-a-crash' },
+				{ text: 'Example output', link: '/examples' },
 			] },
 			{ text: 'For developers', items: [
 				{ text: 'Add CrosshairsJS to your app', link: '/guide/add-to-your-app' },

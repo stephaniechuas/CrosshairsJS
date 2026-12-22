@@ -30,4 +30,6 @@ A micro-frontend, or MFE, is a part of a page that one team builds and deploys o
 - **Developers** add the build plugin and the runtime, then use the CLI to find the cause of a crash. Start with [the sandbox tutorial](/tutorial/trace-a-crash), then [add CrosshairsJS to your app](/guide/add-to-your-app).
 - **Tech leads** decide whether to adopt CrosshairsJS and how to roll it out across teams. Start with [decide whether to adopt it](/adopt/evaluate).
 
+To see what the CLI tells you before you install anything, read the [example output](/examples).
+
 Version 0.5.0 is not published to npm yet. [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows how to install it from the repository.

@@ -2,6 +2,8 @@
 
 `@crosshairsjs/cli` reads the `.crosshairs/` store and answers offline. Install it in the workspace, then run it as `npx crosshairs`. Outside a workspace that has it, run `npx @crosshairsjs/cli`, because a package named `crosshairs` on npm is a different package.
 
+The [example output](/examples) shows what most commands print.
+
 No command calls an LLM or sends data anywhere, except `collector`, which listens, and `request`, which reads from a collector that you name.
 
 ## Per incident

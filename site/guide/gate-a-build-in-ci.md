@@ -10,7 +10,7 @@ Run `doctor` after the build step, with `ENABLE_CROSSHAIRS=true` set for the bui
 npx crosshairs doctor --mfe remote-search --dist dist
 ```
 
-`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, or when the plugin version doesn't match the runtime. It reads the built files, so it works on minified output.
+`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, or when the plugin version doesn't match the runtime. It reads the built files, so it works on minified output. See [example `doctor` output](/examples#check-the-build-output).
 
 ## Check the observed reads and writes against the manifest
 
@@ -20,7 +20,7 @@ After a test run that stored sessions in `.crosshairs/`, run:
 npx crosshairs manifest --check --mfe remote-search
 ```
 
-It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't approve.
+It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't approve. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
 
 ## Fail on the team's own findings in Playwright
 

@@ -37,7 +37,7 @@ To send no values at all, add `dataClass: 'metadata'` to the sink. The collector
 
 In SIT and UAT, the collector starts only in a tab that opts in. Open the app with `?crosshairs=1`, or set `localStorage.crosshairs = '1'`.
 
-To group the sessions of one test journey, add `?crosshairs-journey=checkout`. `npx crosshairs journey checkout` then shows every session in that journey.
+To group the sessions of one test journey, add `?crosshairs-journey=checkout`. `npx crosshairs journey checkout` then shows every session in that journey, as in the [example `journey` output](/examples#show-one-journey).
 
 In SIT, the collector keeps keys and types only, with no values. For a tab that needs before and after values, add `?crosshairs-previews=1`. UAT ignores this opt-in.
 
