@@ -92,7 +92,7 @@ boot({
 
 The `headers` function can be async. It has the sink's `timeoutMs`, 4 seconds by default, to answer. When it fails, the runtime uses the last headers it got. When there are none, it doesn't send without them, and counts the payload as undelivered.
 
-When the gateway answers `401` or `403`, the runtime records an `auth` failure. It tries again only when `headers` returns a different token.
+When the gateway answers `401` or `403`, or redirects to a sign-in page, the runtime records an `auth` failure. It never follows a redirect. It tries again only when `headers` returns a different token.
 
 When the gateway checks the session cookie instead of a header, set `credentials: 'include'`.
 

@@ -170,7 +170,8 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
     }
     if (req.method !== 'POST' || (route !== 'flush' && route !== 'incident')) return send(404, { error: 'not found' });
     const host = String(req.headers.host ?? '');
-    if (origin && origin !== 'null' && !allow.has(origin) && origin !== `http://${host}` && origin !== `https://${host}`) return send(403, { error: 'origin not allowed' });
+    // A sandboxed frame or a file:// page sends Origin: null. It can post without a preflight, so it is refused unless listed.
+    if (origin && !allow.has(origin) && origin !== `http://${host}` && origin !== `https://${host}`) return send(403, { error: 'origin not allowed' });
     try {
       const raw = await readBody(req, max);
       let body: any;

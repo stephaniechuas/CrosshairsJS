@@ -79,6 +79,12 @@ describe('dev middleware CORS for a sink behind an auth gateway', () => {
     expect(res2.statusCode).toBe(403);
     expect(other['access-control-allow-credentials']).toBeUndefined();
   });
+  it('refuses a post from Origin: null, which a sandboxed frame can send without a preflight', async () => {
+    const mw = crosshairsDevMiddleware({ dir: mkdtempSync(join(tmpdir(), 'cx-null-')) });
+    const res: any = { statusCode: 0, setHeader: () => undefined, end: () => undefined };
+    await mw({ url: '/__crosshairs/flush', method: 'POST', headers: { origin: 'null', host: 'localhost:4100' } } as any, res);
+    expect(res.statusCode).toBe(403);
+  });
 });
 
 describe('agent CLI', () => {

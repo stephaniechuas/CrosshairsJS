@@ -59,7 +59,7 @@ Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs, headers, cre
 | Another origin | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 | Any sink in UAT | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 
-`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. A `401` or `403` is retried only when `headers` returns a different token. The queue holds 8 payloads.
+`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. A `401`, a `403` or a redirect is retried only when `headers` returns a different token. Sends never follow a redirect. The queue holds 8 payloads.
 
 ## Kill switch
 
