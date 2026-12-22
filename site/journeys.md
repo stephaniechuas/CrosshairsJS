@@ -24,7 +24,7 @@ CrosshairsJS serves five kinds of work. Find yours below and follow the link to 
 
 **What you get:** adoption across every remote, findings by team for your tracker, the share of unknown attribution, manifests on an unsupported schema version, and evicted events.
 
-**Start with:** [roll it out across teams](/adopt/roll-out).
+**Start with:** [roll it out across teams](/adopt/roll-out), then [govern shared state across teams](/adopt/govern).
 
 ## Test in SIT
 

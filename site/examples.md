@@ -235,6 +235,75 @@ Contested (several writers)
 # exit code 0
 ```
 
+The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map. Thick arrows mark writes to the contested resources.
+
+```mermaid
+flowchart LR
+	subgraph Teams["Ownership map · s-97b687f2fc3b3898"]
+		direction LR
+		subgraph Host["host · team-platform · host-2026.12.20"]
+			H["host"]
+		end
+		subgraph RA["remote-angular · team-checkout · build unknown"]
+			RA_N["remote-angular"]
+		end
+		subgraph RR["remote-react · team-cart · build unknown"]
+			RR_N["remote-react"]
+		end
+		subgraph RW["remote-wishlist · team-wishlist · wl-2026.12.20"]
+			RW_N["remote-wishlist"]
+		end
+	end
+
+	subgraph Shared["Shared resources"]
+		direction TB
+		subgraph Contested["Contested: several writers"]
+			BRAND["css-var::--brand-color"]
+			RR_ACC["css-var::--rr-accent"]
+		end
+		subgraph Other["Other resources"]
+			SURFACE["css-var::--surface"]
+			MSG["message::MessagePort"]
+			WIN_THEME["win::__SHARED_THEME__"]
+			RA_BTN["css-rule::remote-angular::button"]
+			RA_ACC["css-var::--ra-accent"]
+			PREFS["storage::local::shared:prefs"]
+			RR_CART["storage::local::rr:cart"]
+			WIN_CART["win::__CART_COUNT__"]
+			WL_ITEMS["storage::local::wl:items"]
+		end
+	end
+
+	H ==>|writes| BRAND
+	H -->|writes| SURFACE
+	H -->|writes| MSG
+	H -->|writes| WIN_THEME
+
+	RA_N -->|writes| RA_BTN
+	RA_N -->|writes| RA_ACC
+	RA_N -->|writes| PREFS
+
+	RR_N ==>|writes| BRAND
+	RR_N ==>|writes| RR_ACC
+	RR_N -->|writes| MSG
+
+	RW_N ==>|writes| RR_ACC
+	RW_N -->|writes| MSG
+	RW_N -->|writes| RR_CART
+	RW_N -->|writes| WIN_CART
+
+	RA_N -.->|reads| PREFS
+	RR_N -.->|reads| PREFS
+	RW_N -.->|reads| RR_CART
+	RW_N -.->|reads| PREFS
+	RW_N -.->|reads| WL_ITEMS
+
+	classDef contested fill:#fff1f2,stroke:#e11d48,stroke-width:2px,color:#881337
+	class BRAND,RR_ACC contested
+```
+
+`map` counts several writers as contested only on storage, cache, window globals, and CSS. That is why it doesn't list `message::MessagePort`, though three micro-frontends send on it.
+
 ## Check a team's setup
 
 These commands help a micro-frontend team get its build and manifest right. [Gate a build in CI](/guide/gate-a-build-in-ci) shows how to run them in a pipeline.
