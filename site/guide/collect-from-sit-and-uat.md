@@ -24,16 +24,28 @@ flowchart LR
 
 The collector is a command in the CLI package, `@crosshairsjs/cli`. Its code is in `packages/cli/src/server.ts`. It runs the dev middleware in a plain Node HTTP server, so it needs only Node and the CLI package.
 
-1. Install the CLI on a machine or container that the SIT browsers can reach, as [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows.
-2. Start the collector. By default, it listens on `127.0.0.1` only, so set `--host` to accept requests from other machines. List the app's origin with `--allow-origin`.
+The collector speaks plain HTTP and has no sign-in. Anyone who can reach it can read the stored sessions and the dashboard. So keep it on `127.0.0.1`, which is its default, and let an HTTPS reverse proxy on the same machine be the only way in.
+
+```mermaid
+flowchart LR
+	B["SIT or UAT browser<br/><small>https://sit.example.internal</small>"]
+	P["HTTPS reverse proxy<br/><small>https://sit-collector.example.internal</small>"]
+	C["npx crosshairs collector<br/><small>http://127.0.0.1:4199</small>"]
+	B -->|"HTTPS"| P
+	P -->|"HTTP on the same machine"| C
+```
+
+1. Install the CLI on a machine in your internal network, as [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows.
+2. Start the collector. List the app's origin with `--allow-origin`, so that the browser may send to it.
 
 	```sh
-	npx crosshairs collector --host 0.0.0.0 --port 4199 --allow-origin https://sit.example.internal
+	npx crosshairs collector --port 4199 --allow-origin https://sit.example.internal
 	```
 
-	The collector stores sessions in `.crosshairs/` in the current folder, or in the folder that `--dir` names. It serves a dashboard on the same port.
+	The collector stores sessions in `.crosshairs/` in the current folder, or in the folder that `--dir` names. Don't set `--host 0.0.0.0`, because that exposes plain HTTP to the network.
 
-3. If the SIT app is served over HTTPS, put the collector behind your HTTPS proxy. The collector speaks plain HTTP, and browsers block HTTP requests from an HTTPS page.
+3. Point your HTTPS reverse proxy at `http://127.0.0.1:4199`. Use your company's TLS certificate for the collector's host name.
+4. Let only your internal network or VPN reach the proxy.
 
 ## Point the host at the collector
 
@@ -83,7 +95,7 @@ Every artifact from that session then carries `meta.runId` and `meta.scenarioId`
 1. Copy the collector's store into a local folder:
 
 	```sh
-	npx crosshairs request --from http://sit-collector.example.internal:4199/__crosshairs --dir ./.crosshairs
+	npx crosshairs request --from https://sit-collector.example.internal/__crosshairs --dir ./.crosshairs
 	```
 
 2. Run any CLI command against it, offline:
