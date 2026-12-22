@@ -159,7 +159,7 @@ importers:
   site:
     devDependencies:
       '@mermaid-js/layout-elk':
-        specifier: ^0.2.3
+        specifier: 0.2.3
         version: 0.2.3(mermaid@11.17.2)
       mermaid:
         specifier: 11.17.2
