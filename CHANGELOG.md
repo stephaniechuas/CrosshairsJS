@@ -4,6 +4,8 @@
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.
 
+The first release on npm: six `@crosshairsjs` packages under the MIT license.
+
 - Identity envelope on every snapshot, incident, health report and CLI output: per-tab `sessionId`, per-load `instanceId`, `journeyId`, monotonic `seq`, environment, runtime version and up to 8 correlation keys. Session-qualified incident ids.
 - Collector health report at session start and end (`status()`, `crosshairs status`): boot status, hook coverage per seam (`installed`, `zone-chained`, `rechained`, `lost`, `tripped`), dropped events, queue depth, sink failures, redaction removals per boundary, unknown attribution by cause, memory and hook latency against budgets. Degraded evidence is said out loud in the console and fails the invariants unless a test tolerates it.
 - Flush lifecycle: watermark export before ring eviction, SPA route changes, `visibilitychange`/`pagehide` with a `sendBeacon` drain, crash flush, `logout()` that drains before auth is cleared and then rotates the session.

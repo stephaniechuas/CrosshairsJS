@@ -76,7 +76,6 @@ The 0.5.0 test suites run in Chromium only. Firefox and WebKit are expected to w
 
 ## Limits in version 0.5.0
 
-- The packages are not on npm yet. Teams install them from built tarballs or from your internal registry.
 - React and Angular have adapters. Vue and Svelte are detected and not instrumented.
 - The collector doesn't see property-style storage writes, such as `localStorage.key = value`.
 - Each browser tab is its own session. Two tabs that write the same key show up as two sessions.

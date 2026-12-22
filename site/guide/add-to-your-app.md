@@ -22,42 +22,23 @@ The build plugin supports Rsbuild, Rspack, webpack, and esbuild. The adapters su
 
 ## Install the packages
 
-Version 0.5.0 is not published to npm. Build the six packages from the repository, pack them as tarballs, and install the tarballs in your app.
+Version 0.5.0 is on npm under the `@crosshairsjs` scope. Install the packages that each part of your app needs.
 
-1. Build and pack the packages.
+| Part of your app | Packages |
+|---|---|
+| Host | `runtime`, `build-plugin`, `dev-middleware`, `cli`, and the adapter for its framework |
+| React remote | `runtime`, `build-plugin`, `react-adapter` |
+| Angular remote | `runtime`, `build-plugin`, `angular-adapter` |
 
-	```sh
-	git clone https://github.com/stephaniechuas/CrosshairsJS
-	cd CrosshairsJS
-	pnpm install
-	pnpm build
-	mkdir -p ../crosshairs-packs
-	for p in runtime build-plugin cli dev-middleware react-adapter angular-adapter; do
-		(cd packages/$p && pnpm pack --pack-destination ../../../crosshairs-packs)
-	done
-	```
+For a React host:
 
-	The `crosshairs-packs` folder now holds six files, from `crosshairsjs-angular-adapter-0.5.0.tgz` to `crosshairsjs-runtime-0.5.0.tgz`.
+```sh
+npm i -D @crosshairsjs/runtime @crosshairsjs/build-plugin @crosshairsjs/dev-middleware @crosshairsjs/cli @crosshairsjs/react-adapter
+```
 
-2. In your app, install the tarballs that each part needs. Always include the runtime tarball. The adapters, the CLI, and the dev middleware depend on `@crosshairsjs/runtime`, and npm can't fetch it from the registry.
+All six packages share one version number. Install the same version of each package.
 
-	| Part of your app | Tarballs |
-	|---|---|
-	| Host | `runtime`, `build-plugin`, `dev-middleware`, `cli`, and the adapter for its framework |
-	| React remote | `runtime`, `build-plugin`, `react-adapter` |
-	| Angular remote | `runtime`, `build-plugin`, `angular-adapter` |
-
-	For a React host:
-
-	```sh
-	npm i -D ../crosshairs-packs/crosshairsjs-runtime-0.5.0.tgz \
-		../crosshairs-packs/crosshairsjs-build-plugin-0.5.0.tgz \
-		../crosshairs-packs/crosshairsjs-dev-middleware-0.5.0.tgz \
-		../crosshairs-packs/crosshairsjs-cli-0.5.0.tgz \
-		../crosshairs-packs/crosshairsjs-react-adapter-0.5.0.tgz
-	```
-
-Install the CLI in the workspace before you run `npx crosshairs`. Outside a workspace that has it, npx looks on the npm registry for a package named `crosshairs`, which is a different package.
+Install the CLI in the workspace before you run `npx crosshairs`. Outside a workspace that has it, run `npx @crosshairsjs/cli`. A bare `npx crosshairs` asks the npm registry for a package named `crosshairs`, which is not CrosshairsJS.
 
 ## Write a manifest for each micro-frontend
 

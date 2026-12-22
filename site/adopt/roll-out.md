@@ -26,7 +26,7 @@ flowchart TB
 
 ## Make the packages available
 
-Version 0.5.0 is not on npm. Build and pack the six packages as [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows. Then publish the tarballs to your internal npm registry, so that each team installs them by name and version. All six packages share one version number. Upgrade them together.
+The six packages are on npm under the `@crosshairsjs` scope. Each team installs them by name and version, as [Add CrosshairsJS to your app](/guide/add-to-your-app#install-the-packages) shows. If your company installs packages only from an internal registry, mirror the `@crosshairsjs` packages there. All six packages share one version number. Upgrade them together.
 
 ## Set up the host
 
