@@ -184,7 +184,7 @@ Verdict BLOCK: 1 P0 and 5 P1. All six are fixed; see [Review 3 outcome](#review-
 
 ## Proof
 
-Raw outputs are in [docs/proof/stage1/](../proof/stage1/):
+`bash scripts/proof-stage1.sh` writes the raw outputs to `docs/proof/stage1/` on your machine. They aren't committed, because they hold local paths and session ids from the machine that ran them, and `.gitignore` excludes the folder. The script writes:
 
 - `metrics.json`: Experiment 1, which covers:
   - attribution accuracy
@@ -195,7 +195,6 @@ Raw outputs are in [docs/proof/stage1/](../proof/stage1/):
 - `exp2.json`: Experiment 2.
 - One file per proof-matrix gate output: typecheck, build, bundle, unit and invariant tests, Playwright.
 
-`scripts/proof-stage1.sh` regenerates all of them.
 
 ## Review 3 outcome
 
@@ -221,4 +220,4 @@ P2s left open, as documented limits:
 
 Also changed after review 3 (Stephanie's decision): the CLI never marks findings `resolved` or `quiet`; it reports first and last seen, the last-seen and latest writer build, and whether the finding is in the writer's latest session. Status is set by people in Jira.
 
-**Proof on the final commit.** Typecheck, build, unit tests (217) and Experiment 2 were re-run on the final commit. The browser gates (Playwright SIT and gating, the off build, Experiment 1 and the bundle-size table) could not run on this machine, because browser downloads are blocked here; their files in `docs/proof/stage1/` are still the `006a169` run and say so in their header. Re-run `bash scripts/proof-stage1.sh` where Chromium is available before merging.
+**Proof on the final commit.** Typecheck, build, unit tests (217) and Experiment 2 were re-run on the final commit. The browser gates (Playwright SIT and gating, the off build, Experiment 1 and the bundle-size table) could not run on this machine, because browser downloads are blocked here; their outputs came from the `006a169` run. Re-run `bash scripts/proof-stage1.sh` where Chromium is available before merging.

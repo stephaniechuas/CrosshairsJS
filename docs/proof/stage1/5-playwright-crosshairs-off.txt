@@ -1,9 +1,0 @@
-$ bash -c cd examples/mf-sandbox && npx playwright test -c playwright.off.config.ts
-# 2026-12-21T18:10:38Z · node v22.24.0 · 006a169
-
-Running 1 test using 1 worker
-
-  ✓  1 tests/off/off-build.spec.ts:4:1 › ENABLE_CROSSHAIRS=false: app works, no collector, pristine prototypes, no Crosshairs requests (247ms)
-
-  1 passed (830ms)
-# exit code 0
