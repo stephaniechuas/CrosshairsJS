@@ -1,0 +1,113 @@
+# Runtime
+
+`@crosshairsjs/runtime` is the browser collector. The host calls `boot()` once. Every other micro-frontend reaches the collector through `window.__CROSSHAIRS__`.
+
+## `boot(options)`
+
+`boot()` returns the collector, or `null` when it doesn't start. It never throws. A second call returns the same collector and adds any new manifests. A second copy of the runtime on the page returns `null` and starts nothing.
+
+| Option | Default | Description |
+|---|---|---|
+| `env` | `'dev'` | `'dev'`, `'sit'`, or `'uat'`. Sets activation, sinks, payload policy, and rule modes. |
+| `enabled` | on in dev, per-tab opt-in in SIT and UAT | `false` never starts the collector. Change it later with `setEnabled()` on the returned collector. |
+| `manifests` | `[]` | Manifests to register at boot. Manifests passed here can't be replaced at runtime. |
+| `sinkUrl` | `'/__crosshairs'` in dev, none in SIT and UAT | Base URL of the default sink. In UAT, this sink stays blocked. |
+| `sinks` | `[]` | Named sinks. See [sinks](#sinks). |
+| `policy` | built-in rule catalog | `{ platformTeam, name, rules }`. See [rules](/reference/rules#change-a-rule). |
+| `hostPolicy` | none | The host's allowlist and grants for window globals: `{ policyVersion, allow, grants }`. |
+| `redaction` | built-in tokens | `{ sensitiveTokens, sensitivePairs, benignKeys, name }`. It can only add. A benign key can't unblock a built-in token. |
+| `payloadPolicy` | `'previews'` in dev, `'keys-and-types-only'` in SIT and UAT | How values enter the buffer. Overrides the per-tab opt-in. |
+| `thresholds` | `droppedEvents 0`, `sinkFailures 0`, `attributionUnknownPct 60` | When the health report marks the evidence as degraded. |
+| `budgets` | hook median 0.5 ms, 95th percentile 3 ms, memory 1 MB | The overhead budgets in the health report. |
+| `flush` | `watermark 384`, `onRouteChange true`, `onHidden true` | When the collector exports. A crash always exports. |
+| `autoFlush` | `true` | Send the first error to the sinks as soon as it is frozen. |
+| `killSwitch` | off | `{ disabled, url, timeoutMs, pollMs }`. See [kill switch](#kill-switch). |
+| `console` | on in dev, off in SIT and UAT | Session health and one warning per new fingerprint, under the `[crosshairs]` prefix. |
+| `journeyId` | `window.__CROSSHAIRS_JOURNEY__`, then `?crosshairs-journey=`, then `auto-<sessionId>` | Groups the sessions of one user journey. |
+| `correlation` | none | Up to 8 string keys copied into every envelope, such as a test run id. Sensitive keys are dropped. |
+| `bridgeOrigins` | `[]` | Origins of frames that may send `crosshairs:v1` bridge messages. |
+| `teardownGraceMs` | `250` | Time after an unmount before late callbacks count as zombie writes. A manifest's `lifecycle.teardownGraceMs` wins. |
+| `coalesce` | `{ perSecond: 32 }` | Identical events beyond this rate in one second are folded. `0` turns folding off. |
+| `maxEventDepth` | `5` | The deepest `CustomEvent` chain before `event-depth-exceeded`. |
+| `maxStackDepth` | `256` | The cap on the attribution stack. |
+| `preBootQueueLimit` | `256` | The number of calls kept from the pre-boot queue. The overflow is counted. |
+| `ignoreGlobals` | `[]` | Extra window globals that the checkpoint diff skips. |
+| `autodetect` | `true` | Detect React, Angular, Zone.js, Vue, Svelte, the Module Federation runtime, and analytics and APM scripts. Detection only reads. |
+| `activate` | none | Forces activation. For tests. |
+
+## Turn it on in a tab
+
+In SIT and UAT, a tab opts in with any of these:
+
+- The URL parameter `?crosshairs=1`.
+- `localStorage.crosshairs = '1'`.
+- The Playwright init flag that the sandbox tests set.
+
+| URL parameter | Effect |
+|---|---|
+| `?crosshairs-journey=<id>` | Sets the `journeyId`. |
+| `?crosshairs-console=1` | Turns on the console output. |
+| `?crosshairs-previews=1` | Keeps value previews in a SIT tab. UAT ignores it. |
+
+## Sinks
+
+Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs }`. The collector posts to `<url>/flush` and `<url>/incident`.
+
+| Sink | State without approval |
+|---|---|
+| Same origin, in dev or SIT | `enabled` |
+| Another origin | `blocked-egress` until `optIn: true` and `approvedBy` are set |
+| Any sink in UAT | `blocked-egress` until `optIn: true` and `approvedBy` are set |
+
+`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. The queue holds 8 payloads.
+
+## Kill switch
+
+Each of these stops the collector:
+
+- `killSwitch: { disabled: true }` in the boot options.
+- `window.__CROSSHAIRS_KILL__` set before boot.
+- `localStorage['crosshairs:kill'] = '1'`.
+- `killSwitch.url`, read once after boot and again every `pollMs` if set, with a 30-second minimum. Only the body `{ "disabled": true }` engages it.
+- `kill()` on the collector that `boot()` returned.
+
+A kill restores every hook and stops recording for the rest of the page load.
+
+## Collector methods
+
+These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` returns. They never throw into page code.
+
+| Method | Returns |
+|---|---|
+| `snapshot()` | The full artifact, `schemaVersion 2`: envelope, trail, last writers, violations, health, registries, and coverage. |
+| `incidentArtifact()` | The frozen first-error incident, or `null`. |
+| `status()` | A short summary: envelope, cards, incident, health state, and hook coverage. |
+| `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
+| `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
+| `endSession(reason)` | Takes the final health and drains with `sendBeacon`. The collector calls it on `pagehide`. |
+| `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. |
+| `setJourney(id)` | Changes the `journeyId` for later events. |
+| `setCorrelation(map)` | Changes the correlation keys for later events. |
+| `exportArtifacts(filter)` | The redacted per-finding artifacts. The filter takes `mfeId`, `fingerprint`, `sinceEpoch`, `routeEpoch`, and `limit`. |
+
+These methods are only on the collector that `boot()` returns to the host: `kill()`, `setEnabled()`, `setHostPolicy()`, and `reset()`.
+
+## Other exports
+
+| Export | Use |
+|---|---|
+| `crosshairsGate(snapshot, options)` | A CI gate on one micro-frontend's own findings. Options: `mfe`, `failOn`, `allowFingerprints`, `allowRules`, `tolerate`. Returns `{ ok, failures, findings }`. |
+| `assertCrosshairsInvariants(snapshot, options)` | Throws when a snapshot breaks the invariants: schema version, envelope, fingerprints, health, and secrets. |
+| `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
+| `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. |
+| `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Trail buffer | 512 events, first in, first out |
+| Last writers kept per resource | 5 |
+| Value preview length | 120 characters |
+| Faults before a seam group trips | 25 |
+| Sink queue | 8 payloads, 3 retries |

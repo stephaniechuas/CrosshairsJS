@@ -1,0 +1,54 @@
+# Build plugin
+
+`@crosshairsjs/build-plugin` stamps each function with its owner at compile time and wraps the callbacks that code schedules. It is built on unplugin.
+
+## Entry points
+
+| Bundler | Import |
+|---|---|
+| Rsbuild | `pluginCrosshairs` from `@crosshairsjs/build-plugin/rsbuild` |
+| webpack | `crosshairsWebpack` from `@crosshairsjs/build-plugin` |
+| Rspack | `crosshairsRspack` from `@crosshairsjs/build-plugin` |
+| esbuild and the Angular CLI application builder | `crosshairsEsbuild` from `@crosshairsjs/build-plugin` |
+
+Each entry point adds the transform, the `__CROSSHAIRS_ENABLED__` and `__CROSSHAIRS_ENV__` defines, and the adapter aliases.
+
+## Options
+
+| Option | Default | Description |
+|---|---|---|
+| `mfe` | required | The micro-frontend name. It must match `mfe` in the manifest. |
+| `ownerTeam` | required | The team that owns the micro-frontend. |
+| `buildId` | required | The build identifier, such as the CI build number. |
+| `enabled` | `process.env.ENABLE_CROSSHAIRS === 'true'` | Turns the plugin on. The plugin never reads `NODE_ENV`. |
+| `env` | `'sit'` | `'dev'`, `'sit'`, or `'uat'`. The value of `__CROSSHAIRS_ENV__`. |
+| `includeBodyHash` | `false` | Adds an 8-character SHA-1 hash of each function body. Use it in dev only. |
+| `reactProfiling` | `false` | Aliases `react-dom` to `react-dom/profiling` so that `<Profiler>` timings work in minified builds. |
+| `include` | source files under the app | A `RegExp` of files to transform. |
+| `exclude` | none | A `RegExp` of files to skip. |
+| `root` | the app folder | The folder that file paths in stamps are relative to. |
+| `styleAttribute` | `true` | Rsbuild only. Tags the styles that the build injects with the micro-frontend name. |
+
+## What it adds to an enabled build
+
+- Each wrapped function carries `mfe`, `ownerTeam`, `buildId`, `file`, `line`, `symbol`, and `enclosingComponent`.
+- Functions, Angular methods, inline React hook callbacks, JSX event handlers, and callbacks passed to timers and promises are wrapped.
+- Each bundle pushes one record, `{ mfe, ownerTeam, buildId, sv: 1, pv: '0.5.0' }`, into `globalThis.__CROSSHAIRS_STAMPS__` when it loads.
+
+The `line` is where the wrapped function starts, not the exact statement.
+
+## What a disabled build contains
+
+With `enabled` false, `__CROSSHAIRS_ENABLED__` is `false` and every `if (__CROSSHAIRS_ENABLED__)` branch is dead code. The React and Angular adapters resolve to their `noop` entry points. The bundle has no stamp, no wrapper, and no runtime import.
+
+## Stamp states
+
+The runtime reads each bundle's stamp record and gives it one of these states:
+
+| State | Meaning |
+|---|---|
+| `ok` | The stamp format and the plugin version match the runtime. |
+| `legacy` | A 0.2.0 stamp, which has no `sv`. |
+| `stale` | The plugin is older than the runtime's minor version. |
+| `unsupported` | The stamp format is newer than the runtime knows. |
+| `unstamped` | The remote loaded and pushed no stamp. It raises `unstamped-remote` for the platform team. |
