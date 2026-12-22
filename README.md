@@ -15,7 +15,7 @@ flowchart LR
 		RT["Runtime<br/>records reads and writes on shared state"]
 		AD["React and Angular adapters<br/>name the component"]
 	end
-	subgraph Store["Your dev server or collector"]
+	subgraph Store["Your dev server or platform sink"]
 		MW["Dev middleware or sink<br/>keeps sessions and incidents"]
 	end
 	CLI["CLI<br/>explain, report, map"]
@@ -43,7 +43,7 @@ The [example output](https://stephaniechuas.github.io/CrosshairsJS/examples) pag
 
 ## Where it runs
 
-CrosshairsJS runs in local dev and SIT. It runs in UAT only with a sink that someone approves by name. The build plugin compiles it out of preprod and production builds. Data stays in the browser and on your own dev server or collector. It is not a production monitoring service.
+CrosshairsJS runs in local dev and SIT. It runs in UAT only with a sink that someone approves by name. The build plugin compiles it out of preprod and production builds. Data stays in the browser, on your own dev server, and in the sink that your platform provides. It is not a production monitoring service.
 
 ## Packages
 

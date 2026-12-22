@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { ARTIFACT_PATH } from '@crosshairsjs/dev-middleware';
 
@@ -11,14 +12,24 @@ export interface RequestResult { cliSchemaVersion: 2; kind: 'request'; from: str
 
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-/** Parses curl-style `Name: value` headers. Throws on a malformed header without echoing its value. */
-export function parseHeaders(raw: string[], token?: string): Record<string, string> {
+/**
+ * Parses curl-style `Name: value` headers. `@path` reads one header per line from a file, so a token stays out of
+ * shell history and the process list. Throws on a malformed header without echoing any part of it.
+ */
+export function parseHeaders(raw: string[], token?: string, readFile: (p: string) => string = (p) => readFileSync(p, 'utf8')): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const h of raw) {
+  const lines: Array<{ h: string; n: number }> = [];
+  raw.forEach((h, n) => {
+    if (!h.startsWith('@')) { lines.push({ h, n: n + 1 }); return; }
+    let text: string;
+    try { text = readFile(h.slice(1)); } catch { throw new Error(`--header ${n + 1}: can't read the header file`); }
+    for (const line of text.split(/\r?\n/)) if (line.trim()) lines.push({ h: line, n: n + 1 });
+  });
+  for (const { h, n } of lines) {
     const i = h.indexOf(':');
     const name = i > 0 ? h.slice(0, i).trim() : '';
     const value = i > 0 ? h.slice(i + 1).trim() : '';
-    if (!HEADER_NAME.test(name) || /[\r\n\0]/.test(value)) throw new Error(`--header must look like "Name: value" (got a header named "${name.slice(0, 40)}")`);
+    if (!HEADER_NAME.test(name) || /[\r\n\0]/.test(value)) throw new Error(`--header ${n} must look like "Name: value"`);
     out[name] = value;
   }
   const hasAuth = Object.keys(out).some((k) => k.toLowerCase() === 'authorization');
@@ -30,6 +41,8 @@ export async function requestArtifacts(o: { from: string; dir: string; headers?:
   const f = o.fetchImpl ?? fetch;
   const u = new URL(o.from);
   if (!/^https?:$/.test(u.protocol)) throw new Error('--from must be an http(s) sink URL');
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  if (u.protocol === 'http:' && !local && Object.keys(o.headers ?? {}).length) throw new Error('headers are sent only over https, or over http to localhost');
   const base = u.href.replace(/\/$/, '');
   const init = { headers: o.headers ?? {}, redirect: 'error' as const };
   const ixRes = await f(`${base}/artifacts`, init);

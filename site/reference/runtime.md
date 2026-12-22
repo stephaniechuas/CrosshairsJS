@@ -51,7 +51,7 @@ In SIT and UAT, a tab opts in with any of these:
 
 ## Sinks
 
-Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs }`. The collector posts to `<url>/flush` and `<url>/incident`.
+Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs, headers, credentials }`. The collector posts to `<url>/flush` and `<url>/incident`. `headers` is an object, or a function that returns one, for the token that an auth gateway checks. `credentials` is the fetch credentials mode.
 
 | Sink | State without approval |
 |---|---|
@@ -59,7 +59,7 @@ Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs }`. The colle
 | Another origin | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 | Any sink in UAT | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 
-`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. The queue holds 8 payloads.
+`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. A `401` or `403` is retried only when `headers` returns a different token. The queue holds 8 payloads.
 
 ## Kill switch
 
@@ -84,7 +84,7 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `status()` | A short summary: envelope, cards, incident, health state, and hook coverage. |
 | `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
 | `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
-| `endSession(reason)` | Takes the final health and drains with `sendBeacon`. The collector calls it on `pagehide`. |
+| `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
 | `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. |
 | `setJourney(id)` | Changes the `journeyId` for later events. |
 | `setCorrelation(map)` | Changes the correlation keys for later events. |

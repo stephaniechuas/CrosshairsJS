@@ -17,7 +17,7 @@ export {
   configureRedaction, redactionCounters, resetRedactionCounters, redactionPolicySummary, withBoundary, stripValues, type RedactionBoundary, type RedactionCounters,
 } from './redact.js';
 export { PolicyRegistry, RULE_CATALOG, fingerprint, incidentFingerprint, type RuleDefinition, type RuleId } from './policy.js';
-export { Transport, QUEUE_CAPACITY, type SinkState, type SinkErrorClass } from './transport.js';
+export { Transport, QUEUE_CAPACITY, KEEPALIVE_BUDGET, cleanSinkHeaders, type SinkState, type SinkErrorClass } from './transport.js';
 export { DEFAULT_THRESHOLDS, evaluateDegradation, type SeamState } from './health.js';
 export { migrateArtifact, detectArtifactVersion, type MigrationResult } from './migrate.js';
 export { crosshairsGate, type GateOptions, type GateResult } from './gate.js';

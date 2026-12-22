@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -215,6 +215,16 @@ describe('fleet CLI (§9, §12)', () => {
     let msg = '';
     try { parseHeaders(['Bad Name: secret-value']); } catch (err: any) { msg = String(err.message); }
     expect(msg).not.toContain('secret-value');
+    try { parseHeaders(['Bearer abc123:rest']); } catch (err: any) { msg = String(err.message); }
+    expect(msg).not.toContain('abc123');
+    const files: Record<string, string> = { '/h.txt': 'Authorization: Bearer from-file\nX-Tenant: uat\n' };
+    expect(parseHeaders(['@/h.txt'], undefined, (p) => files[p])).toEqual({ Authorization: 'Bearer from-file', 'X-Tenant': 'uat' });
+    expect(() => parseHeaders(['@/missing'], undefined, () => { throw new Error('ENOENT /missing'); })).toThrow(/header file/);
+  });
+  it('request refuses to send headers over plain http to anything but localhost', async () => {
+    const f = vi.fn();
+    await expect(requestArtifacts({ from: 'http://sink.example.internal/__crosshairs', dir: tmpdir(), headers: { Authorization: 'Bearer x' }, fetchImpl: f as any })).rejects.toThrow(/https/);
+    expect(f).not.toHaveBeenCalled();
   });
 });
 

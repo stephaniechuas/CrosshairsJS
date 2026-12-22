@@ -154,6 +154,7 @@ Workflow helpers
   request --from <sink URL> [--header "Name: value"]...
                                   Copy the artifacts a sink serves into --dir for offline queries.
                                   CROSSHAIRS_TOKEN, if set, is sent as "Authorization: Bearer <token>"
+                                  --header @file reads one header per line. Headers need https (or localhost)
   reset [--yes]                   Delete the artifacts in --dir
   artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]
                                   Stage 1 incident artifacts (artifact.schema.json), redacted and ordered by fingerprint
