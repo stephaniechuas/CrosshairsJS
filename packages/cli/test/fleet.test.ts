@@ -160,6 +160,20 @@ describe('fleet CLI (§9, §12)', () => {
     const r = await main(['diff', join(dir, ix.sessions[2].file), join(dir, ix.sessions[0].file), '--json'], { out: (s) => { const j = JSON.parse(s); cli(j); expect(j.newViolations.some((v: any) => v.rule === 'cross-mfe-clobber')).toBe(true); expect(j.changed).toBe(true); }, err: () => undefined });
     expect(r).toBe(0);
     const mp = await run('map', '--json'); cli(mp.json());
+    expect(mp.json().registry).toBeUndefined();
+    expect(mp.json().mfes.map((x: any) => x.mfe)).not.toContain('remote-legacy');
+    // --mfe-registry: every MFE the runtime registered, including a remote that touched nothing shared.
+    const reg = await run('map', '--mfe-registry', '--json'); cli(reg.json());
+    expect(reg.json().registry).toBe(true);
+    const legacy = reg.json().mfes.find((x: any) => x.mfe === 'remote-legacy');
+    expect(legacy).toMatchObject({ reads: [], writes: [], dispatches: [] });
+    expect(legacy.sources).toContain('remote');
+    expect(legacy.sources).not.toContain('trail');
+    expect(reg.json().mfes.find((x: any) => x.mfe === 'remote-react').sources).toEqual(expect.arrayContaining(['trail', 'stamp', 'manifest']));
+    for (const x of mp.json().mfes) expect(reg.json().mfes.find((y: any) => y.mfe === x.mfe)).toMatchObject({ reads: x.reads, writes: x.writes });
+    const txt = (await run('map', '--mfe-registry')).out;
+    expect(txt).toMatch(/MFE\(s\) from the registry/);
+    expect(txt).toMatch(/remote-legacy \([^)]*\)\n  touches nothing shared\n  seen in:    [a-z, ]*remote/);
     expect(mp.json().mfes.map((x: any) => x.mfe)).toContain('remote-angular');
     const t = await run('tail', '-n', '3', '--json'); cli(t.json());
     expect(t.json().events).toHaveLength(3);

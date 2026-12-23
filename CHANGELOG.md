@@ -4,6 +4,7 @@
 
 - Manifest `repository`: where each micro-frontend's code lives, as a URL, `owner/repo` shorthand or `{ url, directory }` for a monorepo. Credentials, queries and fragments are removed. The runtime keeps it in the contracts registry.
 - `crosshairs dashboard` links every micro-frontend name to its repository and shows a Repository column on the adoption board. It reads manifests from `--manifests` and from the session snapshots.
+- `crosshairs map --mfe-registry` lists every MFE in the runtime's registries, not only the ones whose reads and writes are still in the trail. MFEs that touched nothing shared show as such, with where the runtime saw them.
 - `crosshairs init` fills `repository` from `--repository`, `package.json` or the git `origin` remote; `crosshairs doctor` warns when it is missing.
 
 ## 0.5.0 (23 Dec 2026)

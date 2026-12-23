@@ -1213,6 +1213,10 @@
         "envelope": {
           "$ref": "#/$defs/envelope"
         },
+        "registry": {
+          "const": true,
+          "description": "Present with --mfe-registry: mfes also lists every MFE in the runtime's registries."
+        },
         "mfes": {
           "type": "array",
           "items": {
@@ -1251,6 +1255,19 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "trail",
+                    "mounted",
+                    "stamp",
+                    "manifest",
+                    "remote"
+                  ]
+                },
+                "description": "With --mfe-registry: where the runtime saw this MFE. trail means it touched a tracked resource in the events still held."
               }
             },
             "required": [

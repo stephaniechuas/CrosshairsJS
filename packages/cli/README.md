@@ -24,7 +24,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs coverage [latest\|<id>]` | Why attribution failed for an incident (untagged MFE, async boundary, Zone, third-party script, stylesheet), using that incident's own session. |
 | `npx crosshairs tail [-n N]` | The last N trail events, with ring truncation and loss. |
 | `npx crosshairs impact <target> [--depth N] [--no-ownership]` | The seam graph around a resource, function or MFE (depth 2 by default, capped at 6). |
-| `npx crosshairs map` | Which MFE reads and writes which resource, and which resources have several writers. |
+| `npx crosshairs map [--mfe-registry]` | Which MFE reads and writes which resource, and which resources have several writers. `--mfe-registry` also lists every MFE in the runtime's registries (mounted, stamped, with a manifest, or loaded as a remote), including MFEs that touched nothing shared. |
 | `npx crosshairs report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team, with first and last seen, the writer build it was last seen on, and whether it is in the writer's latest session. |
 | `npx crosshairs compliance` | Adoption: unstamped or stale remotes, missing manifests, surfaces that aren't fully active. |
 | `npx crosshairs incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incident list, filtered. |

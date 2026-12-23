@@ -134,7 +134,8 @@ Per incident
   tail [-n N]                     Last N trail events, with ring truncation and loss
   impact <target> [--depth N] [--no-ownership]
                                   Seam graph around a resource, function or MFE (default depth 2, max 6)
-  map                             Which MFE reads and writes which resource; contested resources
+  map [--mfe-registry]            Which MFE reads and writes which resource; contested resources.
+                                  --mfe-registry also lists every MFE in the runtime's registries
 Fleet (persisted sessions under --dir)
   report [--all] [--writer M] [--team T] [--rule R] [--ticket]
                                   Violation digest by team, deduplicated by fingerprint
@@ -262,7 +263,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         return EXIT.ok;
       }
       case 'map': {
-        const r = map((await needLatest()).snap);
+        const r = map((await needLatest()).snap, { registry: flags.has('mfe-registry') });
         print(r, fmtMap(r));
         return EXIT.ok;
       }

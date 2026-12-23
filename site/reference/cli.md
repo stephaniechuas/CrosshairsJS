@@ -16,7 +16,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `coverage [latest\|<id>]` | Why attribution failed for the incident, by cause. |
 | `tail [-n N]` | The last N trail events, with the count of evicted and lost events. |
 | `impact <target> [--depth N] [--no-ownership]` | The readers and writers around a resource, function, or micro-frontend. Depth 2 by default, 6 at most. |
-| `map` | Which micro-frontend reads and writes each resource, and which resources have several writers. |
+| `map [--mfe-registry]` | Which micro-frontend reads and writes each resource, and which resources have several writers. With `--mfe-registry`, it also lists every micro-frontend in the runtime's registries, including ones that touched nothing shared, and where the runtime saw each one. |
 
 ## Across sessions
 
