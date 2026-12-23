@@ -123,8 +123,16 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
   add('manifest present', !!raw, raw ? `found for ${(raw as any).mfe ?? '?'}` : `no crosshairs.manifest.json under ${o.manifestsDir} (run npx crosshairs init --mfe <id> --team <team>)`);
   if (raw) add('manifest valid', !!manifest && errors.length === 0, errors.length ? errors.join('; ') : 'mfe, ownerTeam and patterns are valid');
   if (manifest) {
-    const href = repositoryWebUrl(manifest.repository);
-    add('repository declared', !!manifest.repository, manifest.repository ? `${manifest.repository.url}${manifest.repository.directory ? ` (${manifest.repository.directory})` : ''}${href ? '' : ', no browsable link for this URL'}` : 'no repository in crosshairs.manifest.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code');
+    // The manifest wins; without one, the MFE's package.json `repository` is accepted.
+    let repo = manifest.repository;
+    let fromPkg = false;
+    if (!repo) {
+      try { repo = parseRepository(JSON.parse(await readFile(join(o.manifestsDir, 'package.json'), 'utf8'))?.repository); fromPkg = !!repo; } catch { /* no package.json */ }
+    }
+    const desc = repo ? `${repo.url}${repo.directory ? ` (${repo.directory})` : ''}${repositoryWebUrl(repo) ? '' : ', no browsable link for this URL'}` : '';
+    add('repository declared', !!repo, !repo
+      ? 'no repository in crosshairs.manifest.json or package.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code'
+      : fromPkg ? `${desc} from package.json; add it to crosshairs.manifest.json (npx crosshairs init --force fills it) so the dashboard can link it` : desc);
   }
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {

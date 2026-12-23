@@ -316,6 +316,11 @@ describe('onboarding (§12)', () => {
     out = '';
     expect(await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io)).toBe(4);
     expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: true });
+    // A package.json repository is enough for doctor when the manifest has none.
+    writeFileSync(join(bare, 'package.json'), JSON.stringify({ name: 'remote-x', repository: 'github:acme/x' }));
+    out = '';
+    await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io);
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: true, required: true, detail: expect.stringMatching(/^github:acme\/x from package\.json/) });
   });
   it('help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';
