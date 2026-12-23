@@ -1,18 +1,19 @@
 import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { validateManifest, CLI_SCHEMA_VERSION, type CrosshairsManifest } from '@crosshairsjs/runtime';
+import { join, resolve, dirname, relative, sep } from 'node:path';
+import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type ManifestRepository } from '@crosshairsjs/runtime';
 import { findManifests } from './explain.js';
 import type { Store } from './store.js';
 
 /** `crosshairs init` and `crosshairs doctor`: onboarding without tribal knowledge. */
 
-export interface InitResult { cliSchemaVersion: typeof CLI_SCHEMA_VERSION; kind: 'init'; file: string; created: boolean; manifest: CrosshairsManifest; snippet: string }
+export interface InitResult { cliSchemaVersion: typeof CLI_SCHEMA_VERSION; kind: 'init'; file: string; created: boolean; manifest: CrosshairsManifest; repositorySource: 'flag' | 'package.json' | 'git' | null; snippet: string }
 
-export function manifestTemplate(mfe: string, team: string, host = false): CrosshairsManifest & { $schema: string } {
+export function manifestTemplate(mfe: string, team: string, host = false, repository?: ManifestRepository): CrosshairsManifest & { $schema: string } {
   const ns = mfe.replace(/^remote-/, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
   return {
     $schema: 'https://crosshairsjs.dev/schemas/crosshairs.manifest.schema.json',
     mfe, ownerTeam: team,
+    ...(repository ? { repository } : {}),
     approved: {
       read: [`storage::local::${ns}:*`, `storage::session::${ns}:*`],
       write: [`storage::local::${ns}:*`, `storage::session::${ns}:*`, `css-var::--${ns}-*`, `cache::${ns}-*::*`],
@@ -35,9 +36,43 @@ export function pluginSnippet(mfe: string, team: string): string {
   ].join('\n');
 }
 
-export async function init(o: { mfe: string; team: string; dir: string; force?: boolean; host?: boolean }): Promise<InitResult> {
+/** The nearest git work tree at or above dir, and its origin remote URL (if any). */
+async function gitOrigin(dir: string): Promise<{ root: string; url: string | null } | null> {
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    try {
+      if ((await stat(join(d, '.git'))).isDirectory()) {
+        let cfg = ''; try { cfg = await readFile(join(d, '.git', 'config'), 'utf8'); } catch { /* none */ }
+        const sec = /\[remote "origin"\]([^[]*)/.exec(cfg);
+        const url = sec ? /^\s*url\s*=\s*(\S+)\s*$/m.exec(sec[1])?.[1] ?? null : null;
+        return { root: d, url };
+      }
+    } catch { /* keep walking */ }
+    if (dirname(d) === d) return null;
+  }
+}
+
+/**
+ * Fills `repository` for a new manifest: --repository wins, then the MFE's own package.json `repository`,
+ * then the git origin remote. In a monorepo the directory is the MFE's folder relative to the git root.
+ */
+export async function detectRepository(dir: string, flag?: string): Promise<{ repository: ManifestRepository; source: 'flag' | 'package.json' | 'git' } | null> {
+  const git = await gitOrigin(dir);
+  const inRepo = git ? relative(git.root, resolve(dir)).split(sep).join('/') : '';
+  const withDir = (r: ManifestRepository | undefined) => r && (r.directory || !inRepo ? r : { ...r, directory: inRepo });
+  if (flag) { const r = parseRepository(flag); return r ? { repository: withDir(r)!, source: 'flag' } : null; }
+  try {
+    const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+    const r = withDir(parseRepository(pkg?.repository));
+    if (r) return { repository: r, source: 'package.json' };
+  } catch { /* no package.json */ }
+  const r = git?.url ? withDir(parseRepository(git.url)) : undefined;
+  return r ? { repository: r, source: 'git' } : null;
+}
+
+export async function init(o: { mfe: string; team: string; dir: string; force?: boolean; host?: boolean; repository?: string }): Promise<InitResult> {
   const file = resolve(o.dir, 'crosshairs.manifest.json');
-  const manifest = manifestTemplate(o.mfe, o.team, o.host);
+  const repo = await detectRepository(o.dir, o.repository);
+  const manifest = manifestTemplate(o.mfe, o.team, o.host, repo?.repository);
   let created = false;
   let exists = false;
   try { await stat(file); exists = true; } catch { /* new */ }
@@ -46,7 +81,7 @@ export async function init(o: { mfe: string; team: string; dir: string; force?: 
     await writeFile(file, JSON.stringify(manifest, null, 2) + '\n');
     created = true;
   }
-  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'init', file, created, manifest, snippet: pluginSnippet(o.mfe, o.team) };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'init', file, created, manifest, repositorySource: repo?.source ?? null, snippet: pluginSnippet(o.mfe, o.team) };
 }
 
 export interface DoctorCheck { check: string; ok: boolean; required: boolean; detail: string }
@@ -87,6 +122,10 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
   const mfe = o.mfe ?? manifest?.mfe ?? null;
   add('manifest present', !!raw, raw ? `found for ${(raw as any).mfe ?? '?'}` : `no crosshairs.manifest.json under ${o.manifestsDir} (run npx crosshairs init --mfe <id> --team <team>)`);
   if (raw) add('manifest valid', !!manifest && errors.length === 0, errors.length ? errors.join('; ') : 'mfe, ownerTeam and patterns are valid');
+  if (manifest) {
+    const href = repositoryWebUrl(manifest.repository);
+    add('repository declared', !!manifest.repository, manifest.repository ? `${manifest.repository.url}${manifest.repository.directory ? ` (${manifest.repository.directory})` : ''}${href ? '' : ', no browsable link for this URL'}` : 'no repository in crosshairs.manifest.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code', false);
+  }
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
     const files = await jsFiles(o.dist);
@@ -113,7 +152,9 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
 }
 
 export function fmtInit(r: InitResult): string {
-  return [r.created ? `Created ${r.file}` : `${r.file} already exists (use --force to overwrite)`, '', 'Build plugin setup:', r.snippet, '', 'Then verify with: npx crosshairs doctor --dist <build output dir>'].join('\n');
+  const repo = r.manifest.repository;
+  const repoLine = repo ? `Repository: ${repo.url}${repo.directory ? ` (${repo.directory})` : ''}, from ${r.repositorySource === 'flag' ? '--repository' : r.repositorySource}` : 'Repository: not found in package.json or git; add "repository" to the manifest, or rerun with --repository <git URL>';
+  return [r.created ? `Created ${r.file}` : `${r.file} already exists (use --force to overwrite)`, repoLine, '', 'Build plugin setup:', r.snippet, '', 'Then verify with: npx crosshairs doctor --dist <build output dir>'].join('\n');
 }
 
 export function fmtDoctor(r: DoctorResult): string {

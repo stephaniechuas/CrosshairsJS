@@ -2,6 +2,7 @@
   "$schema": "../../../schemas/crosshairs.manifest.schema.json",
   "mfe": "remote-react",
   "ownerTeam": "team-cart",
+  "repository": { "url": "https://github.com/stephaniechuas/CrosshairsJS", "directory": "examples/mf-sandbox/remote-react" },
   "approved": {
     "read": ["storage::local::shared:*", "win::__SHARED_THEME__", "css-var::--brand-color", "cache::rr-assets::*"],
     "write": ["storage::local::rr:*", "storage::local::shared:prefs", "win::__CART_COUNT__", "cache::rr-assets::*", "css-var::--rr-*", "custom-event::crosshairs-demo:*"]

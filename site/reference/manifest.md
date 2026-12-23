@@ -1,6 +1,6 @@
 # Manifest
 
-Each micro-frontend has a `crosshairs.manifest.json`. It names the micro-frontend and its team, and it lists the shared resources that the micro-frontend may read and write. The schema is `schemas/crosshairs.manifest.schema.json`.
+Each micro-frontend has a `crosshairs.manifest.json`. It names the micro-frontend, its team and its source repository, and it lists the shared resources that the micro-frontend may read and write. The schema is `schemas/crosshairs.manifest.schema.json`.
 
 ## Example
 
@@ -9,6 +9,7 @@ Each micro-frontend has a `crosshairs.manifest.json`. It names the micro-fronten
 	"$schema": "../../../schemas/crosshairs.manifest.schema.json",
 	"mfe": "remote-react",
 	"ownerTeam": "team-cart",
+	"repository": { "url": "https://github.com/acme/storefront", "directory": "apps/cart" },
 	"approved": {
 		"read": ["storage::local::shared:*", "win::__SHARED_THEME__", "css-var::--brand-color", "cache::rr-assets::*"],
 		"write": ["storage::local::rr:*", "storage::local::shared:prefs", "win::__CART_COUNT__", "css-var::--rr-*"]
@@ -37,6 +38,7 @@ A resource id has a kind and a name, joined by `::`. A pattern may use `*` as a 
 | `mfe` | string | The micro-frontend name. `mfeId` is an alias. |
 | `ownerTeam` | string | The owning team. `team` is an alias. |
 | `buildId` | string | The build that this manifest describes. |
+| `repository` | string or object | Where the micro-frontend's code lives. See [Repository](#repository). |
 | `schemaVersion` | string | The manifest contract version. Absent means `1.0.0`. A major version other than 1 runs the micro-frontend's rules as no-ops and logs `manifest_schema_skew`. `secret-write` still reports. |
 | `role` | string | `host` or `remote`. Only the host's boot options can set `host`. |
 | `approved.read` | string[] | Resource patterns that the micro-frontend may read. |
@@ -57,6 +59,20 @@ A resource id has a kind and a name, joined by `::`. A pattern may use `*` as a 
 | `layout.styleScopeMode` | string | How the micro-frontend scopes its styles. The runtime stores it, and no 0.5.0 rule reads it. |
 | `vendorAllowlist` | string[] | Vendor resources. Accepted and validated, not enforced in 0.5.0. |
 | `crossRouteRetention` | boolean | Async work may outlive a route change and keep its owner. |
+
+## Repository
+
+`repository` takes the same shapes as `repository` in `package.json`:
+
+- A URL: `https://github.com/acme/cart`, `git@git.acme.internal:cart/web.git` or `ssh://git@git.acme.internal:7999/scm/cart/web.git`.
+- Shorthand: `acme/cart` (GitHub), `github:acme/cart`, `gitlab:acme/cart` or `bitbucket:acme/cart`.
+- `{ "url": "...", "directory": "apps/cart" }` when the micro-frontend is one folder of a monorepo. `directory` is relative to the repository root.
+
+The runtime removes credentials, queries and fragments from the URL, because the manifest ships next to the bundle. It drops a value that isn't a repository URL and keeps the rest of the manifest.
+
+The dashboard links each micro-frontend name to its repository. For GitHub, GitLab, Bitbucket Cloud and Bitbucket Server (`/scm/` clone URLs) the link opens `directory`. For other hosts it opens the repository root, and the dashboard shows `directory` beside it. To link straight to a folder on another host, put the folder's https address in `url` and leave out `directory`.
+
+`crosshairs init` fills `repository` from `--repository`, then from `repository` in the micro-frontend's `package.json`, then from the git `origin` remote. In a monorepo it sets `directory` to the micro-frontend's folder. `crosshairs doctor` warns when a manifest has no `repository`.
 
 ## Window globals need the host's approval
 
