@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateManifest } from '../../runtime/src/index.js';
@@ -44,6 +44,27 @@ describe('starter manifest', () => {
     await p(off, { enabled: false }).buildStart();
     await p(out, { scaffoldManifest: false }).buildStart();
     expect([existsSync(join(on, 'crosshairs.manifest.json')), existsSync(join(off, 'crosshairs.manifest.json')), existsSync(join(out, 'crosshairs.manifest.json'))]).toEqual([true, false, false]);
+  });
+
+  it('without root, it writes into the MFE folder above the bundler context, not the monorepo root', async () => {
+    const mono = dir();
+    writeFileSync(join(mono, 'package.json'), '{"private":true}');
+    const app = join(mono, 'apps', 'cart'); mkdirSync(join(app, 'src'), { recursive: true });
+    writeFileSync(join(app, 'package.json'), '{"name":"cart","repository":"github:acme/web"}');
+    const cwd = process.cwd();
+    try {
+      process.chdir(mono);
+      for (const [fw, apply] of [
+        ['webpack', (p: any) => p.webpack({ options: { context: join(app, 'src'), resolve: {} }, webpack: {} })],
+        ['esbuild', (p: any) => p.esbuild.setup({ initialOptions: { absWorkingDir: app } })],
+      ] as const) {
+        const p = crosshairsUnplugin.raw({ mfe: 'cart', ownerTeam: 't', buildId: 'b', enabled: true }, { framework: fw } as any) as any;
+        apply(p);
+        await p.buildStart();
+        expect(existsSync(join(mono, 'crosshairs.manifest.json'))).toBe(false);
+        expect(read(app)).toMatchObject({ mfe: 'cart', repository: 'github:acme/web' });
+      }
+    } finally { process.chdir(cwd); }
   });
 
   it('the Rsbuild plugin writes it before the dev server starts (npm start) and before a build', () => {

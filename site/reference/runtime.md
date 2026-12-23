@@ -103,6 +103,8 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 | `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
 | `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. |
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
+| `parseRepository(value, onError?)` | Reads a manifest's `repository` (a URL, `owner/repo`, `github:owner/repo`, or `{ url, directory }`) into `{ url, directory? }`. Removes credentials, queries, and fragments. Returns `undefined` for an empty or invalid value, and reports why to `onError`. |
+| `repositoryWebUrl(repository)` | An http(s) link to browse a parsed repository, or `null`. Opens `directory` on GitHub, GitLab, Bitbucket Cloud, and Bitbucket Server, and the repository root on other hosts. |
 
 ## Limits
 

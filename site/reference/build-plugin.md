@@ -32,7 +32,7 @@ Each entry point adds the transform, the `__CROSSHAIRS_ENABLED__` and `__CROSSHA
 
 ## Starter manifest
 
-When the plugin is enabled and the micro-frontend's folder has no `crosshairs.manifest.json`, the plugin writes one there. Rsbuild writes it before the dev server starts (`npm start`) and before a build. With webpack, Rspack, and esbuild, the plugin writes it when the build or watch starts, in `root`.
+When the plugin is enabled and the micro-frontend's folder has no `crosshairs.manifest.json`, the plugin writes one there. Rsbuild writes it before the dev server starts (`npm start`) and before a build. With webpack, Rspack, and esbuild, the plugin writes it when the build or watch starts. It writes into `root` when you set it. Otherwise it writes into the nearest folder with a `package.json` at or above the bundler's project folder (webpack and Rspack `context`, esbuild `absWorkingDir`), so a build started from a monorepo root still writes into the micro-frontend's folder.
 
 The plugin fills in `mfe`, `ownerTeam`, and `repository` from the folder's `package.json`. It leaves `approved.read`, `approved.write`, `css.scopePrefix`, `multiWriter`, and, without a `package.json` repository, `repository` empty, for the developer to fill in. It never overwrites a manifest that exists. Set `scaffoldManifest: false` to turn this off.
 

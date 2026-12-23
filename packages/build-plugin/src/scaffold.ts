@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 
 export const MANIFEST_FILE = 'crosshairs.manifest.json';
 
@@ -23,6 +23,15 @@ export function manifestStub(o: { mfe: string; ownerTeam: string; root: string }
     css: { scopePrefix: '' },
     multiWriter: [],
   };
+}
+
+/** The MFE's own folder: the nearest folder at or above `from` that has a package.json (else `from`). */
+export function mfeFolder(from: string): string {
+  const start = resolve(from);
+  for (let d = start; ; d = dirname(d)) {
+    if (existsSync(join(d, 'package.json'))) return d;
+    if (dirname(d) === d) return start;
+  }
 }
 
 /**

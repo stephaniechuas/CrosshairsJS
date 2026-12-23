@@ -130,7 +130,7 @@ Real console output from the sandbox in Chromium (session opened with `?crosshai
 | `kill()` | Restores every hook now and stops recording. |
 | `reset()` | Restores pristine prototypes (tests). |
 
-Also exported: `assertCrosshairsInvariants(snapshot, { incident, tolerate })` for Playwright `afterEach`, `crosshairsGate(snapshot, { mfe, failOn, allowFingerprints })` for a CI gate on one team's own findings, `migrateArtifact()` (reads 0.2.0 artifacts and partial envelopes; refuses newer ones), `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` and `crosshairsFederationPlugin()` for Module Federation 2 `runtimePlugins`.
+Also exported: `parseRepository(value, onError?)` reads a manifest's `repository` into `{ url, directory? }` without credentials, and `repositoryWebUrl(repository)` turns it into a browsable link (the MFE folder on GitHub, GitLab and Bitbucket, the repository root elsewhere). `assertCrosshairsInvariants(snapshot, { incident, tolerate })` for Playwright `afterEach`, `crosshairsGate(snapshot, { mfe, failOn, allowFingerprints })` for a CI gate on one team's own findings, `migrateArtifact()` (reads 0.2.0 artifacts and partial envelopes; refuses newer ones), `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` and `crosshairsFederationPlugin()` for Module Federation 2 `runtimePlugins`.
 
 A Playwright `afterEach` from the sandbox (`examples/mf-sandbox/tests/support/crosshairs.ts`) checks the invariants and collector health after every test. A test that provokes a health condition on purpose says so with a `crosshairs-tolerate` annotation:
 
