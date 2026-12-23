@@ -13,6 +13,34 @@
 
 Each entry point adds the transform, the `__CROSSHAIRS_ENABLED__` and `__CROSSHAIRS_ENV__` defines, and the adapter aliases.
 
+### Example: add the plugin
+
+Every app in `examples/mf-sandbox` uses the Rsbuild entry point:
+
+```ts
+// rsbuild.config.ts
+import { pluginCrosshairs } from '@crosshairsjs/build-plugin/rsbuild';
+
+export default defineConfig({
+	plugins: [pluginCrosshairs({ mfe: 'remote-react', ownerTeam: 'team-cart', buildId: process.env.BUILD_ID ?? 'local', env: 'sit', reactProfiling: true })],
+});
+```
+
+The other bundlers take the same options:
+
+```ts
+import { crosshairsWebpack, crosshairsRspack, crosshairsEsbuild } from '@crosshairsjs/build-plugin';
+
+// webpack
+plugins: [crosshairsWebpack({ mfe, ownerTeam, buildId })];
+// Rspack
+plugins: [crosshairsRspack({ mfe, ownerTeam, buildId })];
+// esbuild, or the Angular CLI application builder
+plugins: [crosshairsEsbuild({ mfe, ownerTeam, buildId })];
+```
+
+`npx crosshairs init` prints the same setup for a new micro-frontend. Its output is in the [example output](/examples#write-a-first-manifest).
+
 ## Options
 
 | Option | Default | Description |
@@ -35,6 +63,20 @@ Each entry point adds the transform, the `__CROSSHAIRS_ENABLED__` and `__CROSSHA
 When the plugin is enabled and the micro-frontend's folder has no `crosshairs.manifest.json`, the plugin writes one there. Rsbuild writes it before the dev server starts (`npm start`) and before a build. With webpack, Rspack, and esbuild, the plugin writes it when the build or watch starts. It writes into `root` when you set it. Otherwise it writes into the nearest folder with a `package.json` at or above the bundler's project folder (webpack and Rspack `context`, esbuild `absWorkingDir`), so a build started from a monorepo root still writes into the micro-frontend's folder.
 
 The plugin fills in `mfe`, `ownerTeam`, and `repository` from the folder's `package.json`. It leaves `approved.read`, `approved.write`, `css.scopePrefix`, `multiWriter`, and, without a `package.json` repository, `repository` empty, for the developer to fill in. It never overwrites a manifest that exists. Set `scaffoldManifest: false` to turn this off.
+
+A starter manifest for a micro-frontend whose `package.json` has no repository looks like this:
+
+```json
+{
+	"$schema": "https://crosshairsjs.dev/schemas/crosshairs.manifest.schema.json",
+	"mfe": "remote-search",
+	"ownerTeam": "team-search",
+	"repository": "",
+	"approved": { "read": [], "write": [] },
+	"css": { "scopePrefix": "" },
+	"multiWriter": []
+}
+```
 
 The starter manifest is valid, so the runtime accepts it. `crosshairs doctor` still fails until the manifest names the repository.
 

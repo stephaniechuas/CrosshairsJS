@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 
 /**
- * Records the live examples used in the package READMEs: three real sessions in Chromium against the sandbox,
+ * Records the live examples used in the READMEs and the docs site reference pages: three real sessions in Chromium against the sandbox,
  * persisted by the dev middleware, then every CLI command run on the result. Outputs go to docs/examples/live.
  * Run on purpose only: LIVE_EXAMPLES=1 npx playwright test --project=tools tests/tools/live-examples.spec.ts
  */
-test.skip(!process.env.LIVE_EXAMPLES, 'set LIVE_EXAMPLES=1 to record the README examples');
+test.skip(!process.env.LIVE_EXAMPLES, 'set LIVE_EXAMPLES=1 to record the live examples');
 test.setTimeout(120_000);
 
 const here = dirname(fileURLToPath(import.meta.url));

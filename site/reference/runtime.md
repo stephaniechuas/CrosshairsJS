@@ -35,6 +35,33 @@
 | `autodetect` | `true` | Detect React, Angular, Zone.js, Vue, Svelte, the Module Federation runtime, and analytics and APM scripts. Detection only reads. |
 | `activate` | none | Forces activation. For tests. |
 
+### Example: boot the host
+
+The sandbox host boots the collector before it imports the app. This code is from `examples/mf-sandbox/host/src/bootstrap.ts`:
+
+```ts
+async function start() {
+	if (__CROSSHAIRS_ENABLED__) {
+		const { boot } = await import('@crosshairsjs/runtime');
+		const remoteManifests = await Promise.all(
+			[__SANDBOX_URLS__.remoteReact, __SANDBOX_URLS__.remoteAngular, __SANDBOX_URLS__.remoteWishlist, __SANDBOX_URLS__.remoteLegacy].map((u) =>
+				fetch(`${u}/crosshairs.manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
+		);
+		boot({
+			env: __CROSSHAIRS_ENV__ === 'dev' ? 'dev' : 'sit',
+			manifests: [hostManifest, ...remoteManifests.filter(Boolean)],
+			sinkUrl: '/__crosshairs',
+			bridgeOrigins: [__SANDBOX_URLS__.frame],
+			killSwitch: { url: '/crosshairs-flag.json' },
+		});
+	}
+	const { mountApp } = await import('./App');
+	mountApp(document.getElementById('root')!);
+}
+```
+
+Call `boot()` before any `remoteEntry.js` loads and before Zone.js loads.
+
 ## Turn it on in a tab
 
 In SIT and UAT, a tab opts in with any of these:
@@ -48,6 +75,21 @@ In SIT and UAT, a tab opts in with any of these:
 | `?crosshairs-journey=<id>` | Sets the `journeyId`. |
 | `?crosshairs-console=1` | Turns on the console output. |
 | `?crosshairs-previews=1` | Keeps value previews in a SIT tab. UAT ignores it. |
+
+### Example: console output
+
+This output is from a sandbox session in Chromium, opened with `?crosshairs-console=1`. The Cart remote overwrote `shared:prefs`, and Checkout crashed on it.
+
+<!-- live:browser-console -->
+```text
+# Chromium console, session 1 opened with ?crosshairs-console=1
+[startGroupCollapsed] [crosshairs] session start · s-1be9d91ee17f8119 · boot installed (pre-mount)
+[warning] [crosshairs] YELLOW css-var-collision on css-var::--brand-color by remote-react (team-cart) · fp-15f2fef416a6
+[warning] [crosshairs] YELLOW css-selector-bleed on css-rule::remote-angular::button by remote-angular (team-checkout) · fp-f6fcfb97153a
+[warning] [crosshairs] YELLOW cross-mfe-clobber on storage::local::shared:prefs by remote-react (team-cart) · fp-e72c0f7bc229
+[warning] [crosshairs] RED causal-chain on storage::local::shared:prefs by remote-react (team-cart), crashing remote-angular · fp-aecfe453115a
+```
+<!-- /live -->
 
 ## Sinks
 
@@ -94,6 +136,56 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 
 These methods are only on the collector that `boot()` returns to the host: `kill()`, `setEnabled()`, `setHostPolicy()`, and `reset()`.
 
+### Example: `status()`
+
+`window.__CROSSHAIRS__.status()` in a sandbox session returns the envelope, the cards, and the health state. These are the first 40 lines:
+
+<!-- live:window-status.json head=40 -->
+```json
+{
+  "envelope": {
+    "sessionId": "s-97b687f2fc3b3898",
+    "journeyId": "browse",
+    "seq": 61,
+    "instance": {
+      "instanceId": "i-1deedb6089ba7a6d",
+      "loadIndex": 1,
+      "env": "sit",
+      "runtimeVersion": "0.5.0",
+      "origin": "http://localhost:4100",
+      "path": "/",
+      "startedAt": "2026-12-21T08:54:07.264Z",
+      "userAgentClass": "chromium"
+    }
+  },
+  "active": true,
+  "bootStatus": "installed",
+  "degraded": false,
+  "degradedReasons": [],
+  "cards": {
+    "info": 1,
+    "yellow": 6,
+    "red": 0
+  },
+  "incident": null,
+  "hookCoverage": {
+    "BroadcastChannel.postMessage": "installed",
+    "Cache.add": "installed",
+    "Cache.addAll": "installed",
+    "Cache.delete": "installed",
+    "Cache.match": "installed",
+    "Cache.put": "installed",
+    "CacheStorage.delete": "installed",
+    "CacheStorage.match": "installed",
+    "CacheStorage.open": "installed",
+    "CSSStyleDeclaration.getPropertyValue": "installed",
+    "CSSStyleSheet.insertRule": "installed",
+    "CSSStyleSheet.replaceSync": "installed",
+    "Document.adoptedStyleSheets": "installed",
+…
+```
+<!-- /live -->
+
 ## Other exports
 
 | Export | Use |
@@ -105,6 +197,56 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
 | `parseRepository(value, onError?)` | Reads a manifest's `repository` (a URL, `owner/repo`, `github:owner/repo`, or `{ url, directory }`) into `{ url, directory? }`. Removes credentials, queries, and fragments. Returns `undefined` for an empty or invalid value, and reports why to `onError`. |
 | `repositoryWebUrl(repository)` | An http(s) link to browse a parsed repository, or `null`. Opens `directory` on GitHub, GitLab, Bitbucket Cloud, and Bitbucket Server, and the repository root on other hosts. |
+
+### Example: read a manifest's repository
+
+```ts
+import { parseRepository, repositoryWebUrl } from '@crosshairsjs/runtime';
+
+const repo = parseRepository({ url: 'git@github.com:acme/storefront.git', directory: 'apps/cart' }, (reason) => console.warn(reason));
+// { url: 'git@github.com:acme/storefront.git', directory: 'apps/cart' }
+repositoryWebUrl(repo);
+// 'https://github.com/acme/storefront/tree/HEAD/apps/cart'
+
+parseRepository('https://ci:token@git.acme.internal/scm/CART/web.git');
+// { url: 'https://git.acme.internal/scm/CART/web.git' }
+repositoryWebUrl({ url: 'https://git.acme.internal/scm/CART/web.git' });
+// 'https://git.acme.internal/projects/CART/repos/web/browse'
+```
+
+### Example: check every Playwright test
+
+The sandbox checks the invariants and the collector health after every test. A test that causes a health condition on purpose names it in a `crosshairs-tolerate` annotation. This code is from `examples/mf-sandbox/tests/support/crosshairs.ts`:
+
+```ts
+const tol = testInfo.annotations.filter((a) => a.type === 'crosshairs-tolerate').map((a) => a.description);
+const tolerate = { droppedEvents: tol.includes('droppedEvents'), budgetExceeded: tol.includes('budgetExceeded'), degraded: tol.includes('degraded') || snap.health?.latest?.bootStatus.status === 'killed' };
+const result = checkCrosshairsInvariants(snap, { secrets: CANARIES, incident: inc, tolerate });
+expect(result.failures, 'assertCrosshairsInvariants').toEqual([]);
+```
+
+## Sessions and tabs
+
+- `sessionId` belongs to one tab. The runtime keeps it in `sessionStorage` under `crosshairs:session`, so a reload of that tab keeps it.
+- `instanceId` belongs to one page load.
+- `seq` increases within an instance. `(sessionId, instanceId, seq)` orders and deduplicates any two records.
+- Each tab is its own session. Two tabs that write the same `localStorage` key show as two sessions in the fleet views.
+- Incident ids include the session, such as `inc-0045-9f39686f`, so ids in a shared store never collide.
+
+## Seams
+
+The runtime hooks these seams:
+
+- Web Storage and Cache Storage.
+- Window globals in `watchGlobals`, plus a checkpoint diff for other globals.
+- CSS: custom properties, `insertRule`, `replaceSync`, `adoptedStyleSheets`, and open shadow roots.
+- `CustomEvent` dispatch.
+- Timers, microtasks, `requestAnimationFrame`, and `Promise.then`.
+- `MessagePort`, `BroadcastChannel`, and `Worker` sends.
+- History `pushState` and `replaceState`.
+- Module Federation container `init` and `get`.
+
+A seam group that throws 25 times is restored and reported as `tripped`.
 
 ## Limits
 
