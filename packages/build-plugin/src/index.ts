@@ -1,8 +1,10 @@
 import { createUnplugin } from 'unplugin';
 import { relative, isAbsolute } from 'node:path';
 import { transformSource } from './transform.js';
+import { ensureManifest } from './scaffold.js';
 
 export { transformSource, bodyHash, PLUGIN_VERSION, STAMP_FORMAT_VERSION } from './transform.js';
+export { ensureManifest, manifestStub, MANIFEST_FILE } from './scaffold.js';
 
 export interface CrosshairsBuildOptions {
   mfe: string;
@@ -19,6 +21,12 @@ export interface CrosshairsBuildOptions {
   exclude?: RegExp;
   /** Alias react-dom to react-dom/profiling when enabled (React <Profiler> timings in minified SIT builds). */
   reactProfiling?: boolean;
+  /**
+   * When enabled, write a starter crosshairs.manifest.json into `root` when the MFE has none, as the build
+   * or dev server starts. Fills mfe, ownerTeam and the package.json repository; leaves the rest empty. Never overwrites.
+   * Default true.
+   */
+  scaffoldManifest?: boolean;
 }
 
 export const isCrosshairsEnabled = () => process.env.ENABLE_CROSSHAIRS === 'true';
@@ -52,6 +60,10 @@ export const crosshairsUnplugin = createUnplugin((o: CrosshairsBuildOptions) => 
   return {
     name: 'crosshairs',
     enforce: 'pre',
+    // Runs on build and on dev/watch start, for every bundler unplugin supports.
+    buildStart() {
+      if (enabled && o.scaffoldManifest !== false) ensureManifest({ mfe: o.mfe, ownerTeam: o.ownerTeam, root });
+    },
     transformInclude(id: string) {
       return enabled && include.test(id) && !exclude.test(id);
     },

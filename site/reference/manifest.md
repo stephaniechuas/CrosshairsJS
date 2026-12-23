@@ -72,6 +72,8 @@ The runtime removes credentials, queries and fragments from the URL, because the
 
 The dashboard links each micro-frontend name to its repository. For GitHub, GitLab, Bitbucket Cloud and Bitbucket Server (`/scm/` clone URLs) the link opens `directory`. For other hosts it opens the repository root, and the dashboard shows `directory` beside it. To link straight to a folder on another host, put the folder's https address in `url` and leave out `directory`.
 
+The build plugin's starter manifest takes `repository` from `package.json`, and leaves it empty when `package.json` has none. The runtime treats an empty `repository` as not declared.
+
 `crosshairs init` fills `repository` from `--repository`, then from `repository` in the micro-frontend's `package.json`, then from the git `origin` remote. In a monorepo it sets `directory` to the micro-frontend's folder. `crosshairs doctor` takes `repository` from the manifest, or else from the micro-frontend's `package.json`, and fails (exit 4) when neither has one. The dashboard links only what the manifest declares.
 
 ## Window globals need the host's approval

@@ -28,6 +28,15 @@ Each entry point adds the transform, the `__CROSSHAIRS_ENABLED__` and `__CROSSHA
 | `exclude` | none | A `RegExp` of files to skip. |
 | `root` | the app folder | The folder that file paths in stamps are relative to. |
 | `styleAttribute` | `true` | Rsbuild only. Tags the styles that the build injects with the micro-frontend name. |
+| `scaffoldManifest` | `true` | Writes a starter `crosshairs.manifest.json` when the micro-frontend has none. See [Starter manifest](#starter-manifest). |
+
+## Starter manifest
+
+When the plugin is enabled and the micro-frontend's folder has no `crosshairs.manifest.json`, the plugin writes one there. Rsbuild writes it before the dev server starts (`npm start`) and before a build. With webpack, Rspack, and esbuild, the plugin writes it when the build or watch starts, in `root`.
+
+The plugin fills in `mfe`, `ownerTeam`, and `repository` from the folder's `package.json`. It leaves `approved.read`, `approved.write`, `css.scopePrefix`, `multiWriter`, and, without a `package.json` repository, `repository` empty, for the developer to fill in. It never overwrites a manifest that exists. Set `scaffoldManifest: false` to turn this off.
+
+The starter manifest is valid, so the runtime accepts it. `crosshairs doctor` still fails until the manifest or `package.json` names the repository.
 
 ## What it adds to an enabled build
 

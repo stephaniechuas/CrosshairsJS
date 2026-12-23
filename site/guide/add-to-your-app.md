@@ -42,6 +42,8 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 
 ## Write a manifest for each micro-frontend
 
+If you skip `init`, the build plugin writes a starter manifest the first time you run `npm start` or build with Crosshairs enabled. It fills in the name, the team, and the `package.json` repository, and leaves the rest empty for you to fill in. `init` fills in more, such as namespaced resource patterns.
+
 1. In the folder of each micro-frontend, run `init` with the micro-frontend's name and its owning team. For the host, add `--host`.
 
 	```sh

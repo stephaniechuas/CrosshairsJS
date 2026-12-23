@@ -9,7 +9,7 @@ const SHORTHAND_HOSTS: Record<string, string> = { github: 'github.com', gitlab: 
 const URL_FORMS = /^(?:(?:git\+)?https?|git\+ssh|ssh|git):\/\/[^\s/]+\/\S+$|^[\w.-]+@[\w.-]+:\S+$|^(?:github|gitlab|bitbucket):[\w.-]+\/[\w.-]+$|^[\w.-]+\/[\w.-]+$/;
 
 export function parseRepository(input: unknown, err: (e: string) => void = () => undefined): ManifestRepository | undefined {
-  if (input === undefined) return undefined;
+  if (input === undefined || input === '') return undefined; // '' is the starter manifest's "not filled in yet"
   const raw = typeof input === 'string' ? { url: input } : input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : null;
   if (!raw || typeof raw.url !== 'string') { err('repository must be a URL string or { url, directory }; ignored'); return undefined; }
   let url = raw.url.trim();

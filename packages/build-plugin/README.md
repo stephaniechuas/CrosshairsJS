@@ -57,6 +57,7 @@ plugins: [crosshairsEsbuild({ mfe, ownerTeam, buildId })]
 | `includeBodyHash` | off | 8-character SHA-1 of each function body (dev only; SIT uses `buildId`). |
 | `reactProfiling` | off | Aliases `react-dom` to `react-dom/profiling` so `<Profiler>` timings work in minified SIT builds. |
 | `include`, `exclude`, `root` | source files under the app | What gets transformed and how file paths are written. |
+| `scaffoldManifest` | on | When enabled and the app has no `crosshairs.manifest.json`, writes a starter one (mfe, ownerTeam and the `package.json` repository filled in, the rest empty). Rsbuild writes it before `npm start` and before a build; other bundlers when the build or watch starts. Never overwrites. |
 
 ## What 0.5.0 adds
 
