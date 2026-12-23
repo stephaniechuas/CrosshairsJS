@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM, VirtualConsole } from 'jsdom';
+import { ensureManifest } from '../../build-plugin/src/scaffold.js';
 import { boot, getCrosshairs, type FnMeta } from '@crosshairsjs/runtime';
 import { crosshairsDevMiddleware, validateArtifact, readIndex } from '../../dev-middleware/src/index.js';
 import { main, requestArtifacts, parseHeaders, loadStore } from '../src/index.js';
@@ -321,6 +322,22 @@ describe('onboarding (§12)', () => {
     out = '';
     expect(await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io)).toBe(4);
     expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: true, detail: expect.stringContaining('"github:acme/x" (from package.json)') });
+  });
+  it('doctor checks the starter manifest the build plugin writes: fails with no repository, passes with one from package.json', async () => {
+    let out = '';
+    const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
+    const repoCheck = () => JSON.parse(out).checks.find((c: any) => c.check === 'repository declared');
+    const none = mkdtempSync(join(tmpdir(), 'cx-stub-'));
+    expect(ensureManifest({ mfe: 'remote-s', ownerTeam: 'team-s', root: none })).not.toBeNull();
+    expect(await main(['doctor', '--manifests', none, '--json', '--dir', join(none, '.none')], io)).toBe(4);
+    expect(repoCheck()).toMatchObject({ ok: false, required: true });
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'manifest valid').ok).toBe(true);
+    const withPkg = mkdtempSync(join(tmpdir(), 'cx-stub-'));
+    writeFileSync(join(withPkg, 'package.json'), JSON.stringify({ repository: 'github:acme/s' }));
+    ensureManifest({ mfe: 'remote-s', ownerTeam: 'team-s', root: withPkg });
+    out = '';
+    await main(['doctor', '--manifests', withPkg, '--json', '--dir', join(withPkg, '.none')], io);
+    expect(repoCheck()).toMatchObject({ ok: true, detail: 'github:acme/s' });
   });
   it('help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';
