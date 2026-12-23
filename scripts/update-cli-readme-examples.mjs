@@ -1,5 +1,5 @@
-// Re-runs every command under "## Example outputs" in packages/cli/README.md (from examples/mf-sandbox,
-// against committed fixtures) and writes the real output back, so the README never drifts from the CLI.
+// Re-runs every command under "## Example outputs" in site/reference/cli.md (from examples/mf-sandbox,
+// against committed fixtures) and writes the real output back, so the CLI reference never drifts from the CLI.
 // Usage: node scripts/update-cli-readme-examples.mjs [--check]   (--check exits 1 when an example is stale)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const file = join(root, 'packages', 'cli', 'README.md');
+const file = join(root, 'site', 'reference', 'cli.md');
 const md = readFileSync(file, 'utf8');
 const at = md.indexOf('## Example outputs');
 const head = md.slice(0, at);

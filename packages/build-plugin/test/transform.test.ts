@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { transformSource, bodyHash } from '../src/transform.js';
+import { transformSource, bodyHash, PLUGIN_VERSION } from '../src/transform.js';
 import { crosshairsDefines, crosshairsAliases } from '../src/index.js';
 
 const base = { mfe: 'remote-react', ownerTeam: 'team-cart', buildId: 'rr-1' };
@@ -16,7 +16,7 @@ export const helper = (x: number) => x * 2;
 function* gen() { yield 1; }
 `;
     const out = transformSource(src, { ...base, relPath: 'src/Cart.tsx' })!;
-    expect(out.code).toContain('const __cxBase = {"mfe":"remote-react","ownerTeam":"team-cart","buildId":"rr-1","sv":1,"pv":"0.5.0"}');
+    expect(out.code).toContain('const __cxBase = {"mfe":"remote-react","ownerTeam":"team-cart","buildId":"rr-1","sv":1,"pv":"' + PLUGIN_VERSION + '"}');
     // Stamp format 1: every instrumented module registers itself once with the attribution registry.
     expect(out.code.match(/__CROSSHAIRS_STAMPS__/g)).toHaveLength(2);
     expect(out.code).toContain('.push(__cxBase)');

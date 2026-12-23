@@ -75,12 +75,14 @@ export function fmtDiff(r: DiffResult): string {
 }
 
 export function fmtMap(r: MapResult): string {
-  const L = [`Ownership map · ${r.envelope.sessionId}`];
+  const L = [`Ownership map · ${r.envelope.sessionId}${r.registry ? ` · ${r.mfes.length} MFE(s) from the registry` : ''}`];
   for (const m of r.mfes) {
     L.push('', `${m.mfe} (${m.ownerTeam ?? '?'}, build ${m.buildId ?? '?'})`);
     if (m.writes.length) L.push(`  writes:     ${m.writes.join(', ')}`);
     if (m.reads.length) L.push(`  reads:      ${m.reads.join(', ')}`);
     if (m.dispatches.length) L.push(`  dispatches: ${m.dispatches.join(', ')}`);
+    if (r.registry && !m.writes.length && !m.reads.length && !m.dispatches.length) L.push('  touches nothing shared');
+    if (m.sources) L.push(`  seen in:    ${m.sources.join(', ')}`);
   }
   if (r.contested.length) { L.push('', 'Contested (several writers)'); for (const c of r.contested) L.push(`  ${c.resource}: ${c.writers.join(', ')}`); }
   return L.join('\n');

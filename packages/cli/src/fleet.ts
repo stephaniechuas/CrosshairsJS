@@ -327,10 +327,36 @@ export function diff(a: Snapshot, b: Snapshot): DiffResult {
 
 // ------------------------------------------------------------------ map, tail, status
 
-export interface MapResult { cliSchemaVersion: typeof V; kind: 'map'; envelope: Envelope; mfes: Array<{ mfe: string; ownerTeam: string | null; buildId: string | null; reads: string[]; writes: string[]; dispatches: string[] }>; contested: Array<{ resource: string; writers: string[] }> }
+export type MapSource = 'trail' | 'mounted' | 'stamp' | 'manifest' | 'remote';
+export interface MapResult { cliSchemaVersion: typeof V; kind: 'map'; envelope: Envelope; registry?: boolean; mfes: Array<{ mfe: string; ownerTeam: string | null; buildId: string | null; reads: string[]; writes: string[]; dispatches: string[]; sources?: MapSource[] }>; contested: Array<{ resource: string; writers: string[] }> }
 
-/** Ownership map of the current snapshot: which MFE reads and writes which resource, and which resources have several writers. */
-export function map(s: Snapshot): MapResult {
+/**
+ * Every MFE the runtime knows about, from its registries: mounted MFEs, build stamps, registered manifests and
+ * loaded remotes. Unlike the trail, these don't age out of the ring buffer.
+ */
+function registryMfes(s: Snapshot): Map<string, { ownerTeam: string | null; buildId: string | null; sources: Set<MapSource> }> {
+  const out = new Map<string, { ownerTeam: string | null; buildId: string | null; sources: Set<MapSource> }>();
+  const add = (mfe: unknown, src: MapSource, ownerTeam?: unknown, buildId?: unknown) => {
+    if (typeof mfe !== 'string' || !mfe) return;
+    const x = out.get(mfe) ?? { ownerTeam: null, buildId: null, sources: new Set<MapSource>() };
+    x.sources.add(src);
+    if (!x.ownerTeam && typeof ownerTeam === 'string') x.ownerTeam = ownerTeam;
+    if (!x.buildId && typeof buildId === 'string' && buildId !== 'unknown') x.buildId = buildId;
+    out.set(mfe, x);
+  };
+  for (const m of Object.values(s.mfes ?? {})) add(m.mfe, 'mounted', m.ownerTeam, m.buildId);
+  const reg = s.registries as any;
+  for (const e of reg?.attribution?.entries ?? []) add(e?.mfe, 'stamp', e?.ownerTeam, e?.buildId);
+  for (const m of reg?.contracts?.manifests ?? []) add(m?.mfe, 'manifest', m?.ownerTeam);
+  for (const c of s.compliance ?? []) if (c.loaded) add(c.mfe, 'remote');
+  return out;
+}
+
+/**
+ * Ownership map of the current snapshot: which MFE reads and writes which resource, and which resources have several writers.
+ * With `registry`, it also lists every MFE in the runtime's registries, so MFEs that touched no shared resource show with empty lists.
+ */
+export function map(s: Snapshot, o: { registry?: boolean } = {}): MapResult {
   const by = new Map<string, { reads: Set<string>; writes: Set<string>; dispatches: Set<string> }>();
   const get = (m: string) => { let x = by.get(m); if (!x) { x = { reads: new Set(), writes: new Set(), dispatches: new Set() }; by.set(m, x); } return x; };
   for (const e of s.trail) {
@@ -339,9 +365,16 @@ export function map(s: Snapshot): MapResult {
   }
   for (const [res, ws] of Object.entries(s.lastWriterByResource ?? {})) for (const w of ws) if (w.mfe) get(w.mfe).writes.add(res);
   const w = writersOf(s);
+  const reg = o.registry ? registryMfes(s) : null;
+  const touched = new Set(by.keys());
+  if (reg) for (const m of reg.keys()) get(m);
   return {
-    cliSchemaVersion: V, kind: 'map', envelope: s.envelope,
-    mfes: [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([mfe, x]) => ({ mfe, ownerTeam: s.mfes?.[mfe]?.ownerTeam ?? null, buildId: s.mfes?.[mfe]?.buildId ?? null, reads: [...x.reads].sort(), writes: [...x.writes].sort(), dispatches: [...x.dispatches].sort() })),
+    cliSchemaVersion: V, kind: 'map', envelope: s.envelope, ...(reg ? { registry: true } : {}),
+    mfes: [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([mfe, x]) => ({
+      mfe, ownerTeam: s.mfes?.[mfe]?.ownerTeam ?? reg?.get(mfe)?.ownerTeam ?? null, buildId: s.mfes?.[mfe]?.buildId ?? reg?.get(mfe)?.buildId ?? null,
+      reads: [...x.reads].sort(), writes: [...x.writes].sort(), dispatches: [...x.dispatches].sort(),
+      ...(reg ? { sources: [...(touched.has(mfe) ? ['trail' as const] : []), ...[...(reg.get(mfe)?.sources ?? [])].sort()] } : {}),
+    })),
     contested: [...w.entries()].filter(([, set]) => set.size > 1).map(([resource, set]) => ({ resource, writers: [...set].sort() })).sort((a, b) => b.writers.length - a.writers.length || a.resource.localeCompare(b.resource)),
   };
 }

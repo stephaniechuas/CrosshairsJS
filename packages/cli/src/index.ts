@@ -134,7 +134,8 @@ Per incident
   tail [-n N]                     Last N trail events, with ring truncation and loss
   impact <target> [--depth N] [--no-ownership]
                                   Seam graph around a resource, function or MFE (default depth 2, max 6)
-  map                             Which MFE reads and writes which resource; contested resources
+  map [--mfe-registry]            Which MFE reads and writes which resource; contested resources.
+                                  --mfe-registry also lists every MFE in the runtime's registries
 Fleet (persisted sessions under --dir)
   report [--all] [--writer M] [--team T] [--rule R] [--ticket]
                                   Violation digest by team, deduplicated by fingerprint
@@ -144,10 +145,11 @@ Fleet (persisted sessions under --dir)
   journey <journeyId>             Everything recorded under one journeyId, across sessions
   diff <a.json> <b.json>          Snapshot diff: new writers, violations new in b or not seen in b, new remotes
   status [--session <id>]         Collector health report (start and latest) and registries
-  dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents)
+  dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents);
+                                  MFE names link to each manifest's repository (--manifests dir)
 MFE teams
   manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not)
-  init --mfe M --team T [--host] [--force]
+  init --mfe M --team T [--repository URL] [--host] [--force]
                                   Scaffold crosshairs.manifest.json and print the build plugin setup
   doctor [--mfe M] [--dist dir]   Verify manifest, stamps in the build output and plugin version (exit 4 on failure)
 Workflow helpers
@@ -163,7 +165,7 @@ Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SC
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'repository'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -261,7 +263,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         return EXIT.ok;
       }
       case 'map': {
-        const r = map((await needLatest()).snap);
+        const r = map((await needLatest()).snap, { registry: flags.has('mfe-registry') });
         print(r, fmtMap(r));
         return EXIT.ok;
       }
@@ -311,7 +313,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       case 'dashboard': {
         const store = await loadStore(dir);
         const out = resolve(str('out') ?? join(dir, 'dashboard.html'));
-        const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`);
+        const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`, await findManifests(resolve(str('manifests') ?? '.')));
         await writeFile(out, renderDashboard(data));
         print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${store.sessions.length} session(s), ${store.incidents.length} incident(s)).`);
         return EXIT.ok;
@@ -326,9 +328,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         return r.ok && r.manifests.length ? EXIT.ok : EXIT.checkFailed;
       }
       case 'init': {
-        if (!str('mfe') || !str('team')) { io.err('usage: crosshairs init --mfe <id> --team <ownerTeam> [--host] [--force] [--manifests dir]'); return EXIT.usage; }
+        if (!str('mfe') || !str('team')) { io.err('usage: crosshairs init --mfe <id> --team <ownerTeam> [--repository URL] [--host] [--force] [--manifests dir]'); return EXIT.usage; }
         if (!/^[A-Za-z0-9@/._-]{1,80}$/.test(str('mfe')!)) { io.err('--mfe must be letters, digits, @ / . _ -'); return EXIT.usage; }
-        const r = await init({ mfe: str('mfe')!, team: str('team')!, dir: resolve(str('manifests') ?? '.'), force: flags.has('force'), host: flags.has('host') });
+        const r = await init({ mfe: str('mfe')!, team: str('team')!, dir: resolve(str('manifests') ?? '.'), force: flags.has('force'), host: flags.has('host'), repository: str('repository') });
         print(r, fmtInit(r));
         return r.created ? EXIT.ok : EXIT.usage;
       }

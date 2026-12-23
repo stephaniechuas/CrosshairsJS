@@ -28,6 +28,7 @@ import { DEFAULT_THRESHOLDS, evaluateDegradation, logHealth, type HealthReport, 
 import { cleanCorrelation, instanceInfo, randomId, restoreSession, validJourneyId, writeSession, type Envelope } from './envelope.js';
 import { HostPolicyRegistry, buildArtifact, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
 import { sha1Hex } from './sha1.js';
+import { parseRepository } from './repository.js';
 import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
   Attribution, AttributionConfidence, AttributionEntry, AttributionSource, BootOptions, CardTier, CausalRecord, CausalityStatus, ComplianceRow, Coverage,
@@ -2647,7 +2648,7 @@ export class Crosshairs {
       version: REGISTRY_VERSION,
       attribution: { stampFormatVersion: STAMP_FORMAT_VERSION, acceptedStampVersions: [...ACCEPTED_STAMP_VERSIONS], entries: [...this.stamps.values()].map((x) => ({ ...x })).sort((a, b) => a.mfe.localeCompare(b.mfe)) },
       contracts: {
-        manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
+        manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, repository: m.repository ?? null, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
         errors: [...this.manifestErrors],
       },
       eventSources: this.hookCoverage(),
@@ -2764,6 +2765,7 @@ export function validateManifest(input: unknown, err: (e: string) => void): Cros
   };
   const out: CrosshairsManifest = { mfe: m.mfe, ownerTeam: m.ownerTeam.slice(0, 60) };
   if (typeof m.buildId === 'string') out.buildId = m.buildId.slice(0, 80);
+  const repo = parseRepository(m.repository, (e) => err(`${m.mfe}: ${e}`)); if (repo) out.repository = repo;
   if (m.approved && typeof m.approved === 'object') out.approved = { read: strs(m.approved.read, 'approved.read'), write: strs(m.approved.write, 'approved.write') };
   const wg = strs(m.watchGlobals, 'watchGlobals'); if (wg) out.watchGlobals = wg.filter((x) => /^[A-Za-z_$][A-Za-z0-9_$]{0,80}$/.test(x));
   if (m.css && typeof m.css === 'object') out.css = { ...(typeof m.css.scopePrefix === 'string' ? { scopePrefix: m.css.scopePrefix.slice(0, 40) } : {}), ...(Array.isArray(m.css.tokens) ? { tokens: strs(m.css.tokens, 'css.tokens') } : {}) };
