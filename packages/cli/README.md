@@ -2,7 +2,7 @@
 
 The CrosshairsJS CLI. It reads the `.crosshairs/` store and answers, offline: what broke and why (`explain`), who owns a resource (`impact`, `map`), what each team should fix across many sessions (`report`, `compliance`, `dashboard`), and whether a team's build and manifest are set up right (`init`, `doctor`, `manifest --check`). Every command has `--json` (`cliSchemaVersion 2`, `schemas/cli.schema.json`).
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.0. No command calls an LLM or sends anything anywhere, except `request`, which reads from a sink that you name.
+Part of [CrosshairsJS](../../README.md). Version 0.5.1. No command calls an LLM or sends anything anywhere, except `request`, which reads from a sink that you name.
 
 ## Install
 

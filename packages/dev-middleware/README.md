@@ -2,7 +2,7 @@
 
 The CrosshairsJS persistence sink: Connect/Express-compatible middleware that receives flushes and incidents from the browser collector, re-redacts them, validates them against the schemas and keeps one deterministic store that the CLI and dashboard read. Use it in your dev server. For SIT and UAT it is a reference for the routes a platform sink serves: it keeps the store as files in one folder and writes one payload at a time, so it does not spread across servers.
 
-Part of [CrosshairsJS](../../README.md). Version 0.5.0.
+Part of [CrosshairsJS](../../README.md). Version 0.5.1.
 
 ## Use
 
