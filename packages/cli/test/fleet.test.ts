@@ -271,7 +271,7 @@ describe('onboarding (§12)', () => {
     const d = mkdtempSync(join(tmpdir(), 'cx-init-'));
     let out = '';
     const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
-    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d, '--json'], io)).toBe(0);
+    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d, '--json', '--repository', 'acme/new'], io)).toBe(0);
     cli(JSON.parse(out));
     expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d], io)).toBe(2); // won't overwrite
     const dist = join(d, 'dist'); mkdirSync(dist);
@@ -286,7 +286,7 @@ describe('onboarding (§12)', () => {
     expect(await main(['doctor', '--manifests', d, '--dist', dist, '--dir', join(d, '.none')], io)).toBe(0);
     expect(out).toContain('ok   stamps in build output: stamp format 1, plugin 0.5.0');
   });
-  it('init fills repository from --repository, package.json or the git origin (without credentials), and doctor warns when it is missing', async () => {
+  it('init fills repository from --repository, package.json or the git origin (without credentials), and doctor fails when it is missing', async () => {
     const root = mkdtempSync(join(tmpdir(), 'cx-repo-'));
     mkdirSync(join(root, '.git')); mkdirSync(join(root, 'apps', 'cart'), { recursive: true });
     writeFileSync(join(root, '.git', 'config'), '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://ci:tok3n@git.acme.internal/scm/CART/web.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n');
@@ -308,14 +308,14 @@ describe('onboarding (§12)', () => {
     expect([j.manifest.repository, j.repositorySource]).toEqual([{ url: 'acme/cart', directory: 'apps/cart' }, 'flag']);
     out = '';
     await main(['doctor', '--manifests', cart, '--json', '--dir', join(root, '.none')], io);
-    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: true, required: false, detail: 'acme/cart (apps/cart)' });
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: true, required: true, detail: 'acme/cart (apps/cart)' });
     const bare = mkdtempSync(join(tmpdir(), 'cx-norepo-'));
     out = '';
     expect(await main(['init', '--mfe', 'remote-x', '--team', 't', '--manifests', bare], io)).toBe(0);
     expect(out).toContain('Repository: not found in package.json or git');
     out = '';
-    await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io);
-    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: false });
+    expect(await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io)).toBe(4);
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: true });
   });
   it('help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';

@@ -157,7 +157,7 @@ app.use(crosshairsDevMiddleware({ dir: '.crosshairs' }));
 	npx crosshairs doctor --mfe remote-search --dist dist
 	```
 
-	`doctor` prints `OK` and exits with `0` when the manifest is valid, the stamps are in the build output, and the plugin version matches the runtime. It exits with `4` when a check fails.
+	`doctor` prints `OK` and exits with `0` when the manifest is valid and names its repository, the stamps are in the build output, and the plugin version matches the runtime. It exits with `4` when a check fails.
 
 3. Open the app in dev, use it, and run `npx crosshairs status`. The report shows `boot installed` and the hook state of each seam, as in the [example `status` output](/examples#check-the-collector-s-health).
 
