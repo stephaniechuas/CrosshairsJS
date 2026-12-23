@@ -74,7 +74,7 @@ The dashboard links each micro-frontend name to its repository. For GitHub, GitL
 
 The build plugin's starter manifest takes `repository` from `package.json`, and leaves it empty when `package.json` has none. The runtime treats an empty `repository` as not declared.
 
-`crosshairs init` fills `repository` from `--repository`, then from `repository` in the micro-frontend's `package.json`, then from the git `origin` remote. In a monorepo it sets `directory` to the micro-frontend's folder. `crosshairs doctor` takes `repository` from the manifest, or else from the micro-frontend's `package.json`, and fails (exit 4) when neither has one. The dashboard links only what the manifest declares.
+`crosshairs init` fills `repository` from `--repository`, then from `repository` in the micro-frontend's `package.json`, then from the git `origin` remote. In a monorepo it sets `directory` to the micro-frontend's folder. `crosshairs doctor` fails (exit 4) when the manifest has no `repository`. It checks only the manifest, including a starter manifest that the build plugin wrote. When the micro-frontend's `package.json` has a repository, doctor names it so you can copy it in.
 
 ## Window globals need the host's approval
 

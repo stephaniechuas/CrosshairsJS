@@ -36,7 +36,7 @@ When the plugin is enabled and the micro-frontend's folder has no `crosshairs.ma
 
 The plugin fills in `mfe`, `ownerTeam`, and `repository` from the folder's `package.json`. It leaves `approved.read`, `approved.write`, `css.scopePrefix`, `multiWriter`, and, without a `package.json` repository, `repository` empty, for the developer to fill in. It never overwrites a manifest that exists. Set `scaffoldManifest: false` to turn this off.
 
-The starter manifest is valid, so the runtime accepts it. `crosshairs doctor` still fails until the manifest or `package.json` names the repository.
+The starter manifest is valid, so the runtime accepts it. `crosshairs doctor` still fails until the manifest names the repository.
 
 ## What it adds to an enabled build
 

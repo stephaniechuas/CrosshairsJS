@@ -36,7 +36,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Command | Output |
 |---|---|
 | `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
-| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. Fails when neither the manifest nor the micro-frontend's `package.json` has a `repository`. |
+| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. Fails when the manifest has no `repository`. |
 | `manifest --check [--mfe M]` | Checks the observed reads and writes against `approved.read` and `approved.write`. |
 
 ## Hosted SIT and UAT

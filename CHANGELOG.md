@@ -6,7 +6,7 @@
 - `crosshairs dashboard` links every micro-frontend name to its repository and shows a Repository column on the adoption board. It reads manifests from `--manifests` and from the session snapshots.
 - `crosshairs map --mfe-registry` lists every MFE in the runtime's registries, not only the ones whose reads and writes are still in the trail. MFEs that touched nothing shared show as such, with where the runtime saw them.
 - Build plugin: when enabled and an MFE has no `crosshairs.manifest.json`, it writes a starter one into the MFE's folder, with `mfe`, `ownerTeam` and the `package.json` repository filled in and the other fields empty. Rsbuild writes it before the dev server starts and before a build; webpack, Rspack and esbuild when the build or watch starts. It never overwrites a manifest. `scaffoldManifest: false` turns it off.
-- `crosshairs init` fills `repository` from `--repository`, `package.json` or the git `origin` remote; `crosshairs doctor` fails (exit 4) when neither the manifest nor the MFE's `package.json` has it.
+- `crosshairs init` fills `repository` from `--repository`, `package.json` or the git `origin` remote; `crosshairs doctor` fails (exit 4) when the manifest has none, and names the `package.json` repository to copy in when there is one.
 
 ## 0.5.0 (23 Dec 2026)
 
