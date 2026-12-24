@@ -241,6 +241,8 @@ export class Crosshairs {
   /** Major schema skew, keyed by `mfe@buildId` (or `mfe` for a manifest with no buildId). */
   private skewMfes = new Map<string, string>();
   private manifestContested = 0;
+  /** Identical re-registrations per MFE: harmless, shown by `crosshairs doctor` as an info line. */
+  private manifestRepeats = new Map<string, number>();
   /** Stage 1 version skew: a major other than 1 degrades that build's ruleset to noop (logged, never thrown). */
   private noteSkew(m: CrosshairsManifest): void {
     const key = m.buildId ? `${m.mfe}@${m.buildId}` : m.mfe;
@@ -746,7 +748,10 @@ export class Crosshairs {
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
       : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
-    if (same && canonicalJson(same) === canonicalJson(m)) return true;
+    if (same && canonicalJson(same) === canonicalJson(m)) {
+      if (this.manifestRepeats.has(m.mfe) || this.manifestRepeats.size < MAX_REGISTERED_MFES) this.manifestRepeats.set(m.mfe, (this.manifestRepeats.get(m.mfe) ?? 0) + 1);
+      return true;
+    }
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -2647,6 +2652,7 @@ export class Crosshairs {
       contracts: {
         manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
         errors: [...this.manifestErrors],
+        repeated: [...this.manifestRepeats.entries()].map(([mfe, count]) => ({ mfe, count })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
       },
       eventSources: this.hookCoverage(),
       sinks: this.transport.summary(),

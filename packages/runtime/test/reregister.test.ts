@@ -19,6 +19,7 @@ describe('fix-0001 registering the same manifest twice', () => {
     expect(page().registerManifest(cart())).toBe(true);
     expect(errors(cx)).toEqual([]);
     expect(cx.health().stage1.manifestContested).toBe(0);
+    expect(cx.registries().contracts.repeated).toEqual([{ mfe: 'cart', count: 1 }]);
   });
 
   it('fix-0001:fallback a different manifest for the same build is still refused and reported', () => {

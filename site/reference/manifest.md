@@ -67,6 +67,6 @@ Storage, cache, and CSS resources need no host approval. The micro-frontend's ow
 ## Where the runtime gets manifests
 
 - From `boot({ manifests })`. A manifest passed here can't be replaced at runtime.
-- From a remote at runtime, with `window.__CROSSHAIRS__.push(['registerManifest', manifest])`. Outside dev, the runtime refuses a runtime manifest for a build that it hasn't seen on the page, and one whose team disagrees with the build stamp. Registering the same manifest again returns `true` and changes nothing.
+- From a remote at runtime, with `window.__CROSSHAIRS__.push(['registerManifest', manifest])`. Outside dev, the runtime refuses a runtime manifest for a build that it hasn't seen on the page, and one whose team disagrees with the build stamp. Registering the same manifest again returns `true` and changes nothing; `crosshairs doctor` shows an info line so you can drop the extra call.
 
 The runtime rejects an invalid manifest with its errors in `manifestErrors`. The micro-frontend then shows as `manifest missing`.
