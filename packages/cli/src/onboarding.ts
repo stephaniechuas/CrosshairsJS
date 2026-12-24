@@ -108,7 +108,8 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
     const row = o.store.latest.snap.compliance?.find((c) => c.mfe === mfe);
     const reg = (o.store.latest.snap.registries as any)?.attribution?.entries?.find((e: any) => e.mfe === mfe);
     const rep = (o.store.latest.snap.registries as any)?.contracts?.repeated?.find?.((e: any) => e?.mfe === mfe);
-    if (rep && Number(rep.count) > 0) checks.push({ check: 'manifest registered once', ok: true, required: false, info: true, detail: `the same manifest was registered ${rep.count} more time${rep.count === 1 ? '' : 's'} on this page; it doesn't need to be registered again, so the extra call can go (nothing breaks if it stays)` });
+    const extra = Math.floor(Number(rep?.count));
+    if (extra > 0) checks.push({ check: 'manifest registered again', ok: true, required: false, info: true, detail: `the same manifest was registered ${extra} more time${extra === 1 ? '' : 's'} on this page; it doesn't need to be registered again, so the extra call can go (nothing breaks if it stays)` });
     add('runtime saw stamps', !!reg || row?.stamp === 'stamped', reg ? `attribution registry: ${reg.status}, plugin ${reg.pluginVersion ?? 'unknown'}, ${reg.modules} module(s)` : row ? `compliance: ${row.stamp}` : `${mfe} not in latest.json (load it in the host, then flush)`, false);
   }
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'doctor', mfe, checks, ok: checks.every((c) => c.ok || !c.required) };

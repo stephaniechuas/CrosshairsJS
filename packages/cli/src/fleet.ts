@@ -1,4 +1,4 @@
-import { matchResource, manifestRequests, CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type TrailEvent, type CrosshairsManifest, type Envelope, type HealthReport } from '@crosshairsjs/runtime';
+import { matchResource, manifestRequests, validateManifest, CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type TrailEvent, type CrosshairsManifest, type Envelope, type HealthReport } from '@crosshairsjs/runtime';
 import { scopeOf, type Store, type Scope, type LoadedSnapshot } from './store.js';
 import { describeResource } from './explain.js';
 
@@ -383,8 +383,10 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
     const s = m.get(e.mfe) ?? new Set<string>(); s.add(e.resource); m.set(e.mfe, s);
   }
   const out: ManifestCheckResult['manifests'] = [];
-  for (const mf of manifests) {
-    if (only && mf.mfe !== only) continue;
+  for (const raw of manifests) {
+    if (only && raw.mfe !== only) continue;
+    // Read the manifest as the runtime does: validated, with malformed entries dropped (an invalid one stays raw).
+    const mf = validateManifest(raw, () => undefined) ?? raw;
     const r = [...(reads.get(mf.mfe) ?? [])].sort(); const w = [...(writes.get(mf.mfe) ?? [])].sort();
     // Same reading as the runtime: approved.*, plus globals.* and requestedPermissions for window globals.
     const writeOk = mf.approved?.write ?? [];

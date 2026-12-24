@@ -1,6 +1,6 @@
 // fix-0201: manifest --check counts globals.* and requestedPermissions as requested, the way the runtime does.
 import { describe, it, expect } from 'vitest';
-import { manifestRequests, type CrosshairsManifest } from '@crosshairsjs/runtime';
+import { manifestRequests, validateManifest, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { validateArtifact } from '../../dev-middleware/src/index.js';
 import { manifestCheck } from '../src/fleet.js';
 import type { Store } from '../src/store.js';
@@ -52,5 +52,17 @@ describe('fix-0201 manifest --check and window globals', () => {
     expect(r.manifests[0].undeclaredReads).toEqual(resources.filter((x) => !manifestRequests(m, x, 'read')).sort());
     expect(r.manifests[0].undeclaredWrites).toEqual(resources.filter((x) => !manifestRequests(m, x, 'write')).sort());
     expect(r.manifests[0].undeclaredWrites).toEqual(['storage::local::cart:x', 'storage::local::other', 'win::__A__', 'win::__N__', 'win::__R__']);
+  });
+});
+
+describe('fix-0201 audit follow-ups', () => {
+  it('fix-0201:input fix-0201:integration entries the runtime drops (bad access, invalid key, over-long pattern) do not pass the check either', () => {
+    const raw = cart({ approved: { read: ['storage::local::' + 'x'.repeat(400)] }, globals: { reads: ['__A-B__'], requestedPermissions: [{ key: '__X__', access: 'bogus' as any }] } });
+    const resources = ['win::__A-B__', 'win::__X__', 'storage::local::' + 'x'.repeat(400)];
+    const s = store(resources.map((x) => ev('cart', 'read', x, x.startsWith('win') ? 'win' : 'storage')));
+    const r = one(s, raw);
+    expect(r.undeclaredReads).toEqual([...resources].sort());
+    const v = validateManifest(raw, () => undefined)!;
+    expect(r.undeclaredReads).toEqual(resources.filter((x) => !manifestRequests(v, x, 'read')).sort());
   });
 });

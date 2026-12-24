@@ -28,10 +28,10 @@ describe('fix-0001 doctor and repeated registration', () => {
     const r = await run(3);
     expect(validateArtifact('cli', r)).toEqual({ ok: true, errors: [] });
     const info = r.checks.find((c) => c.info);
-    expect(info).toMatchObject({ check: 'manifest registered once', ok: true, required: false });
+    expect(info).toMatchObject({ check: 'manifest registered again', ok: true, required: false });
     expect(info!.detail).toMatch(/registered 2 more times.*doesn't need to be registered again/);
     expect(r.ok).toBe(true);
-    expect(fmtDoctor(r)).toMatch(/^ {2}info manifest registered once:/m);
+    expect(fmtDoctor(r)).toMatch(/^ {2}info manifest registered again:/m);
   });
   it('fix-0001:fallback with one registration, or no runtime evidence, doctor shows no info line', async () => {
     expect((await run(1)).checks.some((c) => c.info)).toBe(false);

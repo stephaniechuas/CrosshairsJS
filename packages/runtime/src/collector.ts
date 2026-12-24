@@ -740,18 +740,28 @@ export class Crosshairs {
   }
 
   private registerManifestUnsafe(input: CrosshairsManifest): boolean {
-    const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
-    if (!m) return false;
+    // Validation warnings are held until we know this isn't a repeat, so a repeat logs nothing.
+    const warnings: string[] = [];
+    const m = validateManifest(input, (e) => warnings.push(e));
+    const flushWarnings = () => { for (const e of warnings) if (this.manifestErrors.length < 30) this.manifestErrors.push(e); };
+    if (!m) { flushWarnings(); return false; }
     // The same manifest again (a build plugin and a runtime plugin both registering, a remote loaded twice) is a
-    // silent success with no second effect: no error, no skew event, no re-watch.
-    // Compared with what is in force now: the MFE's current manifest for the same build, or after boot its canary entry.
+    // silent success with no second effect: no error, no skew event, no new state. It is compared with what is in
+    // force now: the MFE's current manifest for the same build, or after boot a canary entry for a build seen on this
+    // page. An identical host manifest passes too (doctor reports it). A team that the build stamp
+    // disagrees with is never a silent repeat: that check still runs and logs.
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
-      : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
-    if (same && canonicalJson(same) === canonicalJson(m)) {
+      : now && m.buildId && this.bootManifestsDone && this.seenBuilds.get(m.mfe)?.has(m.buildId) ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
+    const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
+    const trusted = !this.bootManifestsDone || !stampTeam || stampTeam === m.ownerTeam;
+    if (same && trusted && canonicalJson(same) === canonicalJson(m)) {
       if (this.manifestRepeats.has(m.mfe) || this.manifestRepeats.size < MAX_REGISTERED_MFES) this.manifestRepeats.set(m.mfe, (this.manifestRepeats.get(m.mfe) ?? 0) + 1);
+      // Watching is idempotent: this only picks up globals missed while the collector was off.
+      if (this.installed && this.active) for (const w of same.watchGlobals ?? []) this.watchGlobal(w);
       return true;
     }
+    flushWarnings();
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -764,7 +774,6 @@ export class Crosshairs {
         if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
       }
       // A build stamp names the team that built the code; a runtime manifest can't claim another team for it.
-      const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
