@@ -5,7 +5,7 @@ CrosshairsJS never blocks app code. The runtime only records what each micro-fro
 | Check | What it catches | When to run it |
 |---|---|---|
 | `crosshairs doctor` | A build that ships without stamps or a manifest, or with a plugin version that doesn't match the runtime | After the build step |
-| `crosshairs manifest --check` | Reads and writes of shared state that the manifest doesn't approve | After the tests store sessions |
+| `crosshairs manifest --check` | Reads and writes of shared state that the manifest doesn't declare | After the tests store sessions |
 | `crosshairsGate` | New Yellow and Red findings from the team's own code | In each Playwright test |
 | `--strict` | Evidence too degraded to trust | On any CLI step |
 
@@ -39,7 +39,7 @@ The manifest is the team's contract for shared state. When code drifts from it, 
 npx crosshairs manifest --check --mfe remote-search
 ```
 
-It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't approve. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
+It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't declare: `approved.read` and `approved.write`, and for window globals `globals.reads`, `globals.writes` and `globals.requestedPermissions`. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
 
 ## Catch new findings from your own code
 

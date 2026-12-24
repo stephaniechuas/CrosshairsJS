@@ -26,7 +26,7 @@ export default defineConfig({
   plugins: [pluginCrosshairs({ mfe: 'remote-search', ownerTeam: 'team-search', buildId: process.env.BUILD_ID ?? 'local', env: 'sit' })],
 });
 // webpack: plugins: [crosshairsWebpack({ mfe: 'remote-search', ownerTeam: 'team-search', buildId })] from '@crosshairsjs/build-plugin'
-// Ship crosshairs.manifest.json next to remoteEntry.js; build with ENABLE_CROSSHAIRS=true for dev/SIT only.
+// The plugin reads crosshairs.manifest.json, registers it from the bundle and copies it next to remoteEntry.js; build with ENABLE_CROSSHAIRS=true for dev/SIT only.
 
 Then verify with: npx crosshairs doctor --dist <build output dir>
 # exit code 0

@@ -84,7 +84,7 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 
 	For webpack, Rspack, or esbuild, import `crosshairsWebpack`, `crosshairsRspack`, or `crosshairsEsbuild` from `@crosshairsjs/build-plugin` and pass the same options.
 
-2. Copy `crosshairs.manifest.json` into each remote's build output, next to `remoteEntry.js`. The sandbox does this in `examples/mf-sandbox/rsbuild.factory.mjs`.
+2. Nothing else to wire. The plugin reads `mfe` and `ownerTeam` from `crosshairs.manifest.json` when you leave them out, takes `buildId` from the CI commit or git, registers the manifest from the remote's own bundle and copies it next to `remoteEntry.js`. On an Rsbuild host it also adds `crosshairsFederationPlugin()` to the federation runtime plugins. The [build plugin reference](/reference/build-plugin) lists the options that turn each step off.
 
 3. Set `ENABLE_CROSSHAIRS=true` in the dev, SIT, and UAT builds only. Without it, the plugin compiles every CrosshairsJS branch out of the bundle and swaps the adapters for no-op entry points. The plugin never reads `NODE_ENV`.
 
@@ -113,7 +113,7 @@ start();
 
 `hostManifest` is the host's own manifest. Each remote's manifest is registered by the remote's own bundle when the remote runs, so the host doesn't list them. `boot()` never throws. If it fails, it logs one `console.warn`, restores the hooks it touched, and returns `null`. The app then runs without instrumentation.
 
-If the host uses Module Federation 2, add `crosshairsFederationPlugin()` from `@crosshairsjs/runtime` to `runtimePlugins`. The sandbox host shows the setup in `examples/mf-sandbox/host/src/crosshairs-federation.ts`.
+If the host uses Module Federation 2 and isn't built with Rsbuild, add `crosshairsFederationPlugin()` from `@crosshairsjs/runtime` to `runtimePlugins`. The sandbox host shows the setup in `examples/mf-sandbox/host/src/crosshairs-federation.ts`.
 
 The [runtime reference](/reference/runtime) lists every `boot()` option.
 

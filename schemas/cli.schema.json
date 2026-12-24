@@ -1686,6 +1686,9 @@
               },
               "detail": {
                 "type": "string"
+              },
+              "info": {
+                "type": "boolean"
               }
             },
             "required": [

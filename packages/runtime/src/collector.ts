@@ -245,6 +245,8 @@ export class Crosshairs {
   /** Major schema skew, keyed by `mfe@buildId` (or `mfe` for a manifest with no buildId). */
   private skewMfes = new Map<string, string>();
   private manifestContested = 0;
+  /** Identical re-registrations per MFE: harmless, shown by `crosshairs doctor` as an info line. */
+  private manifestRepeats = new Map<string, number>();
   /** Stage 1 version skew: a major other than 1 degrades that build's ruleset to noop (logged, never thrown). */
   private noteSkew(m: CrosshairsManifest): void {
     const key = m.buildId ? `${m.mfe}@${m.buildId}` : m.mfe;
@@ -705,8 +707,13 @@ export class Crosshairs {
         : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
       this.noteBuild(st.mfe, st.buildId);
       // The bundle's federation name (sent by the build plugin with its manifest): one MFE per name, first one wins.
+      // One name per MFE and one MFE per name; never the host's id.
       const fn = (st as { federationName?: unknown }).federationName;
-      if (typeof fn === 'string' && /^[A-Za-z0-9@/._-]{1,80}$/.test(fn) && !this.remoteNames.has(fn) && this.remoteNames.size < MAX_REGISTERED_MFES) this.remoteNames.set(fn, st.mfe);
+      if (typeof fn === 'string' && /^[A-Za-z0-9@/._-]{1,80}$/.test(fn) && fn !== st.mfe && !this.remoteNames.has(fn) && this.remoteNames.size < MAX_REGISTERED_MFES
+        && ![...this.remoteNames.values()].includes(st.mfe) && st.mfe !== 'host' && this.manifests.get(st.mfe)?.role !== 'host') {
+        this.remoteNames.set(fn, st.mfe);
+        this.aliasRemote(fn, st.mfe);
+      }
       const e = this.stamps.get(st.mfe);
       // Two different builds of one MFE in the same page (split or aliased singleton chunks): dualInstance.
       if (e && typeof st.buildId === 'string' && e.buildId && st.buildId.slice(0, 80) !== e.buildId && !this.dualInstanceMfes.has(st.mfe)) {
@@ -769,15 +776,28 @@ export class Crosshairs {
   }
 
   private registerManifestUnsafe(input: CrosshairsManifest): boolean {
-    const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
-    if (!m) return false;
+    // Validation warnings are held until we know this isn't a repeat, so a repeat logs nothing.
+    const warnings: string[] = [];
+    const m = validateManifest(input, (e) => warnings.push(e));
+    const flushWarnings = () => { for (const e of warnings) if (this.manifestErrors.length < 30) this.manifestErrors.push(e); };
+    if (!m) { flushWarnings(); return false; }
     // The same manifest again (a build plugin and a runtime plugin both registering, a remote loaded twice) is a
-    // silent success with no second effect: no error, no skew event, no re-watch.
-    // Compared with what is in force now: the MFE's current manifest for the same build, or after boot its canary entry.
+    // silent success with no second effect: no error, no skew event, no new state. It is compared with what is in
+    // force now: the MFE's current manifest for the same build, or after boot a canary entry for a build seen on this
+    // page. An identical host manifest passes too (doctor reports it). A team that the build stamp
+    // disagrees with is never a silent repeat: that check still runs and logs.
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
-      : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
-    if (same && canonicalJson(same) === canonicalJson(m)) return true;
+      : now && m.buildId && this.bootManifestsDone && this.seenBuilds.get(m.mfe)?.has(m.buildId) ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
+    const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
+    const trusted = !this.bootManifestsDone || !stampTeam || stampTeam === m.ownerTeam;
+    if (same && trusted && canonicalJson(same) === canonicalJson(m)) {
+      if (this.manifestRepeats.has(m.mfe) || this.manifestRepeats.size < MAX_REGISTERED_MFES) this.manifestRepeats.set(m.mfe, (this.manifestRepeats.get(m.mfe) ?? 0) + 1);
+      // Watching is idempotent: this only picks up globals missed while the collector was off.
+      if (this.installed && this.active) for (const w of same.watchGlobals ?? []) this.watchGlobal(w);
+      return true;
+    }
+    flushWarnings();
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -790,15 +810,18 @@ export class Crosshairs {
         if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
       }
       // A build stamp names the team that built the code; a runtime manifest can't claim another team for it.
-      const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
       }
       // A host-passed copy of a remote's manifest gives way once to the remote's own: same team as the build stamp
       // the remote's bundle noted, which is what the build plugin's registration sends first.
-      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam) {
+      // If the pinned build itself is on the page (its stamp was seen), another build is a canary, not a replacement.
+      const pinnedRuns = !!cur?.buildId && cur.buildId !== m.buildId && !!this.seenBuilds.get(m.mfe)?.has(cur.buildId);
+      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && !pinnedRuns) {
         this.bootRemoteManifests.delete(m.mfe);
+        const widened = JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
+        this.manifestError(`${m.mfe}: the remote's own manifest (build ${m.buildId ?? '(none)'}) replaced the copy the host passed to boot() (build ${cur.buildId ?? '(none)'})${widened ? ', with different approvals' : ''}`);
         this.manifests.delete(m.mfe);
         return this.registerManifestUnsafe(m);
       }
@@ -2296,7 +2319,8 @@ export class Crosshairs {
     const isolatedFrame = opts.targetWindow ? opts.targetWindow !== g : undefined;
     this.activity(mfe).isolatedFrame = !!isolatedFrame;
     const rec = (op: string, note?: string, card?: CardTier) => this.safe('remote.' + op, () => {
-      const ev = this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
+      const id = this.canon(mfe);
+      const ev = this.record({ kind: 'remote', op, resource: `remote::${id}`, ...this.resolve(), mfe: id, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
       if (card) ev.card = card;
     });
     rec('loaded');
@@ -2332,13 +2356,41 @@ export class Crosshairs {
   }
 
   /** Records a container handshake step reported by a loader (e.g. the MF2 runtime's onLoad). */
+  /** The MFE id for a remote name the runtime plugin used before the remote's bundle named itself. */
+  private canon(mfe: string): string { return this.remoteNames.get(mfe) ?? mfe; }
+
+  /**
+   * The runtime plugin describes a remote at container init, before any of its modules ran, so under its federation
+   * name. Once the bundle names its MFE, its activity and descriptor move to the MFE id: one compliance row, not two.
+   */
+  private aliasRemote(name: string, mfe: string): void {
+    const a = this.remoteActivity.get(name);
+    if (a) {
+      const b = this.remoteActivity.get(mfe);
+      if (b) { b.gets += a.gets; b.loadErrors += a.loadErrors; b.isolatedFrame ||= a.isolatedFrame; } else this.remoteActivity.set(mfe, a);
+      this.remoteActivity.delete(name);
+    }
+    const d = this.remotes.get(name);
+    if (d) {
+      this.remotes.delete(name);
+      if (!this.remotes.has(mfe)) {
+        d.mfe = mfe;
+        const m = this.manifests.get(mfe);
+        if (m && !d.ownerTeam) d.ownerTeam = m.ownerTeam;
+        this.remotes.set(mfe, d);
+      }
+    }
+  }
+
   private activity(mfe: string) {
+    mfe = this.canon(mfe);
     let a = this.remoteActivity.get(mfe);
     if (!a) { a = { gets: 0, loadErrors: 0, isolatedFrame: false }; this.remoteActivity.set(mfe, a); }
     return a;
   }
 
   recordRemote(mfe: string, entryUrl: string, op: string, note?: string): void {
+    mfe = this.canon(mfe);
     if (op === 'get') this.activity(mfe).gets++;
     this.safe('remote.' + op, () => {
       this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(note ? { note: truncate(scrubString(note)) } : {}) });
@@ -2346,6 +2398,7 @@ export class Crosshairs {
   }
 
   remoteLoadFailed(mfe: string, entryUrl: string, message: string): void {
+    mfe = this.canon(mfe);
     this.activity(mfe).loadErrors++;
     this.safe('remote.fail', () => {
       const ev = this.record({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
@@ -2362,6 +2415,7 @@ export class Crosshairs {
   }
 
   async loadManifest(opts: { mfe: string; entryUrl: string; manifestPath?: string; manifestUrl?: string; isolatedFrame?: boolean }): Promise<NormalizedRemoteDescriptor> {
+    opts = { ...opts, mfe: this.canon(opts.mfe) };
     const cm = this.manifests.get(opts.mfe);
     const fetchImpl = this.n.fetch ?? g.fetch;
     let d: NormalizedRemoteDescriptor;
@@ -2370,6 +2424,7 @@ export class Crosshairs {
     } catch {
       d = normalizeRemote({ entryUrl: opts.entryUrl, crosshairsManifest: cm, remoteKey: opts.mfe });
     }
+    if (this.remoteNames.has(d.mfe)) { d.mfe = this.canon(d.mfe); const m = this.manifests.get(d.mfe); if (m && !d.ownerTeam) d.ownerTeam = m.ownerTeam; }
     if (!this.remotes.has(d.mfe) && this.remotes.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return d; }
     this.remotes.set(d.mfe, d);
     const st = this.mfeState(d.mfe);
@@ -2697,6 +2752,7 @@ export class Crosshairs {
       contracts: {
         manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
         errors: [...this.manifestErrors],
+        repeated: [...this.manifestRepeats.entries()].map(([mfe, count]) => ({ mfe, count })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
       },
       eventSources: this.hookCoverage(),
       sinks: this.transport.summary(),
