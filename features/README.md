@@ -20,4 +20,4 @@ pnpm matrix --e2e    # also runs Playwright (needs Chromium and a sandbox build)
 pnpm matrix --no-run # rebuilds from the last results in .matrix/
 ```
 
-The walkthrough skill (`.claude/skills/feature-walkthrough`) goes through it with you one feature at a time.
+The `test-ids` skill (`.claude/skills/test-ids`) is the short version of the tagging rules for test writers. The walkthrough skill (`.claude/skills/feature-walkthrough`) goes through it with you one feature at a time.
