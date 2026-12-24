@@ -1,4 +1,5 @@
 import hostManifest from '../crosshairs.manifest.json';
+import type { CrosshairsManifest } from '@crosshairsjs/runtime';
 
 /**
  * Host shell bootstrap. Crosshairs boots here (pre-mount): before App is imported, before any remoteEntry.js
@@ -12,7 +13,7 @@ async function start() {
       env: __CROSSHAIRS_ENV__ === 'dev' ? 'dev' : 'sit',
       // Only the host's own manifest. Each remote's bundle registers its own manifest when the remote runs
       // (build plugin). remote-legacy has no build plugin and no manifest, so it is reported as 'manifest missing'.
-      manifests: [hostManifest],
+      manifests: [hostManifest as CrosshairsManifest],
       sinkUrl: '/__crosshairs',
       bridgeOrigins: [__SANDBOX_URLS__.frame],
       // Remote kill switch: polled once after boot; { disabled: true } restores every hook without a redeploy.

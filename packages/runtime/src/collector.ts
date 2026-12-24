@@ -175,6 +175,8 @@ export class Crosshairs {
   private detector = new Detector();
   private stamps = new Map<string, AttributionEntry>();
   private manifestErrors: string[] = [];
+  /** Remotes whose manifest in force was passed to boot() by the host; the remote's own bundle replaces it once. */
+  private bootRemoteManifests = new Set<string>();
   /** Module Federation name -> MFE id, from build stamps that carry it (first one wins). */
   private remoteNames = new Map<string, string>();
   /** buildIds seen per MFE from stamps, fn metadata, mounts and remote descriptors (canary registrations must match one). */
@@ -400,7 +402,15 @@ export class Crosshairs {
     const devSink = opts.sinkUrl ?? (env === 'dev' ? '/__crosshairs' : undefined);
     if (devSink) this.transport.register({ name: 'dev', url: devSink, optIn: true, approvedBy: env === 'uat' ? undefined : 'default-dev-sit-profile' });
     for (const sc of opts.sinks ?? []) this.transport.register(sc as SinkConfig);
-    for (const m of opts.manifests ?? []) this.registerManifest(m);
+    for (const m of opts.manifests ?? []) {
+      if (!this.registerManifest(m)) continue;
+      // A remote's manifest passed by the host (the 0.5.0 setup): accepted, but the remote's own bundle replaces it.
+      const id = typeof (m as any)?.mfe === 'string' ? (m as any).mfe : typeof (m as any)?.mfeId === 'string' ? (m as any).mfeId : null;
+      if (id && id !== 'host' && this.manifests.get(id)?.role !== 'host' && this.bootRemoteManifests.size < MAX_REGISTERED_MFES) this.bootRemoteManifests.add(id);
+    }
+    if (this.bootRemoteManifests.size && this.consoleOn) {
+      try { this.n.console.warn(`[crosshairs] boot() got remote manifests (${[...this.bootRemoteManifests].slice(0, 5).join(', ')}): each remote now registers its own manifest when it runs, and that copy replaces these. Pass only the host's own manifest.`); } catch { /* ignore */ }
+    }
     this.bootManifestsDone = true;
   }
 
@@ -768,6 +778,13 @@ export class Crosshairs {
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
+      }
+      // A host-passed copy of a remote's manifest gives way once to the remote's own: same team as the build stamp
+      // the remote's bundle noted, which is what the build plugin's registration sends first.
+      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam) {
+        this.bootRemoteManifests.delete(m.mfe);
+        this.manifests.delete(m.mfe);
+        return this.registerManifestUnsafe(m);
       }
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
       // MFE's contract or team, or opt itself into skew noop.

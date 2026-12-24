@@ -8,6 +8,7 @@ import { manifestModuleCode } from '../../build-plugin/src/index.js';
 
 const g = window as any;
 const cart = { mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', approved: { write: ['storage::local::cart:*'] } };
+const page = () => g.__CROSSHAIRS__;
 const manifests = (cx: any) => cx.registries().contracts.manifests.map((m: any) => m.mfe);
 const errors = (cx: any) => cx.registries().contracts.errors as string[];
 /** Runs the build plugin's virtual module the way a bundle would (it has no imports, only `export {}`). */
@@ -31,19 +32,36 @@ describe('feat-0022 the manifest a remote bundle registers', () => {
     expect(errors(cx)).toEqual([]);
   });
 
-  it('feat-0022:order feat-0010:order loaded before boot it is queued and boot registers it; again is one registration; a later build of a booted MFE is a canary', () => {
+  it('feat-0022:order feat-0010:order loaded before boot it is queued and boot registers it; again is one registration; a later build from a bundle is a canary', () => {
     runModule(cart);
     expect(Array.isArray(g.__CROSSHAIRS__)).toBe(true);
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     expect(manifests(cx)).toEqual(['cart']);
     runModule(cart); // the same remote loaded again
     expect(errors(cx)).toEqual([]);
-    cx.reset?.();
-    // The host booted b1 itself; the bundle of b2 notes its stamp first, so it registers as a canary and b1 stays.
-    const cx2: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ ...cart, buildId: 'b1' }] })!;
+    // A second build of the same remote on the page: it notes its stamp first, so it registers as a canary, b1 stays.
     runModule({ ...cart, buildId: 'b2' });
-    expect(errors(cx2).join('\n')).not.toMatch(/has not been seen on this page/);
-    expect(cx2.snapshot().mfes.cart.buildId).toBe('b1');
+    expect(errors(cx).join('\n')).not.toMatch(/has not been seen on this page/);
+    expect(cx.snapshot().mfes.cart.buildId).toBe('b1');
+  });
+
+  it('feat-0022:integration feat-0010:integration a remote manifest passed to boot() is accepted with a warning, and the remote\'s own copy replaces it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = { mfe: 'shell', ownerTeam: 'team-platform', role: 'host' as const };
+    const cx: any = boot({ env: 'sit', enabled: true, console: true, manifests: [host, { ...cart, buildId: 'b1', approved: { write: ['*'] } }] })!;
+    expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/boot\(\) got remote manifests \(cart\)/);
+    expect(manifests(cx)).toEqual(['cart', 'shell']);
+    // Code that is not the remote's bundle (no build stamp) still can't replace it.
+    expect(page().registerManifest({ ...cart, buildId: 'b1' })).toBe(false);
+    // The remote's own bundle (stamp first, same team) replaces the host's copy, even with another build.
+    runModule({ ...cart, buildId: 'b2' });
+    expect(cx.snapshot().mfes.cart.buildId).toBe('b2');
+    expect(cx.registries().contracts.manifests.find((m: any) => m.mfe === 'cart').write).toBe(1);
+    // The host's own manifest is never replaced this way.
+    runModule({ mfe: 'shell', ownerTeam: 'team-platform', buildId: 'x' });
+    expect(cx.registries().contracts.manifests.find((m: any) => m.mfe === 'shell').ownerTeam).toBe('team-platform');
+    expect(errors(cx).join('\n')).toMatch(/host's manifest is set at boot/);
+    warn.mockRestore();
   });
 
   it('feat-0022:fallback a killed page and a broken global never throw into the MFE', () => {
