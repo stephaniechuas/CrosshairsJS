@@ -126,6 +126,8 @@ function fmtIncident(inc: Incident): string {
 
 /** Saved by `prefix-baseline` and read by a bare `diff`. Covered by the .crosshairs/ gitignore; never read by report or dashboard. */
 export const BASELINE = 'prefix-baseline.json';
+/** How to get a fresh latest.json from the running app: the CLI can't take a snapshot from the browser itself. */
+const FLUSH_HINT = 'In the running app, open the browser console and run:  await window.__CROSSHAIRS__.flush()\n(The tab also flushes when you hide or close it.)';
 const provenance = (s: Snapshot) => `session ${s.envelope?.sessionId ?? '?'}, journey ${s.envelope?.journeyId ?? '?'}, seq ${s.seq}`;
 
 const HELP = `crosshairs <command>   (CrosshairsJS ${RUNTIME_VERSION}; offline, no network unless a command says so)
@@ -310,7 +312,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         // even if the dev middleware rewrites latest.json meanwhile. A byte copy also means an older schema still migrates.
         const tmp = `${target}.${process.pid}.tmp`;
         try { await copyFile(join(dir, 'latest.json'), tmp); }
-        catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir}. Reproduce the problem with Crosshairs on (the dev middleware writes latest.json when the tab is hidden or closed), then run prefix-baseline.`); return EXIT.notFound; }
+        catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir}. Reproduce the problem with Crosshairs on, then flush.\n${FLUSH_HINT}\nThen run prefix-baseline again.`); return EXIT.notFound; }
         let l: Awaited<ReturnType<typeof loadArtifact<Snapshot>>> = null;
         try {
           l = await loadArtifact<Snapshot>(tmp, 'latest').catch(() => null);
@@ -342,10 +344,12 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         const a = await loadArtifact<Snapshot>(baseFile, 'latest').catch(() => null);
         // Exit 2 for a file you named, 1 for a stored artifact that is missing or invalid, as everywhere else.
         if (!a) { io.err(`${arg ?? BASELINE} is not a valid snapshot.`); return arg ? EXIT.usage : EXIT.notFound; }
-        const b = await needLatest();
+        let b: LoadedSnapshot;
+        try { b = await needLatest(); }
+        catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir} to compare with the baseline. Repeat the steps in the app after the fix, then flush.\n${FLUSH_HINT}\nThen run diff again.`); return EXIT.notFound; }
         const ea = a.value.envelope; const eb = b.snap.envelope;
         if (ea && eb && ea.sessionId === eb.sessionId && ea.instance?.instanceId === eb.instance?.instanceId && a.value.seq === b.snap.seq) {
-          io.err(`latest.json is the same snapshot as the baseline (${provenance(b.snap)}). Reproduce the journey after the fix, let the tab flush, then run diff.`);
+          io.err(`latest.json is the same snapshot as the baseline (${provenance(b.snap)}). Repeat the steps in the app after the fix, then flush.\n${FLUSH_HINT}\nThen run diff again.`);
           return EXIT.notFound;
         }
         if (!ea || !eb) io.err('Warning: a snapshot has no envelope, so I cannot tell which session it came from.');

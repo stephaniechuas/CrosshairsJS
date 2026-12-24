@@ -46,6 +46,7 @@ describe('crosshairs prefix-baseline', () => {
     const r = await run('prefix-baseline');
     expect(r.code).toBe(1);
     expect(r.err).toMatch(/No latest\.json .* Reproduce the problem/);
+    expect(r.err).toContain('await window.__CROSSHAIRS__.flush()');
     expect(existsSync(join(dir, BASELINE))).toBe(false);
   });
   it('feat-0105:input an invalid latest.json: exit 1 like every other command, nothing written, no tmp file left', async () => {
@@ -140,8 +141,20 @@ describe('crosshairs diff with zero, one or two files', () => {
     latest(BEFORE); await run('prefix-baseline');
     const r = await run('diff');
     expect(r.code).toBe(1);
-    expect(r.err).toMatch(/same snapshot as the baseline .* Reproduce the journey after the fix/);
+    expect(r.err).toMatch(/same snapshot as the baseline .* Repeat the steps in the app after the fix, then flush/);
+    expect(r.err).toContain('await window.__CROSSHAIRS__.flush()');
     expect(r.out).toBe('');
+  });
+  it('feat-0106:fallback,order baseline saved but no latest.json yet: asks for a manual flush, with the exact console call', async () => {
+    latest(BEFORE); await run('prefix-baseline');
+    await run('reset', '--yes'); // latest.json gone, baseline kept
+    const r = await run('diff');
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/No latest\.json .* to compare with the baseline/);
+    expect(r.err).toContain('await window.__CROSSHAIRS__.flush()');
+    expect(r.out).toBe('');
+    const one = await run('diff', BEFORE);
+    expect(one.code).toBe(1); expect(one.err).toContain('await window.__CROSSHAIRS__.flush()');
   });
   it('feat-0106:input a different journey warns and still diffs', async () => {
     latest(variant(AFTER, (s) => { s.envelope.journeyId = 'browse'; }));

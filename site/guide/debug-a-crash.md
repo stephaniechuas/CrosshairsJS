@@ -99,14 +99,14 @@ The ticket names the owning team, the fix location, the evidence files, and a de
 
 	If you've already started the fix, stash your changes or check out the commit before the fix, repeat the steps in the app, run `prefix-baseline`, then come back.
 
-2. Rebuild with the fix, repeat the same steps in the app, and let the tab flush.
+2. Rebuild with the fix, repeat the same steps in the app, and flush from the browser console with `await window.__CROSSHAIRS__.flush()`. Hiding or closing the tab flushes too.
 3. Compare:
 
 	```sh
 	npx crosshairs diff
 	```
 
-	With no files, `diff` compares the baseline with `latest.json`. It checks for the baseline first and stops with a hint if there's none. It also stops when `latest.json` is still the snapshot you saved, because an empty diff then means the steps didn't run again, not that the fix worked. When the two snapshots come from different journeys, it warns and diffs anyway. Pass one file, `diff before.json`, to use that file as the baseline, or two files to compare any two snapshots.
+	With no files, `diff` compares the baseline with `latest.json`. It checks for the baseline first and stops with a hint if there's none. When there's no `latest.json`, it stops and gives you the flush call. It also stops, with the same call, when `latest.json` is still the snapshot you saved, because an empty diff then means the steps didn't run again, not that the fix worked. When the two snapshots come from different journeys, it warns and diffs anyway. Pass one file, `diff before.json`, to use that file as the baseline, or two files to compare any two snapshots.
 
 	`diff` lists findings in the first snapshot that it didn't see in the second under `notSeenInB`. A finding can be missing because no step ran that code path. Close the ticket in your tracker after you confirm the fix.
 

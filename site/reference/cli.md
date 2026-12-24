@@ -27,7 +27,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incidents, filtered. |
 | `journey <journeyId>` | Everything recorded under one journey, across sessions. |
 | `prefix-baseline [--force]` | Saves `latest.json` as `prefix-baseline.json` in `--dir`, before you fix something. Keeps an existing baseline unless `--force`. |
-| `diff [<baseline.json>] [<b.json>]` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. With no files: `prefix-baseline.json` against `latest.json`. With one file: that file against `latest.json`. Both forms print where each snapshot came from, stop when `latest.json` is the same snapshot as the baseline, and add `baseline` to the `--json` output. |
+| `diff [<baseline.json>] [<b.json>]` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. With no files: `prefix-baseline.json` against `latest.json`. With one file: that file against `latest.json`. Both forms print where each snapshot came from, stop and print the browser flush call when `latest.json` is missing or is the same snapshot as the baseline, and add `baseline` to the `--json` output. |
 | `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
 | `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. |
 | `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
