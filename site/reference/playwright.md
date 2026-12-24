@@ -15,7 +15,7 @@ test('checkout pays with a saved card', async ({ page }) => {
 Each test then:
 
 1. Adds an init script to the browser context, so in every page and popup, before any page script runs, Crosshairs is on in SIT and the session carries `runId`, `scenarioId`, `attempt` and `project` as correlation keys.
-2. Right before each `logout()` ends a session, keeps its snapshot (through the runtime's `onBeforeLogout` hook), so findings from before a logout are still gated. After the test, reads every open page (it flushes first, with a time limit), and runs `crosshairsGate` on each snapshot.
+2. Right before each `logout()` ends a session (through the runtime's `onBeforeLogout` hook), and when a page unloads, keeps the session's snapshot, so findings from before a logout or a navigation are still gated. After a logout it tags the new session again at once. After the test, reads every open page (it flushes first, with a time limit), and runs `crosshairsGate` on each snapshot.
 3. Fails a passing test that has findings (under `test.fail()` it only annotates them, so a finding can't stand in for the failure the test expects), and attaches `crosshairs-snapshot.json`, `crosshairs-artifacts.json` and `crosshairs-incident.json` when the test or the gate failed.
 
 ## Options

@@ -19,7 +19,8 @@ const S = 'checkout-pays-3f2a91c0';
 /** One recorded session. `clobber` makes checkout write cart's key (finding F); `prefs` makes cart write checkout's key (finding G). */
 function snap(o: { correlation?: Record<string, string>; clobber?: boolean; prefs?: boolean; build?: string }): Snapshot {
   localStorage.clear(); sessionStorage.clear();
-  const cx: any = boot({ env: 'sit', activate: true, console: false, manifests, ...(o.correlation ? { correlation: o.correlation } : {}) })!;
+  const cx: any = boot({ env: 'sit', activate: true, console: false, ...(o.correlation ? { correlation: o.correlation } : {}) })!;
+  for (const m of manifests) cx.registerManifest(m); // as each remote does when it runs
   const b = o.build ?? 'b1';
   cx.wrapFn(() => localStorage.setItem('cart:items', '[]'), meta('cart', 'save', `cart-${b}`))();
   cx.wrapFn(() => localStorage.setItem('co:step', '1'), meta('checkout', 'start', `checkout-${b}`))();

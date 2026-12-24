@@ -117,8 +117,8 @@ export interface CrosshairsTags {
   correlation: Record<string, string>;
   /** Set when `journeyFromScenario` is on. */
   journeyId: string | null;
-  /** Snapshots handed over right before each logout in this test (filled as the test runs; the gate reads them too). */
-  beforeLogout: Array<{ snapshot: unknown; incident: unknown; artifacts: unknown }>;
+  /** Snapshots handed over before a session ended in this test: right before a logout, or as a page unloaded. Filled as the test runs; the gate reads them too. */
+  beforeLogout: Array<{ reason: 'logout' | 'pagehide'; snapshot: unknown; incident: unknown; artifacts: unknown }>;
 }
 
 export function tagsFor(info: { titlePath: readonly string[]; annotations: ReadonlyArray<{ type: string; description?: string }>; retry: number; project: { name: string } }, o: ResolvedOptions, env: NodeJS.ProcessEnv = process.env): CrosshairsTags & { warning?: string } {
@@ -134,22 +134,33 @@ export function tagsFor(info: { titlePath: readonly string[]; annotations: Reado
  * correlation keys, so the first event of the session already carries them. If the collector is already there, it
  * calls it directly. Never throws.
  */
-export function initScript(a: { activate: boolean; correlation: Record<string, string>; journeyId: string | null }): void {
+export function initScript(a: { activate: boolean; correlation: Record<string, string>; journeyId: string | null; withArtifacts?: boolean }): void {
   try {
     const w = window as any;
     if (a.activate) w.__CROSSHAIRS_PLAYWRIGHT__ = true;
     if (a.journeyId) w.__CROSSHAIRS_JOURNEY__ = a.journeyId;
-    // Before each logout ends the session, hand its last snapshot to the fixture (it survives the page navigating away).
-    const keep = () => {
+    // Hand a session's last snapshot to the fixture before it ends: right before a logout rotates it, and when the
+    // document unloads (a navigation or a logout that races one). The binding survives the page navigating away.
+    const keep = (reason: 'logout' | 'pagehide') => {
       try {
         const c = w.__CROSSHAIRS__; const send = w.__crosshairsBeforeLogout__;
-        if (typeof send === 'function' && c && typeof c.snapshot === 'function') send({ snapshot: c.snapshot(), incident: c.incidentArtifact?.() ?? null, artifacts: c.exportArtifacts?.() ?? null });
+        if (!c || Array.isArray(c) || typeof c.snapshot !== 'function') return;
+        // The rotation right after a logout clears the keys and journey: tag the new session again.
+        if (reason === 'logout') Promise.resolve().then(() => { try { c.setCorrelation(a.correlation); if (a.journeyId) c.setJourney(a.journeyId); } catch { /* ignore */ } });
+        if (typeof send !== 'function') return;
+        const snapshot = c.snapshot();
+        if (!snapshot || typeof snapshot.envelope !== 'object') return;
+        send({ reason, snapshot, incident: c.incidentArtifact?.() ?? null, artifacts: a.withArtifacts === false ? null : c.exportArtifacts?.() ?? null });
       } catch { /* never break the logout */ }
     };
+    const onLogout = () => keep('logout');
+    // One listener per document, calling this script's latest `keep`.
+    w.__crosshairsKeep__ = keep;
+    if (!w.__crosshairsPagehide__) { try { w.addEventListener?.('pagehide', () => w.__crosshairsKeep__?.('pagehide')); w.__crosshairsPagehide__ = true; } catch { /* ignore */ } }
     const q = w.__CROSSHAIRS__;
-    const entries = [['setCorrelation', a.correlation], ['onBeforeLogout', keep]];
+    const entries = [['setCorrelation', a.correlation], ['onBeforeLogout', onLogout]];
     if (q === undefined) w.__CROSSHAIRS__ = entries;
     else if (Array.isArray(q)) q.push(...entries);
-    else if (q && typeof q.setCorrelation === 'function') { q.setCorrelation(a.correlation); q.onBeforeLogout?.(keep); }
+    else if (q && typeof q.setCorrelation === 'function') { q.setCorrelation(a.correlation); q.onBeforeLogout?.(onLogout); }
   } catch { /* never break the page */ }
 }

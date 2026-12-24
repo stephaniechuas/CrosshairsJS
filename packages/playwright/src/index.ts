@@ -33,9 +33,15 @@ export const test = base.extend<CrosshairsFixtures>({
     }
     const seen = new Set<Page>(context.pages());
     context.on('page', (p) => seen.add(p));
-    await context.exposeBinding('__crosshairsBeforeLogout__', (_source, read) => { if (clean.beforeLogout.length < 10) clean.beforeLogout.push(read); });
-    await context.addInitScript(initScript, { activate: true, correlation: clean.correlation, journeyId: clean.journeyId });
+    // Only the top frame of this test's pages may hand a snapshot over, and only a well-formed one.
+    let dropped = 0;
+    await context.exposeBinding('__crosshairsBeforeLogout__', (source, read: any) => {
+      if (!source.page || source.frame !== source.page.mainFrame() || !read || typeof read.snapshot?.envelope !== 'object') return;
+      if (clean.beforeLogout.length < 10) clean.beforeLogout.push(read); else dropped++;
+    });
+    await context.addInitScript(initScript, { activate: true, correlation: clean.correlation, journeyId: clean.journeyId, withArtifacts: o.attach !== 'never' });
     await use(clean);
+    if (dropped) o.warnings.push(`${dropped} more snapshot(s) were handed over than the 10 kept; their findings are in the sink, not gated here`);
     const open = [...seen].filter((p) => !p.isClosed());
     await crosshairsTeardown(open, seen.size - open.length, clean, o, testInfo);
   }, { auto: true }],

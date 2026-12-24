@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New opt-in package `@crosshairsjs/playwright`: a Playwright fixture that turns Crosshairs on in every page of a test, tags each session with `runId`, `scenarioId`, `attempt` and `project`, gates the test after it runs (`gate: 'fail' | 'report' | 'off'`), keeps the sessions a logout or an unload ends, and attaches the snapshot, artifacts and incident when a test fails.
+- `crosshairs report --scenario <id> [--run R]`: one test scenario across runs, with first-attempt and retry-only counts per finding. Kind `scenario` in `cli.schema.json`.
+- Runtime: `onBeforeLogout(fn)`, a hook that runs inside `logout()` right before the session ends.
+
 ## 0.5.0 (23 Dec 2026)
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.

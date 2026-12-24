@@ -21,6 +21,7 @@ const info = (o: Partial<{ titlePath: string[]; annotations: Array<{ type: strin
 const noCi = {} as NodeJS.ProcessEnv;
 const tags = (o = resolveOptions({}), i = info()) => { const { warning: _w, ...t } = tagsFor(i, o, { CROSSHAIRS_RUN_ID: 'run-42' }); return t; };
 const meta = (mfe: string, symbol: string): FnMeta => ({ mfe, file: `src/${symbol}.ts`, line: 3, symbol, ownerTeam: `team-${mfe}`, buildId: `${mfe}-b1`, sv: 1, pv: '0.5.0' });
+// Remote manifests: each remote registers its own when it runs, never the host.
 const manifests = [
   { mfe: 'cart', ownerTeam: 'team-cart', approved: { write: ['storage::local::cart:*'] } },
   { mfe: 'checkout', ownerTeam: 'team-checkout', approved: { write: ['storage::local::co:*'] } },
@@ -29,7 +30,8 @@ const manifests = [
 /** A real SIT session, tagged the way the fixture does it, with one unapproved write (a Yellow card) unless clean. */
 function session(clean = false) {
   if (w.__CROSSHAIRS_PLAYWRIGHT__ !== true) initScript({ activate: true, correlation: tags().correlation, journeyId: null });
-  const cx: any = boot({ env: 'sit', console: false, manifests })!;
+  const cx: any = boot({ env: 'sit', console: false })!;
+  for (const m of manifests) cx.registerManifest(m); // as each remote does when it runs
   cx.wrapFn(() => localStorage.setItem('cart:items', '[]'), meta('cart', 'save'))();
   if (!clean) cx.wrapFn(() => localStorage.setItem('cart:items', '[1]'), meta('checkout', 'reset'))();
   return cx;
@@ -80,13 +82,15 @@ describe('feat-0405 the fixture turns Crosshairs on and tags each session', () =
     expect(bad.warning).toMatch(/not a valid id/);
   });
 
-  it('feat-0405:order a collector already running is tagged directly; after a logout clears the keys, teardown tags the new session again', async () => {
+  it('feat-0405:order a collector already running is tagged directly; after a logout the new session is tagged again, and teardown fixes keys that page code changed', async () => {
     const cx = session(true);
     const t = tags();
     initScript({ activate: true, correlation: t.correlation, journeyId: null }); // e.g. a page that booted before the script was added
     expect(cx.envelope().correlation.scenarioId).toBe(t.scenarioId);
     await cx.logout({ maxWaitMs: 0 });
-    expect(cx.envelope().correlation).toBeUndefined();
+    await Promise.resolve();
+    expect(cx.envelope().correlation.scenarioId).toBe(t.scenarioId);
+    cx.setCorrelation({ scenarioId: 'changed-by-page' });
     const read = await readInPage({ correlation: t.correlation, journeyId: null, ms: 50, withArtifacts: false });
     expect(read!.snapshot.envelope.correlation!.scenarioId).toBe(t.scenarioId);
     // A queue that MFEs already started is appended to, not replaced.
@@ -168,6 +172,31 @@ describe('feat-0406 the gate runs after each test', () => {
     expect(i.attached.map((a) => a.name)).toContain('crosshairs-snapshot-before-logout-1.json');
     expect(notes(i, 'crosshairs-warning')).toEqual([]);
     delete w.__crosshairsBeforeLogout__;
+  });
+
+  it('feat-0405:order feat-0503:order after a logout the new session is tagged again at once, and a page unloading hands its snapshot over as an earlier page', async () => {
+    const t = tags(resolveOptions({ journeyFromScenario: true }));
+    w.__crosshairsBeforeLogout__ = (r: any) => t.beforeLogout.push(JSON.parse(JSON.stringify(r)));
+    initScript({ activate: true, correlation: t.correlation, journeyId: t.journeyId });
+    const cx = session();
+    await cx.logout({ maxWaitMs: 0 });
+    await Promise.resolve();
+    expect(cx.envelope()).toMatchObject({ journeyId: t.scenarioId, correlation: t.correlation });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(t.beforeLogout.map((r) => r.reason)).toEqual(['logout', 'pagehide']);
+    const i = testInfo('failed');
+    await crosshairsTeardown([], 0, t, resolveOptions({}), i);
+    expect(i.attached.map((a) => a.name)).toContain('crosshairs-snapshot-before-logout-1.json');
+    expect(i.attached.map((a) => a.name)).toContain('crosshairs-snapshot-earlier-page-1.json');
+    delete w.__crosshairsBeforeLogout__;
+  });
+
+  it('feat-0406:input a malformed hand-over is skipped, never a second error', async () => {
+    const t = { ...tags(), beforeLogout: [{ reason: 'logout', snapshot: undefined }, { reason: 'logout', snapshot: { envelope: {}, health: { latest: { droppedEvents: null } } } }] as any };
+    const i = testInfo('failed');
+    const r = await crosshairsTeardown([], 0, t, resolveOptions({}), i);
+    expect(r.threw).toBe(false);
+    expect(notes(i, 'crosshairs-warning').join()).toMatch(/could not gate before logout 1/);
   });
 
   it('feat-0406:fallback without the hand-over (no fixture binding), a logout during the test is warned about', async () => {
@@ -271,10 +300,13 @@ describe('feat-0503 evidence attached to the test report', () => {
     expect(JSON.parse(retry.attached[0].body).envelope.correlation.attempt).toBe('1');
   });
 
-  it('feat-0503:integration two pages are each attached with a page suffix and named in the gate failure', async () => {
+  it('feat-0503:integration two pages are each attached with a page suffix; the same finding in both is one failure', async () => {
     session();
     const i = testInfo();
-    await expect(crosshairsTeardown([page(), page('http://localhost:4100/#/popup')], 0, tags(), resolveOptions({}), i)).rejects.toThrow(/\(page 2: http:\/\/localhost:4100\/#\/popup\)/);
+    let err: any;
+    try { await crosshairsTeardown([page(), page('http://localhost:4100/#/popup')], 0, tags(), resolveOptions({}), i); } catch (e) { err = e; }
+    expect(err.crosshairsFailures).toHaveLength(1);
+    expect(err.crosshairsFailures[0]).toMatch(/\(page 1: http:\/\/localhost:4100\/#\/cart\)/);
     expect(i.attached.map((a) => a.name)).toContain('crosshairs-snapshot-page2.json');
   });
 });
@@ -311,12 +343,13 @@ describe('feat-0409 journey from scenario', () => {
     expect(t.journeyId).toBe(scenarioIdFor(info().titlePath).id);
   });
 
-  it('feat-0409:order the journey is set before boot, and set again at teardown after a logout cleared it', async () => {
+  it('feat-0409:order the journey is set before boot, and set again right after a logout clears it', async () => {
     const t = tags(resolveOptions({ journeyFromScenario: true }));
     initScript({ activate: true, correlation: t.correlation, journeyId: t.journeyId });
     const cx = session(true);
     await cx.logout({ maxWaitMs: 0 });
-    expect(cx.envelope().journeyId).toMatch(/^auto-/);
+    await Promise.resolve();
+    expect(cx.envelope().journeyId).toBe(t.scenarioId);
     const read = await readInPage({ correlation: t.correlation, journeyId: t.journeyId, ms: 50, withArtifacts: false });
     expect(read!.snapshot.envelope.journeyId).toBe(t.scenarioId);
   });

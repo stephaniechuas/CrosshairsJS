@@ -45,7 +45,11 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
     } catch (e: any) { reads.push({ url, read: null, error: String(e?.message ?? e).split('\n')[0].slice(0, 120) }); }
   }
   // Sessions a logout ended during the test: gated and attached like a page, after the open pages.
-  (tags.beforeLogout as Read[]).forEach((read, i) => reads.push({ url: `before logout ${i + 1}`, read }));
+  let nLogout = 0; let nUnload = 0;
+  for (const read of tags.beforeLogout as Array<Read & { reason?: string }>) {
+    if (typeof read?.snapshot?.envelope !== 'object') continue;
+    reads.push({ url: read.reason === 'pagehide' ? `earlier page ${++nUnload}` : `before logout ${++nLogout}`, read });
+  }
   const withRuntime = reads.filter((r) => r.read);
   const note = (type: string, description: string) => info.annotations.push({ type, description });
   for (const w of o.warnings) note('crosshairs-warning', w);
@@ -53,11 +57,17 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
   const failures: string[] = [];
   let findings = 0;
   if (o.gate !== 'off' && info.status !== 'skipped') {
+    const seenFp = new Set<string>(); // the same finding in several documents is one failure
     withRuntime.forEach((r, i) => {
-      const g = crosshairsGate(r.read!.snapshot, o.gateOptions);
-      findings += g.findings.length;
-      const at = r.url.startsWith('before logout') ? ` (${r.url})` : withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
-      for (const f of g.failures) failures.push(`${f}${at}`);
+      let g: ReturnType<typeof crosshairsGate>;
+      try { g = crosshairsGate(r.read!.snapshot, o.gateOptions); } catch (e: any) { note('crosshairs-warning', `could not gate ${r.url}: ${String(e?.message ?? e).slice(0, 80)}`); return; }
+      const at = /^(before logout|earlier page)/.test(r.url) ? ` (${r.url})` : withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
+      g.failures.forEach((f) => {
+        const fp = g.findings.find((x) => f.includes(`(${x.fingerprint ?? 'no fingerprint'})`))?.fingerprint;
+        if (fp && seenFp.has(fp)) return;
+        if (fp) { seenFp.add(fp); findings++; }
+        failures.push(`${f}${at}`);
+      });
     });
   }
   if (!withRuntime.length && info.status !== 'skipped') {
@@ -78,7 +88,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
   if (o.attach === 'always' || (o.attach === 'on-failure' && (testFailed || gateFailed || failures.length > 0))) {
     if (closedEarly > 0) note('crosshairs-warning', `${closedEarly} page(s) closed before Crosshairs could read them; their evidence is in the sink if they flushed`);
     for (const [i, r] of withRuntime.entries()) {
-      const sfx = r.url.startsWith('before logout') ? `-before-logout-${r.url.slice(14)}` : withRuntime.length > 1 ? `-page${i + 1}` : '';
+      const sfx = /^(before logout|earlier page)/.test(r.url) ? `-${r.url.replace(/ /g, '-')}` : withRuntime.length > 1 ? `-page${i + 1}` : '';
       await attachCapped(info, `crosshairs-snapshot${sfx}.json`, serializeArtifact(r.read!.snapshot), o.maxAttachmentBytes);
       if (r.read!.incident) await attachCapped(info, `crosshairs-incident${sfx}.json`, serializeArtifact(r.read!.incident), o.maxAttachmentBytes);
       if (r.read!.artifacts) await attachCapped(info, `crosshairs-artifacts${sfx}.json`, JSON.stringify(r.read!.artifacts, null, 2), o.maxAttachmentBytes);
