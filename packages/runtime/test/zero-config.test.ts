@@ -158,3 +158,41 @@ describe('feat-0022 a remote registers only when it runs', () => {
     expect(manifests(cx)).toEqual(['cart', 'host']);
   });
 });
+
+describe('Stage 4 re-audit fixes', () => {
+  it('feat-0023:integration with no mfeNames map, a remote described at container init and named later by its bundle is one compliance row, not a false unstamped one', async () => {
+    g.fetch = vi.fn(async () => new Response('', { status: 404 }));
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const p = crosshairsFederationPlugin();
+    const container = { init() {}, get: async () => () => ({}) };
+    await p.initContainer({ remoteInfo: { name: 'remote_cart', entry: 'https://cdn.test/cart/remoteEntry.js' }, remoteEntryExports: container, shareScope: {} });
+    runModule(cart, 'remote_cart');
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', sv: 1, pv: '0.5.0' });
+    await container.get('./mount');
+    const rows = cx.compliance();
+    expect(rows.map((r: any) => r.mfe)).toEqual(['cart']);
+    expect(rows[0]).toMatchObject({ stamp: 'stamped', manifest: 'present' });
+    expect(cx.snapshot().remotes.find((r: any) => r.mfe === 'cart').ownerTeam).toBe('team-cart');
+  });
+
+  it('feat-0023:input a federation name cannot map to the host or to an MFE that already has one, and the first claim wins', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ mfe: 'shell', ownerTeam: 'team-platform', role: 'host' }] })!;
+    cx.registerStamp({ mfe: 'shell', ownerTeam: 'team-platform', buildId: 'h', sv: 1, federationName: 'remote_x' }, true);
+    expect(cx.remoteMfe('remote_x')).toBeNull();
+    runModule(cart, 'remote_cart');
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b1', sv: 1, federationName: 'remote_cart_2' }, true);
+    expect(cx.remoteMfe('remote_cart_2')).toBeNull();
+  });
+
+  it('feat-0022:order feat-0010:order replacing a host-passed copy is recorded; when the pinned build itself runs, another build is a canary', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ ...cart, buildId: 'b1' }] })!;
+    runModule({ ...cart, buildId: 'b2', approved: { write: ['storage::local::cart:*', 'win::__X__'] } });
+    expect(errors(cx).join('\n')).toMatch(/remote's own manifest \(build b2\) replaced the copy the host passed to boot\(\) \(build b1\), with different approvals/);
+    cx.reset?.();
+    const cx2: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ ...cart, buildId: 'b1' }] })!;
+    runModule({ ...cart, buildId: 'b1' }); // the pinned build runs: identical, nothing happens
+    runModule({ ...cart, buildId: 'b2' }); // a second build on the same page
+    expect(cx2.snapshot().mfes.cart.buildId).toBe('b1');
+    expect(errors(cx2).join('\n')).not.toMatch(/replaced the copy/);
+  });
+});

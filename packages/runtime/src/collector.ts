@@ -689,8 +689,13 @@ export class Crosshairs {
         : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
       this.noteBuild(st.mfe, st.buildId);
       // The bundle's federation name (sent by the build plugin with its manifest): one MFE per name, first one wins.
+      // One name per MFE and one MFE per name; never the host's id.
       const fn = (st as { federationName?: unknown }).federationName;
-      if (typeof fn === 'string' && /^[A-Za-z0-9@/._-]{1,80}$/.test(fn) && !this.remoteNames.has(fn) && this.remoteNames.size < MAX_REGISTERED_MFES) this.remoteNames.set(fn, st.mfe);
+      if (typeof fn === 'string' && /^[A-Za-z0-9@/._-]{1,80}$/.test(fn) && fn !== st.mfe && !this.remoteNames.has(fn) && this.remoteNames.size < MAX_REGISTERED_MFES
+        && ![...this.remoteNames.values()].includes(st.mfe) && st.mfe !== 'host' && this.manifests.get(st.mfe)?.role !== 'host') {
+        this.remoteNames.set(fn, st.mfe);
+        this.aliasRemote(fn, st.mfe);
+      }
       const e = this.stamps.get(st.mfe);
       // Two different builds of one MFE in the same page (split or aliased singleton chunks): dualInstance.
       if (e && typeof st.buildId === 'string' && e.buildId && st.buildId.slice(0, 80) !== e.buildId && !this.dualInstanceMfes.has(st.mfe)) {
@@ -781,8 +786,12 @@ export class Crosshairs {
       }
       // A host-passed copy of a remote's manifest gives way once to the remote's own: same team as the build stamp
       // the remote's bundle noted, which is what the build plugin's registration sends first.
-      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam) {
+      // If the pinned build itself is on the page (its stamp was seen), another build is a canary, not a replacement.
+      const pinnedRuns = !!cur?.buildId && cur.buildId !== m.buildId && !!this.seenBuilds.get(m.mfe)?.has(cur.buildId);
+      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && !pinnedRuns) {
         this.bootRemoteManifests.delete(m.mfe);
+        const widened = JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
+        this.manifestError(`${m.mfe}: the remote's own manifest (build ${m.buildId ?? '(none)'}) replaced the copy the host passed to boot() (build ${cur.buildId ?? '(none)'})${widened ? ', with different approvals' : ''}`);
         this.manifests.delete(m.mfe);
         return this.registerManifestUnsafe(m);
       }
@@ -2280,7 +2289,8 @@ export class Crosshairs {
     const isolatedFrame = opts.targetWindow ? opts.targetWindow !== g : undefined;
     this.activity(mfe).isolatedFrame = !!isolatedFrame;
     const rec = (op: string, note?: string, card?: CardTier) => this.safe('remote.' + op, () => {
-      const ev = this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
+      const id = this.canon(mfe);
+      const ev = this.record({ kind: 'remote', op, resource: `remote::${id}`, ...this.resolve(), mfe: id, entryUrl, ...(opts.manifestUrl ? { manifestUrl: opts.manifestUrl } : {}), ...(isolatedFrame !== undefined ? { isolatedFrame } : {}), ...(note ? { note: truncate(scrubString(note)) } : {}) });
       if (card) ev.card = card;
     });
     rec('loaded');
@@ -2316,13 +2326,41 @@ export class Crosshairs {
   }
 
   /** Records a container handshake step reported by a loader (e.g. the MF2 runtime's onLoad). */
+  /** The MFE id for a remote name the runtime plugin used before the remote's bundle named itself. */
+  private canon(mfe: string): string { return this.remoteNames.get(mfe) ?? mfe; }
+
+  /**
+   * The runtime plugin describes a remote at container init, before any of its modules ran, so under its federation
+   * name. Once the bundle names its MFE, its activity and descriptor move to the MFE id: one compliance row, not two.
+   */
+  private aliasRemote(name: string, mfe: string): void {
+    const a = this.remoteActivity.get(name);
+    if (a) {
+      const b = this.remoteActivity.get(mfe);
+      if (b) { b.gets += a.gets; b.loadErrors += a.loadErrors; b.isolatedFrame ||= a.isolatedFrame; } else this.remoteActivity.set(mfe, a);
+      this.remoteActivity.delete(name);
+    }
+    const d = this.remotes.get(name);
+    if (d) {
+      this.remotes.delete(name);
+      if (!this.remotes.has(mfe)) {
+        d.mfe = mfe;
+        const m = this.manifests.get(mfe);
+        if (m && !d.ownerTeam) d.ownerTeam = m.ownerTeam;
+        this.remotes.set(mfe, d);
+      }
+    }
+  }
+
   private activity(mfe: string) {
+    mfe = this.canon(mfe);
     let a = this.remoteActivity.get(mfe);
     if (!a) { a = { gets: 0, loadErrors: 0, isolatedFrame: false }; this.remoteActivity.set(mfe, a); }
     return a;
   }
 
   recordRemote(mfe: string, entryUrl: string, op: string, note?: string): void {
+    mfe = this.canon(mfe);
     if (op === 'get') this.activity(mfe).gets++;
     this.safe('remote.' + op, () => {
       this.record({ kind: 'remote', op, resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, ...(note ? { note: truncate(scrubString(note)) } : {}) });
@@ -2330,6 +2368,7 @@ export class Crosshairs {
   }
 
   remoteLoadFailed(mfe: string, entryUrl: string, message: string): void {
+    mfe = this.canon(mfe);
     this.activity(mfe).loadErrors++;
     this.safe('remote.fail', () => {
       const ev = this.record({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
@@ -2346,6 +2385,7 @@ export class Crosshairs {
   }
 
   async loadManifest(opts: { mfe: string; entryUrl: string; manifestPath?: string; manifestUrl?: string; isolatedFrame?: boolean }): Promise<NormalizedRemoteDescriptor> {
+    opts = { ...opts, mfe: this.canon(opts.mfe) };
     const cm = this.manifests.get(opts.mfe);
     const fetchImpl = this.n.fetch ?? g.fetch;
     let d: NormalizedRemoteDescriptor;
@@ -2354,6 +2394,7 @@ export class Crosshairs {
     } catch {
       d = normalizeRemote({ entryUrl: opts.entryUrl, crosshairsManifest: cm, remoteKey: opts.mfe });
     }
+    if (this.remoteNames.has(d.mfe)) { d.mfe = this.canon(d.mfe); const m = this.manifests.get(d.mfe); if (m && !d.ownerTeam) d.ownerTeam = m.ownerTeam; }
     if (!this.remotes.has(d.mfe) && this.remotes.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return d; }
     this.remotes.set(d.mfe, d);
     const st = this.mfeState(d.mfe);

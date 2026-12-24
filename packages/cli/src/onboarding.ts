@@ -31,7 +31,7 @@ export function pluginSnippet(mfe: string, team: string): string {
     `  plugins: [pluginCrosshairs({ mfe: '${mfe}', ownerTeam: '${team}', buildId: process.env.BUILD_ID ?? 'local', env: 'sit' })],`,
     `});`,
     `// webpack: plugins: [crosshairsWebpack({ mfe: '${mfe}', ownerTeam: '${team}', buildId })] from '@crosshairsjs/build-plugin'`,
-    `// Ship crosshairs.manifest.json next to remoteEntry.js; build with ENABLE_CROSSHAIRS=true for dev/SIT only.`,
+    `// The plugin reads crosshairs.manifest.json, registers it from the bundle and copies it next to remoteEntry.js; build with ENABLE_CROSSHAIRS=true for dev/SIT only.`,
   ].join('\n');
 }
 

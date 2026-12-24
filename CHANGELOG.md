@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Zero-config build plugin: `mfe` and `ownerTeam` come from `crosshairs.manifest.json` when left out, `buildId` from the CI commit or `git rev-parse`. One line per build says what it found.
+- A remote's bundle registers its own stamp and manifest before the remote's code runs, and the plugin copies the manifest next to `remoteEntry.js` (`registerManifest`, `emitManifest`, both on).
+- The host lists only its own manifest in `boot()`. A remote manifest passed there still works, with one console warning, and the remote's own copy replaces it when the remote runs.
+- `crosshairsFederationPlugin()` names each remote from the federation name its bundle declares, so `mfeNames` is optional. On an Rsbuild host the plugin is added for you (`federationPlugin`), and `rsbuild dev` serves the dev sink (`devSink`).
+
 ## 0.5.0 (23 Dec 2026)
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.
