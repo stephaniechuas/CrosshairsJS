@@ -9,7 +9,8 @@
     "test:unit": "vitest run",
     "sandbox:build": "pnpm --filter mf-sandbox run build",
     "sandbox:test": "pnpm --filter mf-sandbox run test",
-    "test": "pnpm build && pnpm test:unit && pnpm sandbox:build && pnpm sandbox:test"
+    "test": "pnpm build && pnpm test:unit && pnpm sandbox:build && pnpm sandbox:test",
+    "matrix": "node scripts/matrix.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

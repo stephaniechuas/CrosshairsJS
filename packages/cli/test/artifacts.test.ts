@@ -10,7 +10,7 @@ import { main } from '../src/index.js';
 
 const run = async (args: string[]) => { const out: string[] = []; const err: string[] = []; const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s) }); return { code, out: out.join('\n'), err: err.join('\n') }; };
 
-it('filters, orders and caps artifacts; --json validates against artifact.schema.json', async () => {
+it('feat-0501:happy,input filters, orders and caps artifacts; --json validates against artifact.schema.json', async () => {
   const cx = boot({ env: 'sit', enabled: true, console: false, manifests: [{ mfe: 'a', ownerTeam: 'ta' }, { mfe: 'b', ownerTeam: 'tb' }] })!;
   const meta = (mfe: string, s: string) => ({ mfe, file: `src/${s}.ts`, line: 3, symbol: s, buildId: `${mfe}-1` });
   for (let i = 0; i < 4; i++) cx.wrapFn(() => localStorage.setItem(`k${i}`, 'secret-value-xyz'), meta('a', `w${i}`))();

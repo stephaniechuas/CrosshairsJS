@@ -3,7 +3,7 @@ import { test, expect, snapshot, gotoRoute, crosshairsAfterEach } from '../suppo
 test.afterEach(crosshairsAfterEach);
 
 test.describe('network jitter with page.route', () => {
-  test('delayed remoteEntry.js reorders remote loads; attribution and ordering stay consistent', async ({ page }) => {
+  test('feat-0004:order delayed remoteEntry.js reorders remote loads; attribution and ordering stay consistent', async ({ page }) => {
     await page.route('**/localhost:4101/remoteEntry.js', async (route) => {
       await new Promise((r) => setTimeout(r, 1_500));
       await route.continue();
@@ -17,7 +17,7 @@ test.describe('network jitter with page.route', () => {
     expect(s.trail.filter((e) => e.kind === 'remote').every((e) => /\/(remoteEntry\.js|mf-manifest\.json)$/.test(e.entryUrl ?? ''))).toBe(true);
   });
 
-  test('MF1 and MF2 remotes normalize by manifest shape; 404 and unrecognized JSON resolve to none', async ({ page, pageErrors }) => {
+  test('feat-0010:integration,fallback MF1 and MF2 remotes normalize by manifest shape; 404 and unrecognized JSON resolve to none', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'both');
     const s = await snapshot(page);
     const byMfe = Object.fromEntries(s.remotes.map((r) => [r.mfe, r]));
@@ -41,7 +41,7 @@ test.describe('network jitter with page.route', () => {
     }
   });
 
-  test('a missing MF2 manifest is recorded as a remote load error, not an uncaught exception', async ({ page, pageErrors }) => {
+  test('feat-0010:fallback a missing MF2 manifest is recorded as a remote load error, not an uncaught exception', async ({ page, pageErrors }) => {
     await page.route('**/mf-manifest.json', (r) => r.fulfill({ status: 404, body: 'gone' }));
     await page.goto('/');
     await page.evaluate(() => { location.hash = '#/wishlist'; });
@@ -51,7 +51,7 @@ test.describe('network jitter with page.route', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('P0-5: uninstrumented native async/await crossing MFE boundaries reports unknown, never a guess', async ({ page }) => {
+  test('feat-0004:fallback P0-5: uninstrumented native async/await crossing MFE boundaries reports unknown, never a guess', async ({ page }) => {
     await page.route('**/api/prefs', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"currency":"SGD"}' }));
     await gotoRoute(page, 'react');
     await page.getByTestId('rr-sync').click();
@@ -61,7 +61,7 @@ test.describe('network jitter with page.route', () => {
     expect((await snapshot(page)).coverage.asyncContext).toBe('partial');
   });
 
-  test('async-parent inheritance through timers is reported as inherited', async ({ page }) => {
+  test('feat-0004:happy async-parent inheritance through timers is reported as inherited', async ({ page }) => {
     await gotoRoute(page, 'react');
     await page.getByTestId('rr-warm-cache').click(); // caches.open(...).then(...) runs inside the click's fnMeta frame
     await expect(page.locator('body')).toHaveAttribute('data-cache-warm', '1');

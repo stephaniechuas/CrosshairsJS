@@ -5,7 +5,7 @@ import { test, expect, snapshot, gotoRoute, crosshairsAfterEach, ARTIFACT_DIR, v
 test.afterEach(crosshairsAfterEach);
 
 test.describe('0.5.0: identity, health and registries in Chromium', () => {
-  test('every snapshot carries the envelope and start/latest health; all four MFEs are stamped by plugin 0.5.0', async ({ page }) => {
+  test('feat-0012:happy feat-0013:happy feat-0205:happy every snapshot carries the envelope and start/latest health; all four MFEs are stamped by plugin 0.5.0', async ({ page }) => {
     await gotoRoute(page, 'both');
     const s = await snapshot(page);
     expect(s.schemaVersion).toBe(2);
@@ -19,7 +19,7 @@ test.describe('0.5.0: identity, health and registries in Chromium', () => {
     expect(s.detected.map((d) => d.name)).toEqual(expect.arrayContaining(['zone.js', 'module-federation-runtime']));
   });
 
-  test('a remote that skipped the build plugin is a compliance finding, and its writes are unknown with cause untagged-mfe', async ({ page }) => {
+  test('feat-0205:happy a remote that skipped the build plugin is a compliance finding, and its writes are unknown with cause untagged-mfe', async ({ page }) => {
     await gotoRoute(page, 'home');
     await page.evaluate(() => { location.hash = '#/legacy'; });
     await expect(page.getByTestId('lg-banner')).toBeVisible();
@@ -31,7 +31,7 @@ test.describe('0.5.0: identity, health and registries in Chromium', () => {
     expect(w).toMatchObject({ mfe: null, attributionConfidence: 'unknown', unknownCause: 'untagged-mfe' });
   });
 
-  test('console health summary at session start, opt-in in SIT (?crosshairs-console=1)', async ({ page }) => {
+  test('feat-0013:happy console health summary at session start, opt-in in SIT (?crosshairs-console=1)', async ({ page }) => {
     const lines: string[] = [];
     page.on('console', (m) => lines.push(m.text()));
     await page.goto('/?crosshairs-console=1');
@@ -43,7 +43,7 @@ test.describe('0.5.0: identity, health and registries in Chromium', () => {
     expect(lines.slice(n).some((l) => l.startsWith('[crosshairs] session start'))).toBe(false); // off by default in SIT
   });
 
-  test('crosshairs:v1 bridge accepts wire v1 and v2 frames, counts the rest', async ({ page }) => {
+  test('feat-0019:input crosshairs:v1 bridge accepts wire v1 and v2 frames, counts the rest', async ({ page }) => {
     await gotoRoute(page, 'home');
     await page.getByTestId('host-open-frames').click();
     await expect.poll(async () => ((await snapshot(page)).registries as any).bridge.accepted).toBeGreaterThanOrEqual(3);
@@ -56,7 +56,7 @@ test.describe('0.5.0: identity, health and registries in Chromium', () => {
 });
 
 test.describe('0.5.0: flush lifecycle, logout and kill switch', () => {
-  test('logout drains first, then rotates the session and clears its context', async ({ page }) => {
+  test('feat-0403:order logout drains first, then rotates the session and clears its context', async ({ page }) => {
     const flushes: string[] = [];
     page.on('request', (r) => { if (r.url().endsWith('/__crosshairs/flush')) flushes.push(r.url()); });
     await gotoRoute(page, 'react');
@@ -70,7 +70,7 @@ test.describe('0.5.0: flush lifecycle, logout and kill switch', () => {
     expect(await page.evaluate(() => JSON.parse(sessionStorage.getItem('crosshairs:session')!).sessionId)).toBe(s.envelope.sessionId);
   });
 
-  test('route changes flush to the dev middleware, which keeps per-session history', async ({ page }) => {
+  test('feat-0403:happy feat-0015:happy route changes flush to the dev middleware, which keeps per-session history', async ({ page }) => {
     await gotoRoute(page, 'react');
     const sid = (await snapshot(page)).envelope.sessionId;
     await gotoRoute(page, 'wishlist');
@@ -81,7 +81,7 @@ test.describe('0.5.0: flush lifecycle, logout and kill switch', () => {
     expect(flushes.byReason.route).toBeGreaterThan(0);
   });
 
-  test('pagehide: the end-of-session health report reaches the sink by beacon', async ({ page }) => {
+  test('feat-0403:order pagehide: the end-of-session health report reaches the sink by beacon', async ({ page }) => {
     await gotoRoute(page, 'react');
     const s = await snapshot(page);
     await page.goto('about:blank');
@@ -94,13 +94,13 @@ test.describe('0.5.0: flush lifecycle, logout and kill switch', () => {
     }, { timeout: 5000 }).toBe('end');
   });
 
-  test('kill switch in localStorage: nothing installs, the app works', async ({ page }) => {
+  test('feat-0009:happy kill switch in localStorage: nothing installs, the app works', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('crosshairs:kill', '1'));
     await gotoRoute(page, 'both');
     expect(await page.evaluate(() => ({ cx: typeof (window as any).__CROSSHAIRS__, native: Function.prototype.toString.call(Storage.prototype.setItem).includes('[native code]') }))).toEqual({ cx: 'undefined', native: true });
   });
 
-  test('remote kill flag: disables at runtime without a redeploy, status says why', async ({ page }) => {
+  test('feat-0009:happy remote kill flag: disables at runtime without a redeploy, status says why', async ({ page }) => {
     await page.route('**/crosshairs-flag.json', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ disabled: true, reason: 'release 42 rollback' }) }));
     await page.goto('/');
     await expect.poll(() => page.evaluate(() => (window as any).__CROSSHAIRS__?.status().bootStatus)).toBe('killed');
@@ -111,7 +111,7 @@ test.describe('0.5.0: flush lifecycle, logout and kill switch', () => {
   });
 });
 
-test('budgets are measured in the browser and stay inside the configured numbers', async ({ page }) => {
+test('feat-0013:happy budgets are measured in the browser and stay inside the configured numbers', async ({ page }) => {
   await gotoRoute(page, 'both');
   for (let i = 0; i < 5; i++) { await page.getByTestId('rr-save-prefs').click(); }
   const h = (await snapshot(page)).health.latest;

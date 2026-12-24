@@ -3,7 +3,7 @@ import { test, expect, snapshot, gotoRoute, crosshairsAfterEach } from '../suppo
 test.afterEach(crosshairsAfterEach);
 
 test.describe('P0-2 instrumentation transparency', () => {
-  test('hooked members keep their exact descriptors, names, lengths and return values', async ({ page }) => {
+  test('feat-0002:happy hooked members keep their exact descriptors, names, lengths and return values', async ({ page }) => {
     await gotoRoute(page, 'react');
     const diff = await page.evaluate(() => {
       // A same-origin iframe created now has pristine, never-hooked prototypes to compare against.
@@ -38,7 +38,7 @@ test.describe('P0-2 instrumentation transparency', () => {
     expect(diff).toEqual([]);
   });
 
-  test('collector exceptions are contained: app keeps working, error recorded, nothing reaches the page', async ({ page, pageErrors }) => {
+  test('feat-0002:fallback collector exceptions are contained: app keeps working, error recorded, nothing reaches the page', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'react');
     await page.evaluate(() => { (window as any).__CROSSHAIRS__.__debug.injectHookFault('storage'); });
     await page.getByTestId('rr-add').click();

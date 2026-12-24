@@ -15,7 +15,7 @@ const cli = (...args: string[]) => {
   } catch (e: any) { return { code: e.status as number, out: String(e.stdout ?? '') }; }
 };
 
-test('explain: a real clobber crash in Chromium is explained with writer, victim, lines and a fix', async ({ page, pageErrors }) => {
+test('feat-0102:happy explain: a real clobber crash in Chromium is explained with writer, victim, lines and a fix', async ({ page, pageErrors }) => {
   await gotoRoute(page, 'both');
   await page.getByTestId('rr-save-prefs').click();
   await page.getByTestId('ra-pay').click();
@@ -35,7 +35,7 @@ test('explain: a real clobber crash in Chromium is explained with writer, victim
   for (const c of CANARIES) expect(text.out + JSON.stringify(j)).not.toContain(c);
 });
 
-test('explain --cards: the planted changes are explained without an incident', async ({ page, pageErrors }) => {
+test('feat-0102:happy explain --cards: the planted changes are explained without an incident', async ({ page, pageErrors }) => {
   await gotoRoute(page, 'both');
   for (const id of ['rr-add', 'wl-ls-info', 'wl-ls-yellow', 'wl-css-class-yellow']) await page.getByTestId(id).click();
   expect(await page.evaluate(() => (window as any).__CROSSHAIRS__.flush())).toBe(true);
