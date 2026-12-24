@@ -3,6 +3,7 @@
   "schemaVersion": "1.0.0",
   "mfe": "remote-wishlist",
   "ownerTeam": "team-wishlist",
+  "repository": { "url": "https://github.com/stephaniechuas/CrosshairsJS", "directory": "examples/mf-sandbox/remote-wishlist" },
   "approved": {
     "read": [
       "storage::local::shared:*"

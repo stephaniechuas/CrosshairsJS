@@ -22,6 +22,7 @@ export { DEFAULT_THRESHOLDS, evaluateDegradation, type SeamState } from './healt
 export { migrateArtifact, detectArtifactVersion, type MigrationResult } from './migrate.js';
 export { crosshairsGate, type GateOptions, type GateResult } from './gate.js';
 export * from './version.js';
+export { parseRepository, repositoryWebUrl } from './repository.js';
 export { classifyManifest, normalizeRemote, fetchAndNormalize } from './normalizer.js';
 export { checkCrosshairsInvariants, assertCrosshairsInvariants } from './invariants.js';
 export { createBridgeClient } from './bridge-client.js';
