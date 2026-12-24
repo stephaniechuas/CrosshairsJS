@@ -12,7 +12,7 @@
  *  - Redaction before storage: every preview passes the token-aware matcher and the bounded serializer before it
  *    enters the ring buffer; snapshots, incidents and bridge envelopes are re-redacted on the way out.
  */
-import { FN_META, HOST_KEY, INSTALLED, id, matchResource, scrubKey } from './ids.js';
+import { FN_META, HOST_KEY, INSTALLED, id, manifestRequests, matchResource, scrubKey } from './ids.js';
 import { RingBuffer, percentile } from './ring.js';
 import {
   previewValue, shapePreview, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
@@ -26,7 +26,7 @@ import { Transport, type SinkConfig } from './transport.js';
 import { Detector } from './detect.js';
 import { DEFAULT_THRESHOLDS, evaluateDegradation, logHealth, type HealthReport, type HealthThresholds, type SeamState, type UnknownCause } from './health.js';
 import { cleanCorrelation, instanceInfo, randomId, restoreSession, validJourneyId, writeSession, type Envelope } from './envelope.js';
-import { HostPolicyRegistry, buildArtifact, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
+import { HostPolicyRegistry, buildArtifact, canonicalJson, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
 import { sha1Hex } from './sha1.js';
 import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
@@ -740,6 +740,13 @@ export class Crosshairs {
   private registerManifestUnsafe(input: CrosshairsManifest): boolean {
     const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
     if (!m) return false;
+    // The same manifest again (a build plugin and a runtime plugin both registering, a remote loaded twice) is a
+    // silent success with no second effect: no error, no skew event, no re-watch.
+    // Compared with what is in force now: the MFE's current manifest for the same build, or after boot its canary entry.
+    const now = this.manifests.get(m.mfe);
+    const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
+      : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
+    if (same && canonicalJson(same) === canonicalJson(m)) return true;
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -1285,16 +1292,7 @@ export class Crosshairs {
 
   /** What the MFE's manifest asks for (approved.* for storage/cache/CSS/events; globals.* and requestedPermissions for window globals). */
   private requested(m: CrosshairsManifest, resource: string, mode: 'read' | 'write'): boolean {
-    const winKey = resource.startsWith('win::') ? resource.slice(5) : null;
-    const pats = mode === 'read' ? [...(m.approved?.read ?? []), ...(m.approved?.write ?? [])] : m.approved?.write ?? [];
-    if (pats.some((p) => matchResource(p, resource))) return true;
-    if (winKey) {
-      const g2 = m.globals;
-      const keys = mode === 'read' ? [...(g2?.reads ?? []), ...(g2?.writes ?? [])] : g2?.writes ?? [];
-      if (keys.some((k) => matchResource(k, winKey))) return true;
-      if ((g2?.requestedPermissions ?? []).some((r) => matchResource(r.key, winKey) && (r.access === 'readwrite' || r.access === mode || mode === 'read'))) return true;
-    }
-    return false;
+    return manifestRequests(m, resource, mode);
   }
 
   private isHostMfe(mfe: string | null): boolean {

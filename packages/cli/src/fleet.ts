@@ -1,4 +1,4 @@
-import { matchResource, CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type TrailEvent, type CrosshairsManifest, type Envelope, type HealthReport } from '@crosshairsjs/runtime';
+import { matchResource, manifestRequests, CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type TrailEvent, type CrosshairsManifest, type Envelope, type HealthReport } from '@crosshairsjs/runtime';
 import { scopeOf, type Store, type Scope, type LoadedSnapshot } from './store.js';
 import { describeResource } from './explain.js';
 
@@ -386,9 +386,10 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
   for (const mf of manifests) {
     if (only && mf.mfe !== only) continue;
     const r = [...(reads.get(mf.mfe) ?? [])].sort(); const w = [...(writes.get(mf.mfe) ?? [])].sort();
-    const readOk = [...(mf.approved?.read ?? []), ...(mf.approved?.write ?? [])]; const writeOk = mf.approved?.write ?? [];
-    const undeclaredReads = r.filter((x) => !readOk.some((p) => matchResource(p, x)));
-    const undeclaredWrites = w.filter((x) => !writeOk.some((p) => matchResource(p, x)));
+    // Same reading as the runtime: approved.*, plus globals.* and requestedPermissions for window globals.
+    const writeOk = mf.approved?.write ?? [];
+    const undeclaredReads = r.filter((x) => !manifestRequests(mf, x, 'read'));
+    const undeclaredWrites = w.filter((x) => !manifestRequests(mf, x, 'write'));
     const all = [...r, ...w];
     const unusedApprovals = [...new Set([...(mf.approved?.read ?? []), ...writeOk])].filter((p) => !all.some((x) => matchResource(p, x))).sort();
     out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, ok: !undeclaredReads.length && !undeclaredWrites.length });

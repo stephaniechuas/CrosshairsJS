@@ -37,7 +37,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 |---|---|
 | `init --mfe M --team T [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. |
 | `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. |
-| `manifest --check [--mfe M]` | Checks the observed reads and writes against `approved.read` and `approved.write`. |
+| `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. |
 
 ## Hosted SIT and UAT
 
