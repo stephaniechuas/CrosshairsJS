@@ -45,8 +45,10 @@ let remoteOn = '', remoteOff = '', hostOn = '', hostOff = '';
 beforeAll(async () => {
   if (!existsSync(resolve(__dirname, '../../runtime/dist/federation-plugin.js'))) throw new Error('run pnpm build first');
   // The host app depends on @crosshairsjs/runtime (it boots it): link it the way a package manager would. Git-ignored.
-  const link = join(fixtures, 'host/node_modules/@crosshairsjs/runtime');
-  if (!existsSync(link)) { mkdirSync(join(fixtures, 'host/node_modules/@crosshairsjs'), { recursive: true }); symlinkSync(resolve(__dirname, '../../runtime'), link, 'dir'); }
+  for (const pkg of ['runtime', 'dev-middleware']) {
+    const link = join(fixtures, `host/node_modules/@crosshairsjs/${pkg}`);
+    if (!existsSync(link)) { mkdirSync(join(fixtures, 'host/node_modules/@crosshairsjs'), { recursive: true }); symlinkSync(resolve(__dirname, `../../${pkg}`), link, 'dir'); }
+  }
   remoteOn = await build('remote', { name: 'zc_remote', filename: 'remoteEntry.js', exposes: { './mount': './src/mount.ts' } });
   remoteOff = await build('remote', { name: 'zc_remote', filename: 'remoteEntry.js', exposes: { './mount': './src/mount.ts' } }, false);
   hostOn = await build('host', { name: 'zc_host', remotes: {} });
@@ -77,4 +79,36 @@ describe('zero-config Rsbuild builds', () => {
     expect(existsSync(join(hostOn, 'crosshairs.manifest.json'))).toBe(false); // a host passes its own manifest to boot()
     expect(text(hostOn)).not.toContain('"registerManifest",{');
   });
+});
+
+describe('zero-config Rsbuild dev server', () => {
+  it('feat-0108:integration rsbuild dev serves the sink routes from the app; rsbuild preview of the same app does not', async () => {
+    const { createRsbuild } = req('@rsbuild/core');
+    const { pluginModuleFederation } = req('@module-federation/rsbuild-plugin');
+    const make = async () => createRsbuild({
+      cwd: join(fixtures, 'host'), loadEnv: false,
+      rsbuildConfig: {
+        mode: 'development', logLevel: 'error',
+        source: { entry: { index: './src/index.ts' } },
+        output: { distPath: { root: hostOn } },
+        server: { port: 4197, strictPort: false, printUrls: false },
+        dev: { hmr: false, liveReload: false },
+        tools: { rspack: { resolve: { modules: ['node_modules', join(sandbox, 'node_modules')] } } },
+        plugins: [pluginModuleFederation({ dts: false, name: 'zc_host', remotes: {} }), pluginCrosshairs({ enabled: true, env: 'dev', buildId: 'dev' })],
+      },
+    });
+    const at = (r: any) => `http://127.0.0.1:${r.port ?? new URL(r.urls?.[0] ?? 'http://x:0').port}`;
+    const log = console.log; console.log = () => {};
+    try {
+      const dev = await (await make()).startDevServer({ getPortSilently: true });
+      const devRes = await fetch(`${at(dev)}/__crosshairs/nothing-here`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } });
+      expect(devRes.status).toBe(404);
+      expect(await devRes.json()).toEqual({ error: 'not found' }); // the sink's own answer
+      await dev.server.close();
+      const preview = await (await make()).preview({ getPortSilently: true });
+      const pRes = await fetch(`${at(preview)}/__crosshairs/nothing-here`, { method: 'POST', body: '{}' });
+      expect(await pRes.text()).not.toContain('"error":"not found"');
+      await preview.server.close();
+    } finally { console.log = log; }
+  }, 60_000);
 });

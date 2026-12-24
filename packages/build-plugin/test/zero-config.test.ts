@@ -109,12 +109,12 @@ describe('feat-0022 the registration a remote bundle carries', () => {
     expect(off.transformInclude(join(root, 'src/a.ts'))).toBe(false);
   });
 
-  it('feat-0022:input a CommonJS file never gets the import, so module.exports keeps working', () => {
+  it('feat-0022:input feat-0005:input a CommonJS file never gets the import, so module.exports keeps working', () => {
     expect(transformSource(CJS, { mfe: 'cart', ownerTeam: 't', buildId: 'b', relPath: 'a.js', manifestModule: MANIFEST_MODULE })!.code).not.toContain(MANIFEST_MODULE);
     expect(transformSource(SRC, { mfe: 'cart', ownerTeam: 't', buildId: 'b', relPath: 'a.ts', manifestModule: MANIFEST_MODULE })!.code).toContain(MANIFEST_MODULE);
   });
 
-  it('feat-0022:order the import comes first, so the manifest is registered before any function of the module runs', () => {
+  it('feat-0022:order feat-0005:order the import comes first, so the manifest is registered before any function of the module runs', () => {
     const out = transformSource(SRC, { mfe: 'cart', ownerTeam: 't', buildId: 'b', relPath: 'a.ts', manifestModule: MANIFEST_MODULE })!.code;
     expect(out.indexOf(MANIFEST_MODULE)).toBeLessThan(out.indexOf('__cxBase'));
     expect(manifestModuleCode({ mfe: 'a', ownerTeam: 't' })).toMatch(/^const m = \{"mfe":"a","ownerTeam":"t"\};/);

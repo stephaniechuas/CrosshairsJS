@@ -38,7 +38,7 @@ Then verify with: npx crosshairs doctor --dist <build output dir>
 ```ts
 // Rsbuild (rsbuild.config.ts), as used by every app in examples/mf-sandbox
 import { pluginCrosshairs } from '@crosshairsjs/build-plugin/rsbuild';
-plugins: [pluginCrosshairs({ mfe: 'remote-react', ownerTeam: 'team-cart', buildId: process.env.BUILD_ID ?? 'local', env: 'sit', reactProfiling: true })]
+plugins: [pluginModuleFederation({ name: 'remote_react', exposes }), pluginCrosshairs({ env: 'sit', reactProfiling: true })] // mfe and ownerTeam from crosshairs.manifest.json
 
 // webpack / Rspack
 import { crosshairsWebpack, crosshairsRspack } from '@crosshairsjs/build-plugin';
@@ -51,7 +51,9 @@ plugins: [crosshairsEsbuild({ mfe, ownerTeam, buildId })]
 
 | Option | Default | What it does |
 |---|---|---|
-| `mfe`, `ownerTeam`, `buildId` | required | Stamped into every wrapped function and into the bundle's stamp record. |
+| `mfe`, `ownerTeam`, `buildId` | from `crosshairs.manifest.json`, the federation name, CI or git | Stamped into every wrapped function and into the bundle's stamp record. Options win; the build prints where each came from. |
+| `manifest`, `registerManifest`, `emitManifest` | on | A remote ships its manifest next to `remoteEntry.js` and registers it from its own bundle. |
+| `federationPlugin`, `devSink` | on (Rsbuild) | Adds the federation runtime plugin on hosts and mounts the dev sink on `rsbuild dev`. |
 | `enabled` | `process.env.ENABLE_CROSSHAIRS === 'true'` | The only switch. `NODE_ENV` is never used. |
 | `env` | `'sit'` | `'dev'`, `'sit'` or `'uat'`, baked into `__CROSSHAIRS_ENV__`. |
 | `includeBodyHash` | off | 8-character SHA-1 of each function body (dev only; SIT uses `buildId`). |

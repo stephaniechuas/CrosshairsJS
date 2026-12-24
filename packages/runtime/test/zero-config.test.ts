@@ -154,7 +154,7 @@ describe('feat-0023 the federation runtime plugin fetches each remote manifest',
 });
 
 describe('Stage 4 audit fixes', () => {
-  it('feat-0023:order feat-0022:order a stale copy next to the entry gives way to the bundle copy, flagged; a later build of a booted MFE is a canary', async () => {
+  it('feat-0023:order feat-0022:order feat-0010:order a stale copy next to the entry gives way to the bundle copy, flagged; a later build of a booted MFE is a canary', async () => {
     fakeFetch({ 'https://cdn.test/cart/crosshairs.manifest.json': json({ ...cart, buildId: 'OLD' }) });
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     await init(crosshairsFederationPlugin(), 'remote_cart', 'https://cdn.test/cart/remoteEntry.js');
