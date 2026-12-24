@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,11 +48,20 @@ describe('crosshairs prefix-baseline', () => {
     expect(r.err).toMatch(/No latest\.json .* Reproduce the problem/);
     expect(existsSync(join(dir, BASELINE))).toBe(false);
   });
-  it('feat-0105:input an invalid latest.json: exit 2, nothing written', async () => {
+  it('feat-0105:input an invalid latest.json: exit 1 like every other command, nothing written, no tmp file left', async () => {
     writeFileSync(join(dir, 'latest.json'), '{"not":"a snapshot"}');
     const r = await run('prefix-baseline');
-    expect(r.code).toBe(2);
-    expect(existsSync(join(dir, BASELINE))).toBe(false);
+    expect(r.code).toBe(1);
+    expect(readdirSync(dir).sort()).toEqual(['latest.json']);
+  });
+  it('feat-0105:fallback a failed move into place leaves no tmp file, and reset sweeps stray ones', async () => {
+    latest(BEFORE); mkdirSync(join(dir, BASELINE)); // a directory where the baseline goes: the rename fails
+    const r = await run('prefix-baseline', '--force');
+    expect(r.code).not.toBe(0);
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    writeFileSync(join(dir, `${BASELINE}.123.tmp`), 'x');
+    await run('reset', '--yes');
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
   it('feat-0105:order an existing baseline is kept unless --force, which replaces it and says so', async () => {
     latest(BEFORE); await run('prefix-baseline');
@@ -64,6 +73,7 @@ describe('crosshairs prefix-baseline', () => {
     const forced = await run('prefix-baseline', '--force', '--json');
     expect(forced.code).toBe(0);
     expect(forced.json()).toMatchObject({ kind: 'prefix-baseline', replaced: true });
+    expect(validateArtifact('cli', forced.json())).toEqual({ ok: true, errors: [] });
     expect(readFileSync(join(dir, BASELINE), 'utf8')).toBe(readFileSync(AFTER, 'utf8'));
   });
   it('feat-0105:order reset --yes keeps the baseline and says how to remove it', async () => {
@@ -113,6 +123,11 @@ describe('crosshairs diff with zero, one or two files', () => {
     const bad = join(dir, 'bad.json'); writeFileSync(bad, '{broken');
     const broken = await run('diff', bad);
     expect(broken.code).toBe(2); expect(broken.err).toMatch(/bad\.json is not a valid snapshot/);
+  });
+  it('feat-0106:input a stored baseline that is invalid is exit 1, the code for a bad stored artifact', async () => {
+    latest(AFTER); writeFileSync(join(dir, BASELINE), '{broken');
+    const r = await run('diff');
+    expect(r.code).toBe(1); expect(r.err).toMatch(/prefix-baseline\.json is not a valid snapshot/);
   });
   it('feat-0106:order the two-file form and its --json are unchanged (no baseline field)', async () => {
     const r = await run('diff', BEFORE, AFTER, '--json');

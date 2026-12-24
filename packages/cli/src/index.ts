@@ -311,9 +311,12 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         const tmp = `${target}.${process.pid}.tmp`;
         try { await copyFile(join(dir, 'latest.json'), tmp); }
         catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir}. Reproduce the problem with Crosshairs on (the dev middleware writes latest.json when the tab is hidden or closed), then run prefix-baseline.`); return EXIT.notFound; }
-        const l = await loadArtifact<Snapshot>(tmp, 'latest').catch(() => null);
-        if (!l) { await rm(tmp, { force: true }); io.err(`latest.json in ${dir} is not a valid snapshot, so no baseline was saved.`); return EXIT.usage; }
-        await rename(tmp, target);
+        let l: Awaited<ReturnType<typeof loadArtifact<Snapshot>>> = null;
+        try {
+          l = await loadArtifact<Snapshot>(tmp, 'latest').catch(() => null);
+          if (!l) { io.err(`latest.json in ${dir} is not a valid snapshot, so no baseline was saved.`); return EXIT.notFound; }
+          await rename(tmp, target);
+        } finally { await rm(tmp, { force: true }); }
         const builds = Object.entries(l.value.mfes ?? {}).map(([m, x]) => ({ mfe: m, buildId: x?.buildId ?? null })).sort((a, b) => a.mfe.localeCompare(b.mfe));
         print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'prefix-baseline', file: target, replaced: existing, envelope: l.value.envelope, builds },
           [`Saved ${BASELINE} (${provenance(l.value)})${existing ? ', replacing the old one' : ''}.`, ...builds.map((b) => `  ${b.mfe} build ${b.buildId ?? '?'}`), '', 'Now fix it, reproduce the journey, then run: npx crosshairs diff'].join('\n'));
@@ -337,7 +340,8 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
           return EXIT.notFound;
         }
         const a = await loadArtifact<Snapshot>(baseFile, 'latest').catch(() => null);
-        if (!a) { io.err(`${arg ?? BASELINE} is not a valid snapshot.`); return EXIT.usage; }
+        // Exit 2 for a file you named, 1 for a stored artifact that is missing or invalid, as everywhere else.
+        if (!a) { io.err(`${arg ?? BASELINE} is not a valid snapshot.`); return arg ? EXIT.usage : EXIT.notFound; }
         const b = await needLatest();
         const ea = a.value.envelope; const eb = b.snap.envelope;
         if (ea && eb && ea.sessionId === eb.sessionId && ea.instance?.instanceId === eb.instance?.instanceId && a.value.seq === b.snap.seq) {
@@ -402,7 +406,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         let n = 0;
         try { await stat(dir); } catch { io.out('Nothing to reset.'); return EXIT.ok; }
         let kept = false;
-        for (const f of await readdir(dir)) if (f === BASELINE) kept = true; else if (f.endsWith('.json') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
+        for (const f of await readdir(dir)) if (f === BASELINE) kept = true; else if (f.endsWith('.json') || f.endsWith('.tmp') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
         try { for (const f of await readdir(join(dir, 'incidents'))) if (f.endsWith('.json')) { await rm(join(dir, 'incidents', f)); n++; } } catch { /* none */ }
         try { for (const s of await readdir(join(dir, 'sessions'))) for (const f of await readdir(join(dir, 'sessions', s))) if (f.endsWith('.json') || f.endsWith('.jsonl')) { await rm(join(dir, 'sessions', s, f)); n++; } } catch { /* none */ }
         io.out(json ? JSON.stringify({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'reset', removed: n, ...(kept ? { kept: [BASELINE] } : {}) }) : `Removed ${n} artifact(s) from ${dir}.${kept ? ` Kept ${BASELINE}; delete it yourself or replace it with prefix-baseline --force.` : ''}`);

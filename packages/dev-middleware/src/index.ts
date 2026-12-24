@@ -54,39 +54,54 @@ export function announcer(opt: MiddlewareOptions['announce'], log: (s: string) =
   const seenIds: string[] = [];
   const lastByFp = new Map<string, { t: number; count: number }>();
   let windowStart = 0; let printed = 0; let held = 0;
-  const out = (raw: string, r: ExplainResult | null) => {
-    // Page text can carry terminal escape codes; print them as '?' so a crafted error can't rewrite the terminal.
-    const text = raw.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '?');
-    if (typeof opt === 'function' && r) { try { opt(text, r); return; } catch { /* fall back to the console */ } }
+  // Every line, notices included, goes to the custom function when there is one, and to the console otherwise.
+  const emit = (text: string, r: ExplainResult | null) => {
+    if (typeof opt === 'function') { try { opt(text, r as ExplainResult); return; } catch { /* fall back to the console */ } }
     log(text);
   };
-  return function announce(inc: Incident): void {
+  return function announce(raw: Incident): void {
     if (!on) return;
+    // Page text can carry escape codes, newlines or bidi marks; clean every string before formatting so a crafted
+    // error can't rewrite the terminal or print a fake command line.
+    const inc = cleanText(raw) as Incident;
     const id = typeof inc?.incidentId === 'string' ? inc.incidentId : 'unknown';
+    // The store names an unsafe id incidents/unknown.json, so point the command at latest instead of a file that doesn't exist.
+    const cmd = SAFE.test(id) ? id : 'latest';
     if (seenIds.includes(id)) return; // a retried POST of the same incident
     seenIds.push(id); if (seenIds.length > 200) seenIds.shift();
     const now = Date.now();
     if (now - windowStart >= 60_000) {
-      if (held) log(`Crosshairs: ${held} more incident(s) arrived while quiet. List them: npx crosshairs incidents`);
+      if (held) emit(`Crosshairs: ${held} more incident(s) arrived while quiet. List them: npx crosshairs incidents`, null);
       windowStart = now; printed = 0; held = 0;
     }
     if (printed >= ANNOUNCE_PER_MINUTE) {
-      if (!held) log('Crosshairs: incidents are arriving fast, so I am quiet for up to a minute. List them: npx crosshairs incidents');
+      if (!held) emit('Crosshairs: incidents are arriving fast, so I am quiet for up to a minute. List them: npx crosshairs incidents', null);
       held++; return;
     }
     printed++;
     const fp = typeof inc?.fingerprint === 'string' && inc.fingerprint ? inc.fingerprint : null;
     const prev = fp ? lastByFp.get(fp) : undefined;
+    // The window counts from the last full block, so a crash that keeps coming back gets a full block every 30 seconds.
     if (fp && prev && now - prev.t < ANNOUNCE_REPEAT_MS) {
-      prev.count++; prev.t = now;
-      return log(`Crosshairs: the same crash again (×${prev.count}): npx crosshairs explain ${id}`);
+      prev.count++;
+      return emit(`Crosshairs: the same crash again (×${prev.count}): npx crosshairs explain ${cmd}`, null);
     }
-    if (fp) { lastByFp.set(fp, { t: now, count: 1 }); if (lastByFp.size > 200) lastByFp.delete(lastByFp.keys().next().value!); }
+    if (fp) { lastByFp.delete(fp); lastByFp.set(fp, { t: now, count: 1 }); if (lastByFp.size > 200) lastByFp.delete(lastByFp.keys().next().value!); }
     let r: ExplainResult | null = null; let text: string;
-    try { r = explainIncident(inc); text = `\nCrosshairs caught a crash\n${formatHeadline(r)}\n`; }
-    catch { text = `Crosshairs caught a crash (${id}) but could not summarise it. Run: npx crosshairs explain ${id}`; }
-    out(text, r);
+    try { r = explainIncident(inc); text = `\nCrosshairs caught a crash\n${formatHeadline(r, cmd)}\n`; }
+    catch { text = `Crosshairs caught a crash (${cmd}) but could not summarise it. Run: npx crosshairs explain ${cmd}`; }
+    emit(text, r);
   };
+}
+
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+function cleanText(v: unknown, depth = 0): unknown {
+  if (typeof v === 'string') return v.replace(UNSAFE_TEXT, '?');
+  if (!v || typeof v !== 'object' || depth > 12) return v;
+  if (Array.isArray(v)) return v.map((x) => cleanText(x, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) out[k] = cleanText(x, depth + 1);
+  return out;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));

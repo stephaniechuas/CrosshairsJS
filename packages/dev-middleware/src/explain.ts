@@ -393,8 +393,8 @@ function headLines(r: ExplainResult): string[] {
  * Short form for the dev server terminal: the first lines of `formatExplain`, unchanged, then the command for the rest.
  * Reusing the same lines means the headline and the CLI can't drift apart.
  */
-export function formatHeadline(r: ExplainResult): string {
-  return [...headLines(r), '', `  More: npx crosshairs explain ${r.incidentId}`].join('\n');
+export function formatHeadline(r: ExplainResult, command = r.incidentId): string {
+  return [...headLines(r), '', `  More: npx crosshairs explain ${command}`].join('\n');
 }
 
 export function formatExplain(r: ExplainResult, opts: { alsoAffected?: boolean } = {}): string {
