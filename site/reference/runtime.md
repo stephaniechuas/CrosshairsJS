@@ -102,6 +102,7 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 | `assertCrosshairsInvariants(snapshot, options)` | Throws when a snapshot breaks the invariants: schema version, envelope, fingerprints, health, and secrets. |
 | `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
 | `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. |
+| `createBridgeClient({ mfe, targetOrigin, entryUrl, target })` | The frame side of the bridge, for a micro-frontend in a cross-origin iframe. `send({ kind, op, resource, value })` redacts the value and posts it to `target`, which defaults to `window.parent`. The host accepts it only from an origin in `bridgeOrigins`. |
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
 
 ## Limits
