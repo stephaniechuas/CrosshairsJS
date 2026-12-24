@@ -26,6 +26,8 @@ test('feat-0201:happy feat-0007:happy secrets in Web Storage are carded without 
 
 Numbers: `00xx` shared, `01xx` to `05xx` for journeys 1 to 5. The ID must have a file at `features/<journey>/<ID>.md`; add one (copy a sibling's layout) for a new feature or fix.
 
+Each feature file has `PR: #N` under its title for the PR that last changed it. When your PR changes a feature, move the old line to `## Earlier PRs` as `- #N: what it changed` and set `PR:` to your PR.
+
 ## Checks
 
 - `happy`: what the user does and sees when everything works.
@@ -38,5 +40,6 @@ Numbers: `00xx` shared, `01xx` to `05xx` for journeys 1 to 5. The ID must have a
 
 ```sh
 pnpm matrix --no-run   # quick: rebuild from the last results
+pnpm matrix --pr N     # MATRIX-PR<N>.md for the features your PR changed
 pnpm matrix            # runs Vitest; the Summary must show 0 untagged and no "Tags with no feature file"
 ```

@@ -13,12 +13,14 @@ She decides; you suggest. Never tick a check or record a decision for her.
 pnpm matrix            # run Vitest, rebuild features/MATRIX.md and each feature's Proof section
 pnpm matrix --e2e      # also run Playwright, when Chromium and a sandbox build are there
 pnpm matrix --no-run   # rebuild from the last results in .matrix/
+pnpm matrix --pr N     # write features/MATRIX-PR<N>.md for the features PR #N changed
 ```
 
 Run `pnpm matrix` once at the start, unless she says the results are fresh.
 
 ## Input
 
+- A PR number (`PR 20`, `#20`): run `pnpm matrix --pr 20` and walk every feature in `MATRIX-PR20.md`.
 - A feature ID (`feat-0014`): that feature only.
 - A journey (`2`, `remote-health`, `2-remote-health`, or `shared`): every feature in `features/<journey>/`, in ID order.
 - `all` or nothing: every journey in folder order, `shared` last.
@@ -30,7 +32,7 @@ Run `pnpm matrix` once at the start, unless she says the results are fresh.
 
 ## Per feature
 
-1. Say what the feature does in one line, from its file.
+1. Say what the feature does in one line, from its file, and which PR last changed it (`PR:` line).
 2. For each check (happy path, fallback, bad input, loading and order), show the spec line from the feature file and the proof from its Proof section: test names, status, links.
 3. Give your suggestion for that check:
    - covered: the proof shows the spec;
