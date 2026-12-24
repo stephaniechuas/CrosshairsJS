@@ -35,6 +35,19 @@ async function start() {
 
 `dev` is always on. `sit` and `uat` are opt-in per tab: `?crosshairs=1`, `localStorage.crosshairs = '1'`, or Playwright's init flag. `boot()` is idempotent and never throws: if construction or hook install fails, it logs one `console.warn`, restores what it touched and returns `null`.
 
+Only `dev` has a default sink. In SIT, pass `sinkUrl` or `sinks`. In UAT, pass `sinks` with `optIn: true` and `approvedBy`.
+
+With Module Federation 2, add a file that default-exports `crosshairsFederationPlugin({ mfeNames })` to `runtimePlugins`. Map each federation name that differs from the `mfe` in the remote's manifest.
+
+On logout, await the collector's `logout()` before the app clears its auth state. The last batch then reaches the sink with the token, and the next user starts a new session:
+
+```ts
+if (__CROSSHAIRS_ENABLED__) await (window as any).__CROSSHAIRS__?.logout?.();
+clearAuthState(); // your app's own logout
+```
+
+All the setup steps are in [Add CrosshairsJS to your app](https://stephaniechuas.github.io/CrosshairsJS/guide/add-to-your-app).
+
 ## Boot options added in 0.5.0
 
 | Option | Default | What it does |

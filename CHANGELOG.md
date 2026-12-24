@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Docs: setup now covers awaiting `logout()` before the app clears its auth state, `mfeNames` for the federation runtime plugin, the sink that SIT and UAT need, and micro-frontends in a cross-origin iframe (`bridgeOrigins` and `createBridgeClient`).
+
 ## 0.5.0 (23 Dec 2026)
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.
