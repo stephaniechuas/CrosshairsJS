@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `crosshairs prefix-baseline` saves `latest.json` as `prefix-baseline.json` before a fix. A bare `diff` compares it with `latest.json`, and `diff <file>` uses that file as the baseline. Both stop when `latest.json` hasn't changed since the baseline, and `--json` gains a `baseline` field. The two-file form is unchanged. `reset --yes` keeps the baseline.
+- The dev middleware prints the first lines of `explain` in the dev server terminal when an incident arrives, with repeats collapsed. New option `announce`.
+- The explain core moved into `@crosshairsjs/dev-middleware` (subpath `./explain`) so the middleware can use it. `@crosshairsjs/cli` re-exports it unchanged.
+
 ## 0.5.0 (23 Dec 2026)
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.

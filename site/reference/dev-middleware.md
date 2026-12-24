@@ -21,6 +21,7 @@ app.use(crosshairsDevMiddleware({ dir: '.crosshairs' }));
 | `allowCredentials` | `false` | Allows cookies on a post from another origin, for a sink with `credentials: 'include'`. |
 | `serveArtifacts` | `false` | Serves the store read-only for `crosshairs request` and the dashboard. Serving the store is egress, so a sink that `crosshairs request` reads from opts in. |
 | `retain` | `500` | Session files kept per instance. The oldest are deleted first. |
+| `announce` | on, off when `NODE_ENV` is `production` | Prints the first lines of `crosshairs explain` in the dev server terminal when an incident arrives, after the response is sent. The same crash within 30 seconds prints one short line, and at most 5 lines print in a minute. Pass `false` for a platform sink, or a function `(text, result) => void` to send it to your own logger. |
 
 ## Routes
 

@@ -26,7 +26,8 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `compliance` | Remotes that are unstamped or stale, missing manifests, and seams that aren't fully active. |
 | `incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incidents, filtered. |
 | `journey <journeyId>` | Everything recorded under one journey, across sessions. |
-| `diff <a.json> <b.json>` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. |
+| `prefix-baseline [--force]` | Saves `latest.json` as `prefix-baseline.json` in `--dir`, before you fix something. Keeps an existing baseline unless `--force`. |
+| `diff [<baseline.json>] [<b.json>]` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. With no files: `prefix-baseline.json` against `latest.json`. With one file: that file against `latest.json`. Both forms print where each snapshot came from, stop when `latest.json` is the same snapshot as the baseline, and add `baseline` to the `--json` output. |
 | `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
 | `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. |
 | `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
@@ -44,7 +45,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Command | Output |
 |---|---|
 | `request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir`. `--header` can repeat, and `--header @file` reads one header per line. `CROSSHAIRS_TOKEN`, if set, goes as `Authorization: Bearer <token>`. Headers go only over HTTPS, or over HTTP to `localhost`. |
-| `reset --yes` | Deletes the artifacts in `--dir`. |
+| `reset --yes` | Deletes the artifacts in `--dir`. Keeps `prefix-baseline.json`. |
 
 ## Options
 

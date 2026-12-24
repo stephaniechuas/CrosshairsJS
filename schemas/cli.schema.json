@@ -1152,6 +1152,23 @@
         },
         "changed": {
           "type": "boolean"
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Present when diff ran with zero or one file: the baseline file and the latest.json it was compared against.",
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "current": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "current"
+          ]
         }
       },
       "required": [

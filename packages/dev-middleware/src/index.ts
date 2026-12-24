@@ -4,7 +4,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Ajv2020Mod from 'ajv/dist/2020.js';
-import { redactArtifact, serializeArtifact, isSensitiveKey, migrateArtifact, withBoundary } from '@crosshairsjs/runtime';
+import { redactArtifact, serializeArtifact, isSensitiveKey, migrateArtifact, withBoundary, type Incident } from '@crosshairsjs/runtime';
+import { explainIncident, formatHeadline, type ExplainResult } from './explain.js';
 
 export interface MiddlewareOptions {
   /** Output directory (default: <cwd>/.crosshairs). */
@@ -32,6 +33,60 @@ export interface MiddlewareOptions {
   allowCredentials?: boolean;
   /** Keep at most this many per-instance session files; the oldest are pruned (default 500). */
   retain?: number;
+  /**
+   * Print the first lines of `crosshairs explain` when an incident arrives, after the response is sent.
+   * Default: on, except when NODE_ENV is "production". Pass false for a platform sink, or a function to send the
+   * text to your own logger (for example Rsbuild's). Repeats are collapsed: see `announcer`.
+   */
+  announce?: boolean | ((text: string, result: ExplainResult) => void);
+}
+
+/** Storm limits for the incident headline: same fingerprint within this window prints one short line, at most this many lines a minute. */
+export const ANNOUNCE_REPEAT_MS = 30_000;
+export const ANNOUNCE_PER_MINUTE = 5;
+
+/**
+ * Builds the incident headline printer the middleware uses. Never throws: if explaining fails it prints one fallback
+ * line, and if a custom `announce` function throws it falls back to the console. Reads only the scrubbed body.
+ */
+export function announcer(opt: MiddlewareOptions['announce'], log: (s: string) => void = (s) => console.log(s)) {
+  const on = opt === undefined ? process.env.NODE_ENV !== 'production' : opt !== false;
+  const seenIds: string[] = [];
+  const lastByFp = new Map<string, { t: number; count: number }>();
+  let windowStart = 0; let printed = 0; let held = 0;
+  const out = (raw: string, r: ExplainResult | null) => {
+    // Page text can carry terminal escape codes; print them as '?' so a crafted error can't rewrite the terminal.
+    const text = raw.replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '?');
+    if (typeof opt === 'function' && r) { try { opt(text, r); return; } catch { /* fall back to the console */ } }
+    log(text);
+  };
+  return function announce(inc: Incident): void {
+    if (!on) return;
+    const id = typeof inc?.incidentId === 'string' ? inc.incidentId : 'unknown';
+    if (seenIds.includes(id)) return; // a retried POST of the same incident
+    seenIds.push(id); if (seenIds.length > 200) seenIds.shift();
+    const now = Date.now();
+    if (now - windowStart >= 60_000) {
+      if (held) log(`Crosshairs: ${held} more incident(s) arrived while quiet. List them: npx crosshairs incidents`);
+      windowStart = now; printed = 0; held = 0;
+    }
+    if (printed >= ANNOUNCE_PER_MINUTE) {
+      if (!held) log('Crosshairs: incidents are arriving fast, so I am quiet for up to a minute. List them: npx crosshairs incidents');
+      held++; return;
+    }
+    printed++;
+    const fp = typeof inc?.fingerprint === 'string' && inc.fingerprint ? inc.fingerprint : null;
+    const prev = fp ? lastByFp.get(fp) : undefined;
+    if (fp && prev && now - prev.t < ANNOUNCE_REPEAT_MS) {
+      prev.count++; prev.t = now;
+      return log(`Crosshairs: the same crash again (×${prev.count}): npx crosshairs explain ${id}`);
+    }
+    if (fp) { lastByFp.set(fp, { t: now, count: 1 }); if (lastByFp.size > 200) lastByFp.delete(lastByFp.keys().next().value!); }
+    let r: ExplainResult | null = null; let text: string;
+    try { r = explainIncident(inc); text = `\nCrosshairs caught a crash\n${formatHeadline(r)}\n`; }
+    catch { text = `Crosshairs caught a crash (${id}) but could not summarise it. Run: npx crosshairs explain ${id}`; }
+    out(text, r);
+  };
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -132,6 +187,7 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
     .filter((h) => /^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(h) && h !== 'content-type')].join(', ');
   let chain: Promise<unknown> = Promise.resolve(); // serialize index updates
   const locked = <T>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn, fn); chain = p.catch(() => undefined); return p; };
+  const announce = announcer(opts.announce);
 
   async function updateIndex(mut: (ix: ArtifactIndex) => void) {
     const ix = await readIndex(dir);
@@ -225,6 +281,8 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
             x.incidents = x.incidents.filter((e) => e.incidentId !== id);
             x.incidents.push({ incidentId: id, sessionId: sid, journeyId: String(envl.journeyId ?? ''), file: rel, causalityStatus: clean.causalityStatus, fingerprint: clean.fingerprint });
           });
+          // After the response: the browser never waits on the terminal, and a failure here can't change the answer.
+          setImmediate(() => { try { announce(clean); } catch { /* announcer never throws; belt and braces */ } });
         }
         return send(200, { ok: true, files: files.map((f) => f.slice(dir.length + 1).split('\\').join('/')), ...(mig.from !== mig.to ? { migratedFrom: mig.from } : {}) });
       });

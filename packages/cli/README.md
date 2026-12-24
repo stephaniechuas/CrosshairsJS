@@ -29,7 +29,8 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs compliance` | Adoption: unstamped or stale remotes, missing manifests, surfaces that aren't fully active. |
 | `npx crosshairs incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incident list, filtered. |
 | `npx crosshairs journey <journeyId>` | Everything recorded under one journey, across sessions. |
-| `npx crosshairs diff <a.json> <b.json>` | New writers, new and no-longer-seen violations, new remotes and build changes between two snapshots (for checking a fix). |
+| `npx crosshairs prefix-baseline [--force]` | Save `latest.json` as `prefix-baseline.json` before you fix something. |
+| `npx crosshairs diff [<baseline.json>] [<b.json>]` | New writers, new and no-longer-seen violations, new remotes and build changes between two snapshots (for checking a fix). No files: the baseline against `latest.json`; one file: that file against `latest.json`. |
 | `npx crosshairs status` | The collector health report (session start and latest) and the registries. |
 | `npx crosshairs dashboard [--out file.html]` | A static, read-only fleet dashboard built from the same data as `report`, `compliance` and `incidents`. |
 | `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match `approved.read` and `approved.write`? |

@@ -19,6 +19,8 @@ flowchart TB
 
 The collector sends the first error of a page load to the sink as an incident. You don't need to do anything for a crash.
 
+In local dev, the dev server terminal then prints the first lines of `explain`: the `causalityStatus`, who did it, who broke, and the command for the rest. The same crash again within 30 seconds prints one short line, and at most 5 lines print in a minute. To turn it off, pass `announce: false` to the [dev middleware](/reference/dev-middleware#options).
+
 When nothing crashed and you want the current state, flush it from the browser console:
 
 ```js
@@ -87,13 +89,24 @@ The ticket names the owning team, the fix location, the evidence files, and a de
 
 ## Check the fix
 
-1. Save the snapshot from before the fix, such as a copy of `.crosshairs/latest.json`.
-2. Rebuild with the fix, repeat the same steps in the app, and flush.
-3. Compare the two snapshots:
+1. Before you change the code, save the current snapshot as the baseline:
 
 	```sh
-	npx crosshairs diff before.json .crosshairs/latest.json
+	npx crosshairs prefix-baseline
 	```
+
+	It copies `.crosshairs/latest.json` to `.crosshairs/prefix-baseline.json` and prints the session and each build. It won't replace a baseline that's already there unless you pass `--force`. `reset --yes` keeps it.
+
+	If you've already started the fix, stash your changes or check out the commit before the fix, repeat the steps in the app, run `prefix-baseline`, then come back.
+
+2. Rebuild with the fix, repeat the same steps in the app, and let the tab flush.
+3. Compare:
+
+	```sh
+	npx crosshairs diff
+	```
+
+	With no files, `diff` compares the baseline with `latest.json`. It checks for the baseline first and stops with a hint if there's none. It also stops when `latest.json` is still the snapshot you saved, because an empty diff then means the steps didn't run again, not that the fix worked. When the two snapshots come from different journeys, it warns and diffs anyway. Pass one file, `diff before.json`, to use that file as the baseline, or two files to compare any two snapshots.
 
 	`diff` lists findings in the first snapshot that it didn't see in the second under `notSeenInB`. A finding can be missing because no step ran that code path. Close the ticket in your tracker after you confirm the fix.
 
