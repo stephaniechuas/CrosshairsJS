@@ -6,14 +6,17 @@ import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js'
 import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck, scenario } from './fleet.js';
 import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtScenario, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
 import { init, doctor, fmtInit, fmtDoctor } from './onboarding.js';
-import { dashboardData, renderDashboard } from './dashboard.js';
+import { dashboardData, renderDashboard, renderMfeDashboard } from './dashboard.js';
+import { mfeView, knownMfes, fmtMfeView, loadIgnore, ignoreAdd, ignoreList, fmtIgnoreList, checkExpires } from './mfe.js';
+import { IgnoreFileError, IGNORE_FILE, FLEET_SCOPE, type IgnoreFile } from '@crosshairsjs/runtime';
 import { requestArtifacts, parseHeaders } from './request.js';
 export * from './explain.js';
 export * from './fleet.js';
 export { loadStore, loadArtifact, clean, scopeOf, type Store } from './store.js';
 export { ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
 export { init, doctor } from './onboarding.js';
-export { dashboardData, renderDashboard } from './dashboard.js';
+export { dashboardData, renderDashboard, renderMfeDashboard } from './dashboard.js';
+export { mfeView, knownMfes, loadIgnore, ignoreAdd, ignoreList, type MfeViewResult, type MfeItem } from './mfe.js';
 export { requestArtifacts, parseHeaders } from './request.js';
 
 /** Exit codes: the contract agents and CI rely on. */
@@ -148,8 +151,18 @@ Fleet (persisted sessions under --dir)
   diff <a.json> <b.json>          Snapshot diff: new writers, violations new in b or not seen in b, new remotes
   status [--session <id>]         Collector health report (start and latest) and registries
   dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents);
-                                  MFE names link to each manifest's repository (--manifests dir)
+                                  MFE names link to each manifest's repository (--manifests dir);
+                                  --ignore <file> hides the platform's ignored findings (scope "fleet")
 MFE teams
+  check --mfe M [--ignore file] [--no-ignore]
+                                  What M has to fix, cross-team red and amber, drift, approvals, health.
+                                  Exit 4 only for M's own yellow or red findings or manifest drift
+  dashboard --mfe M [--out file.html] [--ignore file]
+                                  The same, as a static page with "Ignore selected"
+  ignore add <fp>... [--mfe M] [--reason "..."] [--expires YYYY-MM-DD] [--ignore file]
+                                  Note findings in crosshairs.ignore.json (red needs a reason)
+  ignore list [--mfe M] [--ignore file]
+                                  Each entry and whether it still hides its finding
   manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not)
   init --mfe M --team T [--repository URL] [--host] [--force]
                                   Scaffold crosshairs.manifest.json and print the build plugin setup
@@ -167,7 +180,7 @@ Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SC
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -180,8 +193,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       const eq = a.indexOf('=');
       const k = eq > 0 ? a.slice(2, eq) : a.slice(2);
       const v = eq > 0 ? a.slice(eq + 1) : undefined;
-      const val = v !== undefined ? v : VALUE_FLAGS.includes(k) ? argv[++i] : true;
-      flags.set(k, val);
+      // A value flag never takes the next --flag as its value (`--mfe --dir x` leaves --mfe empty).
+      const val = v !== undefined ? v : VALUE_FLAGS.includes(k) ? (argv[i + 1]?.startsWith('--') ? undefined : argv[++i]) : true;
+      flags.set(k, val as string | true);
       if (typeof val === 'string') multi.set(k, [...(multi.get(k) ?? []), val]);
     } else pos.push(a);
   }
@@ -202,6 +216,24 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
     return l.value;
   };
   const strictExit = (degraded: boolean) => (flags.has('strict') && degraded ? EXIT.degraded : EXIT.ok);
+  // check --mfe and dashboard --mfe: the MFE view, or an exit code when it can't be built.
+  const mfeFor = async (store: Awaited<ReturnType<typeof loadStore>>, manifests: CrosshairsManifest[]) => {
+    const m = str('mfe');
+    if (!m) { io.err('usage: crosshairs check --mfe <id> [--ignore file] [--no-ignore] [--strict]'); return EXIT.usage; }
+    if (flags.has('ignore') && flags.has('no-ignore')) { io.err('--ignore and --no-ignore cannot be used together'); return EXIT.usage; }
+    if (!store.sessions.length) { io.err(`No artifacts in ${dir}. Flush from the app, or copy them from a sink with crosshairs request.`); return EXIT.notFound; }
+    const known = knownMfes(store, manifests);
+    if (!known.includes(m)) { io.err(`No MFE ${m} in these artifacts or manifests. Known: ${known.join(', ') || 'none'}.`); return EXIT.usage; }
+    let ignore: IgnoreFile | null = null; let file: string | null = null;
+    if (!flags.has('no-ignore')) {
+      file = resolve(str('ignore') ?? IGNORE_FILE);
+      ignore = await loadIgnore(file);
+      if (!ignore && str('ignore')) { io.err(`No ignore file at ${file}.`); return EXIT.notFound; }
+      if (ignore && ignore.scope !== m) { io.err(`${file} is for ${ignore.scope}, not ${m}. Pass --ignore with ${m}'s file, or --no-ignore.`); return EXIT.usage; }
+      if (!ignore) file = null;
+    }
+    return mfeView(store, manifests, m, { ignore, ignoreFile: file });
+  };
   try {
     switch (cmd) {
       case 'impact': {
@@ -321,10 +353,69 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       }
       case 'dashboard': {
         const store = await loadStore(dir);
+        const manifests = await findManifests(resolve(str('manifests') ?? '.'));
+        if (str('mfe') || flags.get('mfe') === undefined && flags.has('mfe')) {
+          const v = await mfeFor(store, manifests);
+          if (typeof v === 'number') return v;
+          const out = resolve(str('out') ?? join(dir, `dashboard-${v.mfe.replace(/[^A-Za-z0-9._-]/g, '_')}.html`));
+          await writeFile(out, renderMfeDashboard(v));
+          print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${v.mfe}: ${v.failing.length} of yours to fix, ${v.crossTeam.length} cross-team, ${v.ignore.hiddenCount} ignored).`);
+          return EXIT.ok;
+        }
+        // The fleet view reads only an ignore file it is given, and only one with scope "fleet".
+        let ignore: IgnoreFile | null = null;
+        if (str('ignore')) {
+          ignore = await loadIgnore(resolve(str('ignore')!));
+          if (!ignore) { io.err(`No ignore file at ${resolve(str('ignore')!)}.`); return EXIT.notFound; }
+          if (ignore.scope !== FLEET_SCOPE) { io.err(`The fleet view only reads an ignore file with scope "${FLEET_SCOPE}"; ${str('ignore')} is for ${ignore.scope}.`); return EXIT.usage; }
+        }
         const out = resolve(str('out') ?? join(dir, 'dashboard.html'));
-        const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`, await findManifests(resolve(str('manifests') ?? '.')));
+        const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`, manifests, { ignore, ignoreFile: str('ignore') });
         await writeFile(out, renderDashboard(data));
         print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${store.sessions.length} session(s), ${store.incidents.length} incident(s)).`);
+        return EXIT.ok;
+      }
+      case 'check': {
+        const store = await loadStore(dir);
+        const v = await mfeFor(store, await findManifests(resolve(str('manifests') ?? '.')));
+        if (typeof v === 'number') return v;
+        // An MFE the manifests name but no session loaded has no evidence: never a pass.
+        if (!v.health.sessionsSeen) { io.err(`No session in ${dir} loaded ${v.mfe}, so there is nothing to check yet.`); return EXIT.notFound; }
+        print(v, fmtMfeView(v));
+        if (!v.ok) return EXIT.checkFailed;
+        return strictExit(v.scope.degradedSessions > 0 || v.scope.problems.length > 0);
+      }
+      case 'ignore': {
+        const sub = arg;
+        if (sub !== 'add' && sub !== 'list') { io.err('usage: crosshairs ignore add <fp>... [--mfe M] [--reason "..."] [--expires YYYY-MM-DD] | ignore list [--mfe M]'); return EXIT.usage; }
+        if (flags.has('mfe') && !str('mfe')) { io.err('--mfe needs an MFE id'); return EXIT.usage; }
+        const scope = str('mfe') ?? FLEET_SCOPE;
+        const file = resolve(str('ignore') ?? IGNORE_FILE);
+        const store = await loadStore(dir);
+        const manifests = await findManifests(resolve(str('manifests') ?? '.'));
+        // The level each fingerprint shows at now: from the MFE view for --mfe, from report for the fleet.
+        const levels = new Map<string, string>();
+        if (scope === FLEET_SCOPE) for (const r of report(store).rows) levels.set(r.fingerprint, r.card);
+        else { const vw = mfeView(store, manifests, scope); for (const i of [...vw.yours, ...vw.crossTeam, ...vw.needsTriage]) levels.set(i.fingerprint, i.level); }
+        if (sub === 'list') {
+          const ig = await loadIgnore(file);
+          if (!ig) { io.err(`No ignore file at ${file}.`); return EXIT.notFound; }
+          if (ig.scope !== scope) { io.err(`${file} is for ${ig.scope}, not ${scope}.`); return EXIT.usage; }
+          const r = ignoreList(file, ig, (fp) => levels.get(fp) ?? null);
+          print(r, fmtIgnoreList(r));
+          return EXIT.ok;
+        }
+        const fps = pos.slice(2);
+        if (!fps.length) { io.err('usage: crosshairs ignore add <fp>... (fingerprints from check --mfe or the dashboard)'); return EXIT.usage; }
+        const bad = checkExpires(str('expires'));
+        if (bad) { io.err(bad); return EXIT.usage; }
+        if (flags.has('reason') && !str('reason')?.trim()) { io.err('--reason needs text'); return EXIT.usage; }
+        const missing = fps.filter((f) => !levels.has(f));
+        if (missing.length) { io.err(`Not in these artifacts${scope === FLEET_SCOPE ? '' : ` for ${scope}`}: ${missing.join(', ')}. Manifest drift can't be ignored; fix the manifest.`); return EXIT.notFound; }
+        const reds = fps.filter((f) => levels.get(f) === 'red');
+        if (reds.length && !str('reason')?.trim()) { io.err(`A red item needs a reason: ${reds.join(', ')}. Add --reason "...".`); return EXIT.usage; }
+        const r = await ignoreAdd(file, scope, fps.map((f) => ({ fingerprint: f, level: levels.get(f) as any })), { reason: str('reason')?.trim(), expires: str('expires') });
+        print(r, `${file}: ${r.added.length} entr(ies) written${r.renewed.length ? ` (${r.renewed.length} renewed)` : ''}, ${r.entries} in total. Commit it with the change.`);
         return EXIT.ok;
       }
       case 'manifest': {
@@ -361,7 +452,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (!flags.has('yes')) { io.err(`This deletes the JSON artifacts in ${dir}. Re-run with --yes.`); return EXIT.usage; }
         let n = 0;
         try { await stat(dir); } catch { io.out('Nothing to reset.'); return EXIT.ok; }
-        for (const f of await readdir(dir)) if (f.endsWith('.json') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
+        for (const f of await readdir(dir)) if (f.endsWith('.json') || /^dashboard(-[A-Za-z0-9._-]+)?\.html$/.test(f)) { await rm(join(dir, f)); n++; }
         try { for (const f of await readdir(join(dir, 'incidents'))) if (f.endsWith('.json')) { await rm(join(dir, 'incidents', f)); n++; } } catch { /* none */ }
         try { for (const s of await readdir(join(dir, 'sessions'))) for (const f of await readdir(join(dir, 'sessions', s))) if (f.endsWith('.json') || f.endsWith('.jsonl')) { await rm(join(dir, 'sessions', s, f)); n++; } } catch { /* none */ }
         io.out(json ? JSON.stringify({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'reset', removed: n }) : `Removed ${n} artifact(s) from ${dir}.`);
@@ -376,6 +467,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         return EXIT.usage;
     }
   } catch (e: any) {
+    if (e instanceof IgnoreFileError) { io.err(e.message); return EXIT.usage; }
     io.err(e?.code === 'ENOENT' ? `No artifact found (${e.path}). Run the app with Crosshairs enabled and flush first.` : `crosshairs: ${previewValue(null, String(e?.message ?? e))}`);
     return EXIT.notFound;
   }

@@ -1,4 +1,5 @@
-import { crosshairsGate, serializeArtifact, type Snapshot, type Incident } from '@crosshairsjs/runtime';
+import { readFileSync } from 'node:fs';
+import { crosshairsGate, parseIgnore, serializeArtifact, type Snapshot, type Incident } from '@crosshairsjs/runtime';
 import type { CrosshairsTags, ResolvedOptions } from './tags.js';
 
 /** The parts of a Playwright Page and TestInfo that teardown uses, so it can be tested without a browser. */
@@ -50,9 +51,16 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
 
   const failures: string[] = [];
   let findings = 0;
+  let gateOptions = o.gateOptions;
+  if (o.gate !== 'off' && info.status !== 'skipped' && o.ignoreFile) {
+    // A missing or invalid ignore file fails the gate: it must never hide findings by accident.
+    try { gateOptions = { ...gateOptions, ignore: parseIgnore(JSON.parse(readFileSync(o.ignoreFile, 'utf8'))) }; }
+    catch (e: any) { failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: ${e?.code === 'ENOENT' ? 'not found' : String(e?.message ?? e).split('\n')[0].slice(0, 200)}`); }
+  }
   if (o.gate !== 'off' && info.status !== 'skipped') {
     withRuntime.forEach((r, i) => {
-      const g = crosshairsGate(r.read!.snapshot, o.gateOptions);
+      let g: ReturnType<typeof crosshairsGate>;
+      try { g = crosshairsGate(r.read!.snapshot, gateOptions); } catch (e: any) { failures.push(String(e?.message ?? e)); return; }
       findings += g.findings.length;
       const at = withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
       for (const f of g.failures) failures.push(`${f}${at}`);

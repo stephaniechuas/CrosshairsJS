@@ -47,6 +47,15 @@
     },
     {
       "$ref": "#/$defs/doctor"
+    },
+    {
+      "$ref": "#/$defs/mfeCheck"
+    },
+    {
+      "$ref": "#/$defs/ignoreAdd"
+    },
+    {
+      "$ref": "#/$defs/ignoreList"
     }
   ],
   "$defs": {
@@ -1842,6 +1851,601 @@
         "untaggedSessions",
         "rows",
         "nearest"
+      ]
+    },
+    "mfeItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^fp-[0-9a-f]{12}$"
+        },
+        "section": {
+          "enum": [
+            "yours",
+            "cross-team",
+            "needs-triage"
+          ]
+        },
+        "level": {
+          "enum": [
+            "red",
+            "yellow",
+            "amber",
+            "info"
+          ]
+        },
+        "crossTeam": {
+          "enum": [
+            "action-required",
+            "heads-up",
+            null
+          ]
+        },
+        "card": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rule": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "otherMfe": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "otherTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "why": {
+          "type": "string"
+        },
+        "incidents": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fixLocation": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "line": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "symbol": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "confidence": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "symbol",
+                "confidence"
+              ]
+            }
+          ]
+        },
+        "seenInLatestSession": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "ignore": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "state": {
+                  "enum": [
+                    "expired",
+                    "escalated"
+                  ]
+                },
+                "level": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "level",
+                "reason",
+                "expires"
+              ]
+            }
+          ]
+        }
+      },
+      "required": [
+        "fingerprint",
+        "section",
+        "level",
+        "crossTeam",
+        "card",
+        "rule",
+        "resource",
+        "otherMfe",
+        "otherTeam",
+        "why",
+        "incidents",
+        "fixLocation",
+        "seenInLatestSession",
+        "ignore"
+      ]
+    },
+    "mfeCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "mfe-check"
+        },
+        "generatedBy": {
+          "type": "string"
+        },
+        "generatedAt": {
+          "type": "string"
+        },
+        "mfe": {
+          "type": "string"
+        },
+        "ownerTeam": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "directory": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "href": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "url",
+                "directory",
+                "href"
+              ]
+            }
+          ]
+        },
+        "scope": {
+          "$ref": "#/$defs/scope"
+        },
+        "yours": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mfeItem"
+          }
+        },
+        "crossTeam": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mfeItem"
+          }
+        },
+        "needsTriage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mfeItem"
+          }
+        },
+        "drift": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "manifest": {
+              "enum": [
+                "found",
+                "missing"
+              ]
+            },
+            "undeclaredReads": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "undeclaredWrites": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unusedApprovals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "manifest",
+            "undeclaredReads",
+            "undeclaredWrites",
+            "unusedApprovals"
+          ]
+        },
+        "approvals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "approvalState": {
+                "type": "string"
+              },
+              "hostDecision": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "resource",
+              "approvalState",
+              "hostDecision"
+            ]
+          }
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sessionsSeen": {
+              "type": "integer"
+            },
+            "remounts": {
+              "type": "integer"
+            },
+            "duplicateCopies": {
+              "type": "integer"
+            },
+            "degradedSessions": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "sessionsSeen",
+            "remounts",
+            "duplicateCopies",
+            "degradedSessions"
+          ]
+        },
+        "policyVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ignore": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "applied": {
+              "type": "boolean"
+            },
+            "hiddenCount": {
+              "type": "integer"
+            },
+            "hidden": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "fingerprint": {
+                    "type": "string",
+                    "pattern": "^fp-[0-9a-f]{12}$"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "level": {
+                    "enum": [
+                      "red",
+                      "yellow",
+                      "amber",
+                      "info"
+                    ]
+                  },
+                  "resource": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "expires": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "fingerprint",
+                  "section",
+                  "level",
+                  "resource",
+                  "reason",
+                  "expires"
+                ]
+              }
+            },
+            "staleEntries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "file",
+            "applied",
+            "hiddenCount",
+            "hidden",
+            "staleEntries"
+          ]
+        },
+        "failing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "generatedBy",
+        "generatedAt",
+        "mfe",
+        "ownerTeam",
+        "repository",
+        "scope",
+        "yours",
+        "crossTeam",
+        "needsTriage",
+        "drift",
+        "approvals",
+        "health",
+        "policyVersion",
+        "ignore",
+        "failing",
+        "ok"
+      ]
+    },
+    "ignoreAdd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "ignore-add"
+        },
+        "file": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string",
+                "pattern": "^fp-[0-9a-f]{12}$"
+              },
+              "level": {
+                "enum": [
+                  "red",
+                  "yellow",
+                  "amber",
+                  "info"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string"
+              },
+              "added": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "level"
+            ]
+          }
+        },
+        "renewed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entries": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "file",
+        "scope",
+        "added",
+        "renewed",
+        "entries"
+      ]
+    },
+    "ignoreList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "ignore-list"
+        },
+        "file": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string",
+                "pattern": "^fp-[0-9a-f]{12}$"
+              },
+              "level": {
+                "enum": [
+                  "red",
+                  "yellow",
+                  "amber",
+                  "info"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              },
+              "expires": {
+                "type": "string"
+              },
+              "added": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "active",
+                  "expired",
+                  "escalated",
+                  "not-seen"
+                ]
+              },
+              "seenLevel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "fingerprint",
+              "level",
+              "state",
+              "seenLevel"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "file",
+        "scope",
+        "entries"
       ]
     }
   }
