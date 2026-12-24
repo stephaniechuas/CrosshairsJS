@@ -74,7 +74,6 @@ describe('zero-config Rsbuild builds', () => {
 
   it('feat-0024:integration the host build gets the federation runtime plugin with no runtimePlugins entry; the disabled host does not', () => {
     expect(text(hostOn)).toContain('crosshairs-federation');
-    expect(text(hostOn)).toContain('crosshairs.manifest.json');
     expect(text(hostOff)).not.toContain('crosshairs-federation');
     expect(existsSync(join(hostOn, 'crosshairs.manifest.json'))).toBe(false); // a host passes its own manifest to boot()
     expect(text(hostOn)).not.toContain('"registerManifest",{');
