@@ -31,7 +31,7 @@ import { sha1Hex } from './sha1.js';
 import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
   Attribution, AttributionConfidence, AttributionEntry, AttributionSource, BootOptions, CardTier, CausalRecord, CausalityStatus, ComplianceRow, Coverage,
-  CrosshairsAdapter, CrosshairsManifest, Env, FnMeta, Incident, MfeState, NormalizedRemoteDescriptor, Snapshot,
+  CrosshairsAdapter, CrosshairsManifest, Env, FnMeta, Incident, MfeRegistration, MfeState, NormalizedRemoteDescriptor, Snapshot,
   StampInfo, TrailEvent, Violation, WriterEntry,
 } from './types.js';
 
@@ -46,6 +46,11 @@ export const MAX_LEDGER_RESOURCES = 2048;
 export const MAX_VIOLATION_RESOURCES = 1024;
 export const MAX_SUBKEYS_PER_RESOURCE = 64;
 export const MAX_REGISTERED_MFES = 256;
+/** Hooks per lifecycle point (onBeforeLogout, onMfeRegistered): enough for a few plugins, bounded for a page. */
+export const MAX_PLUGIN_HOOKS = 8;
+const registration = (m: CrosshairsManifest, canary: boolean): MfeRegistration =>
+  Object.freeze({ mfe: m.mfe, ownerTeam: m.ownerTeam, buildId: m.buildId ?? null, role: m.role === 'host' ? 'host' : 'remote', canary });
+const registrationKey = (r: MfeRegistration) => `${r.mfe}@${r.buildId ?? ''}@${r.canary ? 1 : 0}`;
 export const MAX_TRACKED_EPOCHS = 64;
 export const MAX_SINGLETONS = 128;
 /** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
@@ -153,7 +158,7 @@ const TRIP_AFTER_FAULTS = 25;
 /** Globals that frameworks and bundlers define (not app state): skipped by the checkpoint diff. */
 const FRAMEWORK_GLOBALS = /^(ng|ngDevMode|ngI18nClosureMode|ngJitMode|ngServerMode|__FEDERATION__|__GLOBAL_LOADING_REMOTE_ENTRY__|__REACT_DEVTOOLS_GLOBAL_HOOK__|__VUE__|__VUE_HMR_RUNTIME__|__svelte|chunk_[A-Za-z0-9_]+|__rspack_.*|__vite.*|regeneratorRuntime)$/;
 const GOVERNANCE_KINDS = new Set<TrailEvent['kind']>(['storage', 'cache', 'win', 'css', 'event', 'error']);
-const MAINTENANCE = /^(checkpoint|error\.report|lifecycle|logout|css\.scan|css\.mutation|css\.linkload|autodetect|stamp|flush)/;
+const MAINTENANCE = /^(checkpoint|error\.report|lifecycle|logout|plugin|css\.scan|css\.mutation|css\.linkload|autodetect|stamp|flush)/;
 const UNKNOWN_CLASSIFY_LIMIT = 300;
 
 export class Crosshairs {
@@ -631,7 +636,7 @@ export class Crosshairs {
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }
     // Plugins see the session one last time, after the drain and before it ends (onBeforeLogout).
-    if (!fromHook) { this.inBeforeLogout = true; try { for (const fn of this.beforeLogoutHooks) this.safe('logout.hook', () => { fn(); }); } finally { this.inBeforeLogout = false; } }
+    if (!fromHook) { this.inBeforeLogout = true; try { for (const fn of [...this.beforeLogoutHooks]) this.safe('plugin.beforeLogout', () => { fn(); }); } finally { this.inBeforeLogout = false; } }
     this.safe('logout.rotate', () => this.rotateSession());
     return { drained, previousSessionId, sessionId: this.sessionId };
   }
@@ -671,6 +676,11 @@ export class Crosshairs {
     return true;
   }
 
+  // ------------------------------------------------------------------ lifecycle hooks for plugins
+  // A small, named set of points a plugin can hang off, so core never knows about any one plugin. Each hook only
+  // signals: core does what it did before, whatever the hook does. A hook that throws is ignored (and noted in
+  // instrumentationErrors); at most MAX_PLUGIN_HOOKS per point; plugin time isn't counted in the overhead budget.
+
   private beforeLogoutHooks: Array<() => void> = [];
   private inBeforeLogout = false;
   /**
@@ -679,9 +689,49 @@ export class Crosshairs {
    * that throws is ignored. Returns false for a non-function or a full list.
    */
   onBeforeLogout(fn: () => void): boolean {
-    if (typeof fn !== 'function' || this.beforeLogoutHooks.length >= 8) return false;
+    if (typeof fn !== 'function' || this.beforeLogoutHooks.length >= MAX_PLUGIN_HOOKS) return false;
     this.beforeLogoutHooks.push(fn);
     return true;
+  }
+
+  private mfeRegisteredHooks: Array<(r: MfeRegistration) => void> = [];
+  private registrationQueue: Array<{ r: MfeRegistration; key: string }> = [];
+  private firingRegistrations = false;
+  /**
+   * Calls `fn({ mfe, ownerTeam, buildId, role, canary })` each time a manifest takes effect: an MFE's first
+   * manifest, the remote's own copy replacing the one the host passed to boot(), a dev replacement, or a canary
+   * build. A repeat or a rejected manifest calls nothing. Registrations already in force when `fn` is added are
+   * replayed to it at once, so a plugin added late sees the same list as one added first. At most 8 hooks; a hook
+   * that throws is ignored. Returns false for a non-function or a full list.
+   */
+  onMfeRegistered(fn: (r: MfeRegistration) => void): boolean {
+    if (typeof fn !== 'function' || this.mfeRegisteredHooks.length >= MAX_PLUGIN_HOOKS) return false;
+    this.mfeRegisteredHooks.push(fn);
+    // Replay what is in force now, except what is still queued (that reaches every hook, this one included).
+    const queued = new Set(this.registrationQueue.map((q) => q.key));
+    const replay: MfeRegistration[] = [];
+    for (const m of this.manifests.values()) replay.push(registration(m, false));
+    for (const [k, m] of this.manifestsByBuild) if (this.manifests.get(m.mfe)?.buildId !== m.buildId && k === `${m.mfe}@${m.buildId}`) replay.push(registration(m, true));
+    for (const r of replay) if (!queued.has(registrationKey(r))) this.safe('plugin.mfeRegistered', () => { fn(r); });
+    return true;
+  }
+
+  /** Queues the registration for every hook; a hook that registers another manifest is told after this one. */
+  private noteRegistered(m: CrosshairsManifest, canary: boolean): void {
+    if (!this.mfeRegisteredHooks.length) return;
+    const r = registration(m, canary);
+    this.registrationQueue.push({ r, key: registrationKey(r) });
+    if (this.firingRegistrations) return;
+    this.firingRegistrations = true;
+    let fired = 0;
+    try {
+      while (this.registrationQueue.length) {
+        const { r: next } = this.registrationQueue.shift()!;
+        // A hook that keeps registering new manifests can't loop the page: the rest of the chain is dropped.
+        if (++fired > MAX_REGISTERED_MFES) { this.registrationQueue.length = 0; this.manifestError('onMfeRegistered: a hook kept registering manifests; the rest of the chain was not signalled'); break; }
+        for (const fn of [...this.mfeRegisteredHooks]) this.safe('plugin.mfeRegistered', () => { fn(next); });
+      }
+    } finally { this.firingRegistrations = false; }
   }
 
   setCorrelation(keys: Record<string, string>): void { this.correlation = { ...this.correlation, ...cleanCorrelation(keys) }; }
@@ -847,6 +897,7 @@ export class Crosshairs {
         this.noteSkew(m);
         lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
         if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
+        this.noteRegistered(m, true);
         return true;
       }
     }
@@ -863,6 +914,7 @@ export class Crosshairs {
     if (m.buildId) st.buildId = m.buildId;
     // A remote's manifest usually arrives after boot: start watching its declared globals then.
     if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
+    this.noteRegistered(m, false);
     return true;
   }
 
