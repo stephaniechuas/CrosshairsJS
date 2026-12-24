@@ -101,7 +101,7 @@ async function start() {
 		const { boot } = await import('@crosshairsjs/runtime');
 		boot({
 			env: 'dev',
-			manifests: [hostManifest, ...remoteManifests],
+			manifests: [hostManifest],
 		});
 	}
 	const { mountApp } = await import('./App');
@@ -111,7 +111,7 @@ async function start() {
 start();
 ```
 
-`hostManifest` is the host's own manifest. `remoteManifests` are the remotes' manifests, which the sandbox host fetches from each remote's URL. `boot()` never throws. If it fails, it logs one `console.warn`, restores the hooks it touched, and returns `null`. The app then runs without instrumentation.
+`hostManifest` is the host's own manifest. Each remote's manifest is registered by the remote's own bundle when the remote runs, so the host doesn't list them. `boot()` never throws. If it fails, it logs one `console.warn`, restores the hooks it touched, and returns `null`. The app then runs without instrumentation.
 
 If the host uses Module Federation 2, add `crosshairsFederationPlugin()` from `@crosshairsjs/runtime` to `runtimePlugins`. The sandbox host shows the setup in `examples/mf-sandbox/host/src/crosshairs-federation.ts`.
 

@@ -127,3 +127,16 @@ describe('feat-0023 the federation runtime plugin names each remote by its bundl
     expect(federationRuntimePlugin().name).toBe('crosshairs-federation');
   });
 });
+
+describe('feat-0022 a remote registers only when it runs', () => {
+  it('feat-0022:order feat-0023:order a remote described at container init gets its team once its bundle registers', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ mfe: 'host', ownerTeam: 'team-platform', role: 'host' }] })!;
+    g.fetch = vi.fn(async () => new Response('', { status: 404 }));
+    const p = crosshairsFederationPlugin({ mfeNames: { remote_cart: 'cart' } });
+    await init(p, 'remote_cart', 'https://cdn.test/cart/remoteEntry.js');
+    expect(cx.snapshot().remotes.find((r: any) => r.mfe === 'cart').ownerTeam).toBeUndefined();
+    runModule(cart, 'remote_cart');
+    expect(cx.snapshot().remotes.find((r: any) => r.mfe === 'cart').ownerTeam).toBe('team-cart');
+    expect(manifests(cx)).toEqual(['cart', 'host']);
+  });
+});

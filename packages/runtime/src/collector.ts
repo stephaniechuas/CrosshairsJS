@@ -798,6 +798,10 @@ export class Crosshairs {
     this.noteSkew(m);
     if (m.buildId) lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
     this.manifests.set(m.mfe, m);
+    // A remote registers its manifest when its code first runs, after the runtime plugin described the remote at
+    // container init: give that descriptor the team it couldn't know then (policy still comes from the manifest).
+    const desc = this.remotes.get(m.mfe);
+    if (desc && !desc.ownerTeam) desc.ownerTeam = m.ownerTeam;
     const st = this.mfeState(m.mfe);
     st.ownerTeam = m.ownerTeam;
     if (m.buildId) st.buildId = m.buildId;
