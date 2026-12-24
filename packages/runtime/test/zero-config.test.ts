@@ -60,8 +60,13 @@ describe('feat-0022 the manifest a remote bundle registers', () => {
   it('feat-0022:fallback a killed page and a broken global never throw into the MFE', () => {
     g.__CROSSHAIRS_KILL__ = true;
     expect(() => runModule(cart)).not.toThrow();
+    expect(g.__CROSSHAIRS__).toBeUndefined(); // a killed page queues nothing
     expect(boot({ env: 'sit', enabled: true, console: false })).toBeNull();
     delete g.__CROSSHAIRS_KILL__;
+    localStorage.setItem('crosshairs:kill', '1');
+    runModule(cart);
+    expect(g.__CROSSHAIRS__).toBeUndefined();
+    localStorage.clear();
     Object.defineProperty(g, '__CROSSHAIRS__', { get() { throw new Error('hostile'); }, configurable: true });
     expect(() => runModule(cart)).not.toThrow();
   });
@@ -183,6 +188,16 @@ describe('Stage 4 audit fixes', () => {
     await init(p, 'remote_b', 'https://cdn.test/b/remoteEntry.js');
     p.onLoad({ remote: { name: 'remote_b', entry: '' }, expose: './m' });
     expect(cx.snapshot().trail.some((e: any) => e.kind === 'remote' && e.mfe === 'remote_b')).toBe(true);
+  });
+
+  it('feat-0023:fallback feat-0022:integration in a tab where the collector never starts, a remote bundle queues its manifest and the next remote still loads', async () => {
+    runModule(cart); // the first remote's bundle: window.__CROSSHAIRS__ is now the pre-boot queue array
+    expect(Array.isArray(g.__CROSSHAIRS__)).toBe(true);
+    const p = crosshairsFederationPlugin();
+    expect(() => p.beforeInitContainer({})).not.toThrow();
+    await expect(init(p, 'remote_wish', 'https://cdn.test/wish/remoteEntry.js')).resolves.toBeTruthy();
+    expect(() => p.onLoad({ remote: { name: 'remote_wish', entry: '' }, expose: './m' })).not.toThrow();
+    await expect(p.errorLoadRemote({ id: 'remote_wish/m', error: new Error('x') })).resolves.toBeUndefined();
   });
 
   it('feat-0023:fallback a body announced as too large is not read', async () => {

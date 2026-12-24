@@ -71,6 +71,9 @@ export function manifestModuleCode(manifest: Record<string, unknown>): string {
   const stamp = { mfe: manifest.mfe, ownerTeam: manifest.ownerTeam, buildId: manifest.buildId, sv: STAMP_FORMAT_VERSION, pv: PLUGIN_VERSION };
   return `const m = ${JSON.stringify(manifest)};\n` +
     `try { const g = typeof window !== 'undefined' ? window : globalThis; const h = g[Symbol.for('crosshairs.host.v1')] || g.__CROSSHAIRS__; const e = [['registerStamp', ${JSON.stringify(stamp)}, true], ['registerManifest', m]];\n` +
+    // A killed page queues nothing, like crosshairsCall: window.__CROSSHAIRS__ stays undefined.
+    `  let k = g.__CROSSHAIRS_KILL__ === true; try { k = k || g.localStorage.getItem('crosshairs:kill') === '1'; } catch (e) {}\n` +
+    `  if (k) {} else\n` +
     `  if (h === undefined) g.__CROSSHAIRS__ = e; else if (h && typeof h.push === 'function') h.push(...e); } catch (e) {}\n` +
     `export {};\n`;
 }
