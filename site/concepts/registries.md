@@ -17,7 +17,7 @@ window.__CROSSHAIRS__.registries();
 | Registry | What it holds | Where it comes from |
 |---|---|---|
 | `attribution` | The stamp of each bundle: micro-frontend, team, build, stamp format, and plugin version. | The build plugin. |
-| `contracts` | Each manifest's summary, and the errors of each manifest that the runtime rejected. | `boot({ manifests })` and `registerManifest`. |
+| `contracts` | Each manifest's summary, the errors of each manifest that the runtime rejected, and how many times each micro-frontend registered the same manifest again (`repeated`, which `doctor` reports). | `boot({ manifests })` and `registerManifest`. |
 | `eventSources` | The state of each browser hook: `installed`, `zone-chained`, `rechained`, `lost`, or `tripped`. | The runtime. |
 | `sinks` | Each sink's name, URL, state, data class, and approver, and the queue depth. | `boot({ sinkUrl, sinks })`. |
 | `policy` | Each rule's card, modes, and escalation, and the platform team. | `boot({ policy })`. |

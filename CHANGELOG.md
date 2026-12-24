@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `manifest --check` counts `globals.reads`, `globals.writes` and `globals.requestedPermissions` for window globals, and validates each manifest first, as the runtime does.
+- Registering the same manifest again returns `true` and changes nothing. The runtime counts the repeats in `registries.contracts.repeated`, and `doctor` shows them as an info line.
+
 ## 0.5.0 (23 Dec 2026)
 
 A major upgrade over 0.2.0, built from the v1 requirements. Artifacts are now `schemaVersion 2` and CLI JSON is `cliSchemaVersion 2`; 0.2.0 artifacts are migrated as they are read. Decisions and assumptions are in `docs/0.5.0-decisions.md`.

@@ -37,7 +37,7 @@ Read `governance.approvalState` on each artifact:
 | `approved-partial` | The host approved some access to this resource for your remote. |
 | `host-default` | The host's default applies. `governance.hostDecision` says `denied` or `revoked` when the host turned the request down. |
 
-To request a global, list it in `globals.reads`, `globals.writes`, or `globals.requestedPermissions` in your manifest. Then ask the platform team to approve it in the host policy. The [manifest reference](/reference/manifest#window-globals-need-the-host-s-approval) explains the approval rules.
+To request a global, list it in `globals.reads`, `globals.writes`, or `globals.requestedPermissions` in your manifest. `manifest --check` then counts it as declared. Then ask the platform team to approve it in the host policy. The [manifest reference](/reference/manifest#window-globals-need-the-host-s-approval) explains the approval rules.
 
 The approval state is not part of the fingerprint. A finding keeps its fingerprint and its ticket when the host approves the access.
 
