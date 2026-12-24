@@ -50,6 +50,8 @@ export const MAX_REGISTERED_MFES = 256;
 export const MAX_PLUGIN_HOOKS = 8;
 const registration = (m: CrosshairsManifest, canary: boolean): MfeRegistration =>
   Object.freeze({ mfe: m.mfe, ownerTeam: m.ownerTeam, buildId: m.buildId ?? null, role: m.role === 'host' ? 'host' : 'remote', canary });
+/** A thrown value as text, for anything thrown (a null-prototype object or a throwing toString included). */
+const errorText = (e: unknown): string => { try { return String((e as Error)?.message ?? e); } catch { return 'unprintable error'; } };
 const registrationKey = (r: MfeRegistration) => `${r.mfe}@${r.buildId ?? ''}@${r.canary ? 1 : 0}`;
 export const MAX_TRACKED_EPOCHS = 64;
 export const MAX_SINGLETONS = 128;
@@ -636,7 +638,7 @@ export class Crosshairs {
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }
     // Plugins see the session one last time, after the drain and before it ends (onBeforeLogout).
-    if (!fromHook) { this.inBeforeLogout = true; try { for (const fn of [...this.beforeLogoutHooks]) this.safe('plugin.beforeLogout', () => { fn(); }); } finally { this.inBeforeLogout = false; } }
+    if (!fromHook && this.bootStatus !== 'killed') { this.inBeforeLogout = true; try { for (const fn of [...this.beforeLogoutHooks]) this.safe('plugin.beforeLogout', () => { fn(); }); } finally { this.inBeforeLogout = false; } }
     this.safe('logout.rotate', () => this.rotateSession());
     return { drained, previousSessionId, sessionId: this.sessionId };
   }
@@ -718,7 +720,7 @@ export class Crosshairs {
 
   /** Queues the registration for every hook; a hook that registers another manifest is told after this one. */
   private noteRegistered(m: CrosshairsManifest, canary: boolean): void {
-    if (!this.mfeRegisteredHooks.length) return;
+    if (!this.mfeRegisteredHooks.length || this.bootStatus === 'killed') return;
     const r = registration(m, canary);
     this.registrationQueue.push({ r, key: registrationKey(r) });
     if (this.firingRegistrations) return;
@@ -873,6 +875,8 @@ export class Crosshairs {
         const widened = JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
         this.manifestError(`${m.mfe}: the remote's own manifest (build ${m.buildId ?? '(none)'}) replaced the copy the host passed to boot() (build ${cur.buildId ?? '(none)'})${widened ? ', with different approvals' : ''}`);
         this.manifests.delete(m.mfe);
+        // The host's copy is no longer in force: drop its by-build entry too, so it isn't taken for a canary later.
+        if (cur.buildId && cur.buildId !== m.buildId) this.manifestsByBuild.delete(`${m.mfe}@${cur.buildId}`);
         return this.registerManifestUnsafe(m);
       }
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
@@ -1231,11 +1235,11 @@ export class Crosshairs {
       fn();
     } catch (e) {
       if (this.instrumentationErrors.length < 50) {
-        this.instrumentationErrors.push({ hook, message: truncate(scrubString(String((e as Error)?.message ?? e))), seq: this.seq });
+        this.instrumentationErrors.push({ hook, message: truncate(scrubString(errorText(e))), seq: this.seq });
       }
       this.noteFault(hook);
     } finally {
-      this.hookCalls++;
+      if (!hook.startsWith('plugin.')) this.hookCalls++;
       // Budgets measure what hooks add to the app's own calls; collector maintenance (checkpoints, error
       // freeze, snapshots, session end) runs off the hot path and is not a hook sample.
       if (!MAINTENANCE.test(hook)) {
@@ -1267,7 +1271,7 @@ export class Crosshairs {
 
   private safeCall<T>(hook: string, fn: () => T): T | null {
     try { return fn(); } catch (e) {
-      if (this.instrumentationErrors.length < 50) this.instrumentationErrors.push({ hook, message: truncate(String((e as Error)?.message ?? e)), seq: this.seq });
+      if (this.instrumentationErrors.length < 50) this.instrumentationErrors.push({ hook, message: truncate(errorText(e)), seq: this.seq });
       return null;
     }
   }

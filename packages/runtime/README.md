@@ -124,6 +124,7 @@ Real console output from the sandbox in Chromium (session opened with `?crosshai
 | `endSession(reason)` | Final health and a `sendBeacon` drain (reported as unconfirmed). Wired to `pagehide`. |
 | `logout({ maxWaitMs })` | Drains to the sinks before your auth state is cleared, then rotates the sessionId. Call it before clearing tokens. |
 | `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session. Up to 8 hooks. |
+| `onMfeRegistered(fn)` | Calls `fn({ mfe, ownerTeam, buildId, role, canary })` each time a manifest takes effect, and replays the ones already in force. Up to 8 hooks. |
 | `setJourney(id)` / `setCorrelation(map)` | Change the envelope for later events. |
 | `kill()` | Restores every hook now and stops recording. |
 | `reset()` | Restores pristine prototypes (tests). |

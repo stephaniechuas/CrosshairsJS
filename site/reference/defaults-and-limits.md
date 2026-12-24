@@ -12,7 +12,7 @@ This page lists the defaults that version 0.5.0 chose where the specification is
 | Unrelated errors | A Yellow write before an unrelated error produces a Red record with `causalityStatus: 'correlated'` and `enforceable: false`. Every page error after a Yellow write gets a Red record, and only confirmed causality becomes a Red ticket. |
 | Budgets | Hook latency of 0.5 ms at the median and 3 ms at the 95th percentile, and 1 MB of collector memory. Change them with `boot({ budgets })`. |
 | Playwright fixture | The gate fails a test by default (`gate: 'fail'`). Teardown waits up to 5 s per page for a flush and a read. An attachment over 1,000,000 bytes becomes a short note. Up to 10 snapshots handed over before a logout or an unload are kept per test. |
-| Before-logout hooks | Up to 8 per collector. A hook that throws is ignored, and a logout started from a hook doesn't run the hooks again. |
+| Lifecycle hooks | Up to 8 `onBeforeLogout` hooks and 8 `onMfeRegistered` hooks per collector. A hook that throws is ignored. A logout started from a hook doesn't run the hooks again. A chain of registrations started from `onMfeRegistered` hooks stops after 256 signals, with a manifest error. |
 | Custom events | The depth limit is 5. A cycle, where the same event type is already on the dispatch stack, gets a card at any depth. |
 
 ## Without a sink

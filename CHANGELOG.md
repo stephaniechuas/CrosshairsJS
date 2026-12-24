@@ -11,6 +11,8 @@
 - New opt-in package `@crosshairsjs/playwright`: a Playwright fixture that turns Crosshairs on in every page of a test, tags each session with `runId`, `scenarioId`, `attempt` and `project`, gates the test after it runs (`gate: 'fail' | 'report' | 'off'`), keeps the sessions a logout or an unload ends, and attaches the snapshot, artifacts and incident when a test fails.
 - `crosshairs report --scenario <id> [--run R]`: one test scenario across runs, with first-attempt and retry-only counts per finding. Kind `scenario` in `cli.schema.json`.
 - Runtime: `onBeforeLogout(fn)`, a hook that runs inside `logout()` right before the session ends.
+- Runtime: `onMfeRegistered(fn)`, a second lifecycle hook for plugins. It is called each time a manifest takes effect and replays the registrations already in force to a hook added late. Both hooks only signal: core does the same with or without them. A hook that throws, even a value with no text, is ignored and listed under `plugin.beforeLogout` or `plugin.mfeRegistered` in `instrumentationErrors`. Hook time no longer counts against the latency budget or `hookCalls`, and a killed collector calls no hook.
+- Runtime: when a remote's own manifest replaces the copy the host passed to `boot()`, the host's copy no longer stays behind as a stored build.
 
 ## 0.5.0 (23 Dec 2026)
 

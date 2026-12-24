@@ -50,11 +50,40 @@ describe('feat-0026 onMfeRegistered', () => {
     expect(cx.snapshot().instrumentationErrors).toContainEqual(expect.objectContaining({ hook: 'plugin.mfeRegistered', message: 'plugin bug' }));
   });
 
-  it('feat-0026:fallback a page with no plugin pays nothing: no hooks, no queue, registration as before', () => {
+  it('feat-0026:fallback a page with no plugin keeps no registration queue, and a chain of signals leaves none behind', () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [host] })!;
     expect(page().registerManifest(cart)).toBe(true);
+    expect(cx.registrationQueue).toEqual([]); // nothing queued with no hook
+    cx.onMfeRegistered((r: MfeRegistration) => { if (r.mfe === 'search') throw Object.create(null); });
+    expect(page().registerManifest(search)).toBe(true);
     expect(cx.registrationQueue).toEqual([]);
     expect(team(cx, 'cart')).toBe('team-cart');
+  });
+
+  it('feat-0026:fallback feat-0403:fallback a hook that throws a value with no text still leaves core as it was', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const odd = () => { throw Object.create(null); };
+    const later: string[] = [];
+    expect(cx.onMfeRegistered(odd)).toBe(true);
+    cx.onMfeRegistered((r: MfeRegistration) => later.push(r.mfe));
+    expect(page().registerManifest(cart)).toBe(true);
+    expect(later).toEqual(['cart']);
+    expect(() => cx.onMfeRegistered(odd)).not.toThrow(); // its replay of cart throws inside the hook
+    cx.onBeforeLogout(odd);
+    const old = cx.envelope().sessionId;
+    expect((await cx.logout({ maxWaitMs: 0 })).sessionId).not.toBe(old);
+    expect(cx.snapshot().instrumentationErrors).toContainEqual(expect.objectContaining({ hook: 'plugin.beforeLogout', message: 'unprintable error' }));
+  });
+
+  it('feat-0026:fallback feat-0403:fallback a killed collector signals no plugin', async () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const seen: string[] = [];
+    cx.onMfeRegistered((r: MfeRegistration) => seen.push(r.mfe));
+    cx.onBeforeLogout(() => seen.push('logout'));
+    cx.kill('test');
+    cx.registerManifest(cart);
+    await cx.logout({ maxWaitMs: 0 });
+    expect(seen).toEqual([]);
   });
 
   it('feat-0026:input a non-function or a ninth hook is refused', () => {
@@ -80,7 +109,7 @@ describe('feat-0026 onMfeRegistered', () => {
     let n = 0;
     cx.onMfeRegistered(() => { page().registerManifest({ ...search, buildId: undefined, css: { tokens: [`--t${n++}`] } }); });
     expect(page().registerManifest(cart)).toBe(true);
-    expect(n).toBeLessThanOrEqual(260);
+    expect(n).toBe(256); // 256 signals, then the chain is dropped
     expect(errors(cx).some((e) => /kept registering manifests/.test(e))).toBe(true);
     expect(page().registerManifest({ ...cart, buildId: 'c2' })).toBe(false); // unrelated: unseen build, as before
   });
@@ -123,6 +152,9 @@ describe('feat-0026 onMfeRegistered', () => {
     page().registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'c3', sv: 1, pv: '0.5.0' });
     expect(page().registerManifest({ ...cart, buildId: 'c3' })).toBe(true);
     expect(seen).toEqual([reg(cart, { buildId: 'c3' })]);
+    const late: MfeRegistration[] = [];
+    cx.onMfeRegistered((r: MfeRegistration) => late.push(r));
+    expect(late).toEqual([reg(host, { buildId: 'h1', role: 'host' }), reg(cart, { buildId: 'c3' })]); // the host's copy is gone, not a canary
   });
 
   it('feat-0026:integration feat-0403:integration plugin hooks are on the page facade, and plugin time is not counted as collector overhead', async () => {
