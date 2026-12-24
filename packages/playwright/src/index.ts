@@ -33,6 +33,7 @@ export const test = base.extend<CrosshairsFixtures>({
     }
     const seen = new Set<Page>(context.pages());
     context.on('page', (p) => seen.add(p));
+    await context.exposeBinding('__crosshairsBeforeLogout__', (_source, read) => { if (clean.beforeLogout.length < 10) clean.beforeLogout.push(read); });
     await context.addInitScript(initScript, { activate: true, correlation: clean.correlation, journeyId: clean.journeyId });
     await use(clean);
     const open = [...seen].filter((p) => !p.isClosed());

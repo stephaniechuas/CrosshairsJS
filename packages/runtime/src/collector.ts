@@ -627,6 +627,8 @@ export class Crosshairs {
       this.healthEnd = this.health('end');
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }
+    // Plugins see the session one last time, after the drain and before it ends (onBeforeLogout).
+    for (const fn of this.beforeLogoutHooks) this.safe('logout.hook', () => { fn(); });
     this.safe('logout.rotate', () => this.rotateSession());
     return { drained, previousSessionId, sessionId: this.sessionId };
   }
@@ -663,6 +665,18 @@ export class Crosshairs {
     if (!j) return false;
     this.journeyId = j;
     this.lifecycle('journey', null, { note: j });
+    return true;
+  }
+
+  private beforeLogoutHooks: Array<() => void> = [];
+  /**
+   * Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the
+   * session one last time (for example `snapshot()`). Core still ends the session after. At most 8 hooks; a hook
+   * that throws is ignored. Returns false for a non-function or a full list.
+   */
+  onBeforeLogout(fn: () => void): boolean {
+    if (typeof fn !== 'function' || this.beforeLogoutHooks.length >= 8) return false;
+    this.beforeLogoutHooks.push(fn);
     return true;
   }
 

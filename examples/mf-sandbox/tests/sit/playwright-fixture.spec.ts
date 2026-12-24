@@ -61,4 +61,16 @@ test.describe('gate', () => {
     await expect(crosshairsTeardown([page], 0, crosshairsTags, resolveOptions({}), info)).rejects.toThrow(/YELLOW undeclared-write on storage::local::rr:cart by remote-wishlist/);
     expect(attached).toContain('crosshairs-snapshot.json');
   });
+
+  test('feat-0403:integration feat-0406:happy a finding from before the host logs out is handed over and still fails the gate', async ({ page, crosshairsTags }) => {
+    await page.goto('/');
+    await page.evaluate(() => { location.hash = '#/both'; });
+    await expect(page.getByTestId('wl-card')).toBeVisible();
+    await page.getByTestId('wl-ls-yellow').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__CROSSHAIRS__.snapshot().cards.yellow)).toBeGreaterThan(0);
+    await page.getByTestId('host-logout').click();
+    await expect.poll(() => crosshairsTags.beforeLogout.length).toBe(1);
+    const info = { status: 'passed', expectedStatus: 'passed', annotations: [] as Array<{ type: string; description?: string }>, attach: async () => undefined };
+    await expect(crosshairsTeardown([page], 0, crosshairsTags, resolveOptions({}), info)).rejects.toThrow(/YELLOW undeclared-write on storage::local::rr:cart by remote-wishlist .*\(before logout 1\)/);
+  });
 });

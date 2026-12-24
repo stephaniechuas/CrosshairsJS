@@ -8,7 +8,7 @@ export interface InfoLike {
   annotations: Array<{ type: string; description?: string }>;
   attach(name: string, o: { body: string; contentType: string }): Promise<void>;
 }
-interface Read { snapshot: Snapshot; incident: Incident | null; artifacts: unknown }
+export interface Read { snapshot: Snapshot; incident: Incident | null; artifacts: unknown }
 type PageRead = { url: string; read: Read | null; error?: string };
 
 /** Runs in the page: re-tags if a logout cleared the keys, flushes (bounded), then reads. Returns null with no runtime. */
@@ -44,6 +44,8 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
       reads.push({ url, read });
     } catch (e: any) { reads.push({ url, read: null, error: String(e?.message ?? e).split('\n')[0].slice(0, 120) }); }
   }
+  // Sessions a logout ended during the test: gated and attached like a page, after the open pages.
+  (tags.beforeLogout as Read[]).forEach((read, i) => reads.push({ url: `before logout ${i + 1}`, read }));
   const withRuntime = reads.filter((r) => r.read);
   const note = (type: string, description: string) => info.annotations.push({ type, description });
   for (const w of o.warnings) note('crosshairs-warning', w);
@@ -54,7 +56,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
     withRuntime.forEach((r, i) => {
       const g = crosshairsGate(r.read!.snapshot, o.gateOptions);
       findings += g.findings.length;
-      const at = withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
+      const at = r.url.startsWith('before logout') ? ` (${r.url})` : withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
       for (const f of g.failures) failures.push(`${f}${at}`);
     });
   }
@@ -65,7 +67,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
   }
   // A logout rotates the session and clears its findings in the page; they went to the sink before the rotation.
   const rotated = withRuntime.filter((r) => r.read!.snapshot.trail?.some((e: any) => e.op === 'session-start' && /logout/.test(String(e.note ?? ''))));
-  if (rotated.length) note('crosshairs-warning', `a logout during the test started a new session in ${rotated.length} page(s): findings from before it were sent to the sink but are not gated here`);
+  if (rotated.length && !tags.beforeLogout.length) note('crosshairs-warning', `a logout during the test started a new session in ${rotated.length} page(s): findings from before it were sent to the sink but are not gated here`);
   note('crosshairs', `run ${tags.runId} · scenario ${tags.scenarioId} · attempt ${tags.attempt} · ${withRuntime.length} page(s) · ${findings} finding(s) · gate ${o.gate}`);
 
   // The test body's own result, not whether it matched test.fail(): a body that passes under test.fail() is still gated.
@@ -76,7 +78,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
   if (o.attach === 'always' || (o.attach === 'on-failure' && (testFailed || gateFailed || failures.length > 0))) {
     if (closedEarly > 0) note('crosshairs-warning', `${closedEarly} page(s) closed before Crosshairs could read them; their evidence is in the sink if they flushed`);
     for (const [i, r] of withRuntime.entries()) {
-      const sfx = withRuntime.length > 1 ? `-page${i + 1}` : '';
+      const sfx = r.url.startsWith('before logout') ? `-before-logout-${r.url.slice(14)}` : withRuntime.length > 1 ? `-page${i + 1}` : '';
       await attachCapped(info, `crosshairs-snapshot${sfx}.json`, serializeArtifact(r.read!.snapshot), o.maxAttachmentBytes);
       if (r.read!.incident) await attachCapped(info, `crosshairs-incident${sfx}.json`, serializeArtifact(r.read!.incident), o.maxAttachmentBytes);
       if (r.read!.artifacts) await attachCapped(info, `crosshairs-artifacts${sfx}.json`, JSON.stringify(r.read!.artifacts, null, 2), o.maxAttachmentBytes);

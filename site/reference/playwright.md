@@ -15,7 +15,7 @@ test('checkout pays with a saved card', async ({ page }) => {
 Each test then:
 
 1. Adds an init script to the browser context, so in every page and popup, before any page script runs, Crosshairs is on in SIT and the session carries `runId`, `scenarioId`, `attempt` and `project` as correlation keys.
-2. After the test, reads every open page (it flushes first, with a time limit), and runs `crosshairsGate` on each snapshot.
+2. Right before each `logout()` ends a session, keeps its snapshot (through the runtime's `onBeforeLogout` hook), so findings from before a logout are still gated. After the test, reads every open page (it flushes first, with a time limit), and runs `crosshairsGate` on each snapshot.
 3. Fails a passing test that has findings (under `test.fail()` it only annotates them, so a finding can't stand in for the failure the test expects), and attaches `crosshairs-snapshot.json`, `crosshairs-artifacts.json` and `crosshairs-incident.json` when the test or the gate failed.
 
 ## Options
@@ -74,7 +74,6 @@ A finding on every first attempt is real. One that shows only on retries is like
 ## What it doesn't do
 
 - Every test gets a page, because the fixture reads pages at teardown. An API-only spec that never uses `page` still opens a blank one, which is skipped.
-- A logout in the app starts a new session and clears that page's findings. They reach the sink before the rotation, but the gate sees only what came after, and a warning annotation says so.
 - It tags only the browser context Playwright gives the test. A context you make yourself with `browser.newContext()` isn't tagged.
 - A page the test closed isn't read at teardown. Its evidence is in the sink if it flushed, and a warning annotation says how many closed.
 - In an off build, `window.__CROSSHAIRS__` holds the queued keys, which nothing reads.

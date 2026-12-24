@@ -117,6 +117,8 @@ export interface CrosshairsTags {
   correlation: Record<string, string>;
   /** Set when `journeyFromScenario` is on. */
   journeyId: string | null;
+  /** Snapshots handed over right before each logout in this test (filled as the test runs; the gate reads them too). */
+  beforeLogout: Array<{ snapshot: unknown; incident: unknown; artifacts: unknown }>;
 }
 
 export function tagsFor(info: { titlePath: readonly string[]; annotations: ReadonlyArray<{ type: string; description?: string }>; retry: number; project: { name: string } }, o: ResolvedOptions, env: NodeJS.ProcessEnv = process.env): CrosshairsTags & { warning?: string } {
@@ -124,7 +126,7 @@ export function tagsFor(info: { titlePath: readonly string[]; annotations: Reado
   const s = scenarioIdFor(info.titlePath, info.annotations);
   const correlation: Record<string, string> = { runId, scenarioId: s.id, attempt: String(info.retry) };
   if (info.project.name) correlation.project = info.project.name.slice(0, 80);
-  return { runId, scenarioId: s.id, attempt: info.retry, project: info.project.name, correlation, journeyId: o.journeyFromScenario ? s.id : null, ...(s.warning ? { warning: s.warning } : {}) };
+  return { runId, scenarioId: s.id, attempt: info.retry, project: info.project.name, correlation, journeyId: o.journeyFromScenario ? s.id : null, beforeLogout: [], ...(s.warning ? { warning: s.warning } : {}) };
 }
 
 /**
@@ -137,10 +139,17 @@ export function initScript(a: { activate: boolean; correlation: Record<string, s
     const w = window as any;
     if (a.activate) w.__CROSSHAIRS_PLAYWRIGHT__ = true;
     if (a.journeyId) w.__CROSSHAIRS_JOURNEY__ = a.journeyId;
+    // Before each logout ends the session, hand its last snapshot to the fixture (it survives the page navigating away).
+    const keep = () => {
+      try {
+        const c = w.__CROSSHAIRS__; const send = w.__crosshairsBeforeLogout__;
+        if (typeof send === 'function' && c && typeof c.snapshot === 'function') send({ snapshot: c.snapshot(), incident: c.incidentArtifact?.() ?? null, artifacts: c.exportArtifacts?.() ?? null });
+      } catch { /* never break the logout */ }
+    };
     const q = w.__CROSSHAIRS__;
-    const entry = ['setCorrelation', a.correlation];
-    if (q === undefined) w.__CROSSHAIRS__ = [entry];
-    else if (Array.isArray(q)) q.push(entry);
-    else if (q && typeof q.setCorrelation === 'function') q.setCorrelation(a.correlation);
+    const entries = [['setCorrelation', a.correlation], ['onBeforeLogout', keep]];
+    if (q === undefined) w.__CROSSHAIRS__ = entries;
+    else if (Array.isArray(q)) q.push(...entries);
+    else if (q && typeof q.setCorrelation === 'function') { q.setCorrelation(a.correlation); q.onBeforeLogout?.(keep); }
   } catch { /* never break the page */ }
 }

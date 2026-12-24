@@ -93,7 +93,7 @@ describe('feat-0405 the fixture turns Crosshairs on and tags each session', () =
     cx.reset(); delete w.__CROSSHAIRS__;
     w.__CROSSHAIRS__ = [['registerManifest', manifests[0]]];
     initScript({ activate: true, correlation: t.correlation, journeyId: null });
-    expect(w.__CROSSHAIRS__).toHaveLength(2);
+    expect(w.__CROSSHAIRS__.map((e: any) => e[0])).toEqual(['registerManifest', 'setCorrelation', 'onBeforeLogout']);
   });
 
   it('feat-0405:integration CI run variables are read in order, and the runtime keeps every key the fixture sets', () => {
@@ -156,7 +156,21 @@ describe('feat-0406 the gate runs after each test', () => {
     expect(skipped).toMatchObject({ threw: false, failures: [] });
   });
 
-  it('feat-0406:fallback a logout during the test is warned about: the findings from before it are in the sink, not in the page', async () => {
+  it('feat-0406:happy feat-0403:integration a finding from before a logout still fails the test: the before-logout hook hands its snapshot over', async () => {
+    const t = tags();
+    w.__crosshairsBeforeLogout__ = (r: any) => t.beforeLogout.push(JSON.parse(JSON.stringify(r)));
+    initScript({ activate: true, correlation: t.correlation, journeyId: null });
+    const cx = session();
+    await cx.logout({ maxWaitMs: 0 });
+    expect(t.beforeLogout).toHaveLength(1);
+    const i = testInfo();
+    await expect(crosshairsTeardown([page()], 0, t, resolveOptions({}), i)).rejects.toThrow(/YELLOW undeclared-write .* \(before logout 1\)/);
+    expect(i.attached.map((a) => a.name)).toContain('crosshairs-snapshot-before-logout-1.json');
+    expect(notes(i, 'crosshairs-warning')).toEqual([]);
+    delete w.__crosshairsBeforeLogout__;
+  });
+
+  it('feat-0406:fallback without the hand-over (no fixture binding), a logout during the test is warned about', async () => {
     const cx = session();
     await cx.logout({ maxWaitMs: 0 });
     const i = testInfo();
