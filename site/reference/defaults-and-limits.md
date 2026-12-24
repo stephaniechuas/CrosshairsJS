@@ -21,7 +21,7 @@ In dev, the dev middleware is the sink. In SIT and UAT, the platform provides on
 |---|---|---|
 | Runtime | `snapshot()`, `exportArtifacts()`, `registries()`, `setCorrelation()`, and console warnings for rules in `warn` mode | `flush()`, which returns `false` with no sink, and the send at the end of the session |
 | Playwright | `crosshairsGate` on a snapshot from the page | Nothing |
-| CLI | `init`, `doctor` without its runtime check, and `diff` on two snapshot files that you saved | Every command that reads the store: `incident`, `explain`, `coverage`, `tail`, `impact`, `map`, `artifacts`, `status`, `report`, `compliance`, `incidents`, `journey`, `dashboard`, `manifest --check`, and `request` |
+| CLI | `init`, `doctor` without its runtime check, and `diff` on two snapshot files that you saved | Every command that reads the store: `incident`, `explain`, `coverage`, `tail`, `impact`, `map`, `artifacts`, `status`, `report`, `compliance`, `incidents`, `journey`, `dashboard`, `manifest --check`, `request`, `prefix-baseline`, and `diff` with no file or one file |
 
 ## Known limits
 
@@ -37,6 +37,8 @@ In dev, the dev middleware is the sink. In SIT and UAT, the platform provides on
 | Tabs | Each tab is its own session. Two tabs that write the same `localStorage` key show as two sessions in the fleet views, not as one trail. |
 | End of session | `sendBeacon` at `pagehide` can't confirm delivery, so the end-of-session health report says `drainConfirmed: false`. |
 | Finding status | `crosshairs report` never marks a finding fixed. A finding can be missing from a new build because no test ran that code, so the status lives in your tracker. |
+| Checking a fix | The CLI can't take a snapshot from the browser. A bare `diff` compares the baseline with the last `latest.json` that the app flushed, and stops when that is still the baseline. A new session that didn't repeat the steps can still show findings as not seen. |
+| Incident headline | One full block per crash, one short line for the same crash within 30 seconds of its last block, and at most 5 lines a minute. Off when `NODE_ENV` is `production`. |
 | Frameworks | React and Angular have adapters. Vue and Svelte are detected and not instrumented. A DevTools panel, an overlay, and Vue, Svelte, and Lit adapters are out of scope for 0.5.0. |
 
 The [decisions record for 0.5.0](https://github.com/stephaniechuas/CrosshairsJS/blob/main/docs/0.5.0-decisions.md) explains each choice.

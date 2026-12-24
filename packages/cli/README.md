@@ -37,7 +37,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs init --mfe M --team T` | Writes a `crosshairs.manifest.json` and prints the build plugin setup. |
 | `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. |
 | `npx crosshairs request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir` for offline queries. Sends `CROSSHAIRS_TOKEN`, if set, as a bearer token. |
-| `npx crosshairs reset --yes` | Deletes the artifacts in `--dir`. |
+| `npx crosshairs reset --yes` | Deletes the artifacts in `--dir`. Keeps `prefix-baseline.json`. |
 
 ### Report facts, not status
 
