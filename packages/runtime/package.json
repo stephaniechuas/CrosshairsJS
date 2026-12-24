@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./federation-plugin": {
+      "types": "./dist/federation-plugin.d.ts",
+      "import": "./dist/federation-plugin.js"
     }
   },
   "sideEffects": false,

@@ -85,7 +85,7 @@ const FACADE_METHODS = [
   'activeEpoch', 'attachRemote', 'bindContext', 'checkpoint', 'compliance', 'coverage', 'endSession', 'envelope', 'export',
   'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy',
   'recordProfile', 'recordRemote', 'registerAdapter', 'registerManifest', 'registerRemote', 'registerSingleton', 'registerStamp',
-  'registries', 'remoteLoadFailed', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
+  'registries', 'remoteLoadFailed', 'remoteMfe', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
   'trackSubscription', 'unmount', 'watchGlobal', 'wrapFn', 'wrapMethods',
 ] as const;
 

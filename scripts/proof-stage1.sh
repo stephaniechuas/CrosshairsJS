@@ -29,5 +29,5 @@ console.log("total delta", t(m.sit)-t(m.off), "bytes gzip (", m.deltaKiB, "KiB )
 
 # Fail when any gate failed, so CI and callers see it.
 failed=0
-for f in "$OUT"/[0-9]-*.txt; do [ "$(tail -n 1 "$f")" = "# exit code 0" ] || { echo "FAILED: $(basename "$f")"; failed=1; }; done
+for f in "$OUT"/[0-9]-*.txt; do [ "$(tail -n 1 "$f")" = "# exit code 0" ] || { echo "FAILED: $(basename "$f")"; tail -n 120 "$f" | sed "s/^/    /"; failed=1; }; done
 exit $failed
