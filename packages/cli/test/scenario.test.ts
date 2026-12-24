@@ -74,6 +74,10 @@ describe('feat-0408 crosshairs report --scenario', () => {
     expect(scenario(store, S).untaggedSessions).toBe(1);
     const noRun = { ...store, sessions: store.sessions.map((l) => ({ ...l, snap: { ...l.snap, envelope: { ...l.snap.envelope, correlation: { scenarioId: S } } } })) };
     expect(scenario(noRun, S).runs).toHaveLength(store.sessions.length);
+    // A reload stores a second file for the same session: still one session.
+    const reload = { ...store, sessions: [...store.sessions, { ...store.sessions[0], file: 'sessions/s0/reload.json' }] };
+    expect(scenario(reload, S).sessions).toBe(4);
+    expect(scenario(reload, S).runs[0].sessions).toBe(1);
   });
 
   it('feat-0408:input an unknown id exits 1 and names the nearest ids; --run without --scenario is a usage error; --run narrows to one run', async () => {
@@ -93,6 +97,9 @@ describe('feat-0408 crosshairs report --scenario', () => {
     const f = scenario(old, S).rows.find((x) => x.mfe === 'checkout')!;
     expect(f).toMatchObject({ builds: ['checkout-b1'], seenOnLatestBuild: false });
     expect(scenario(store, S).rows.find((x) => x.mfe === 'checkout')).toMatchObject({ builds: ['checkout-b1', 'checkout-b2'], seenOnLatestBuild: true });
+    // A later file with no build id doesn't hide the newest known build (b2), so the b1-only finding stays marked.
+    const blank = { ...old, sessions: [...old.sessions, { ...old.sessions[0], snap: { ...old.sessions[0].snap, mfes: { checkout: { ...(old.sessions[0].snap.mfes as any).checkout, buildId: null } } } }] };
+    expect(scenario(blank, S).rows.find((x) => x.mfe === 'checkout')).toMatchObject({ builds: ['checkout-b1'], seenOnLatestBuild: false });
   });
 
   it('feat-0408:integration the JSON matches cli.schema.json and the fingerprints are the ones report gives for the same sessions', async () => {

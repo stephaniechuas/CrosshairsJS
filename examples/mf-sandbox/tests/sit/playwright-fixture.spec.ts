@@ -1,4 +1,4 @@
-import { test, expect } from '@crosshairsjs/playwright';
+import { test, expect, crosshairsTeardown, resolveOptions } from '@crosshairsjs/playwright';
 
 // The @crosshairsjs/playwright fixture against the real SIT build: no support file, no afterEach.
 const envelope = (page: import('@playwright/test').Page) => page.evaluate(() => (window as any).__CROSSHAIRS__.envelope());
@@ -48,12 +48,17 @@ test.describe('gate in report mode', () => {
 });
 
 test.describe('gate', () => {
-  test('feat-0406:integration feat-0503:integration a planted Yellow card fails the test at teardown and attaches the snapshot', async ({ page }) => {
-    test.fail(true, 'the gate fails this test on purpose: Wishlist overrides a value the Cart team set');
+  // The fixture itself only reports here; the test runs the fixture's own teardown on the real page to see it fail.
+  test.use({ crosshairs: { gate: 'report' } });
+  test('feat-0406:integration feat-0503:integration on a planted Yellow card the gate fails a passing test and attaches the snapshot', async ({ page, crosshairsTags }) => {
     await page.goto('/');
     await page.evaluate(() => { location.hash = '#/both'; });
     await expect(page.getByTestId('wl-card')).toBeVisible();
     await page.getByTestId('wl-ls-yellow').click();
     await expect.poll(() => page.evaluate(() => (window as any).__CROSSHAIRS__.snapshot().trail.some((e: any) => e.resource === 'storage::local::rr:cart' && e.op === 'write'))).toBe(true);
+    const attached: string[] = [];
+    const info = { status: 'passed', expectedStatus: 'passed', annotations: [] as Array<{ type: string; description?: string }>, attach: async (name: string) => { attached.push(name); } };
+    await expect(crosshairsTeardown([page], 0, crosshairsTags, resolveOptions({}), info)).rejects.toThrow(/YELLOW undeclared-write on storage::local::rr:cart by remote-wishlist/);
+    expect(attached).toContain('crosshairs-snapshot.json');
   });
 });

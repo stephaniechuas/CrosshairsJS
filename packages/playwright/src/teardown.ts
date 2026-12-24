@@ -63,11 +63,16 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
     if (o.required) failures.push(`Crosshairs runtime not found (${why})`);
     else note('crosshairs-warning', `Crosshairs runtime not found, nothing gated (${why})`);
   }
+  // A logout rotates the session and clears its findings in the page; they went to the sink before the rotation.
+  const rotated = withRuntime.filter((r) => r.read!.snapshot.trail?.some((e: any) => e.op === 'session-start' && /logout/.test(String(e.note ?? ''))));
+  if (rotated.length) note('crosshairs-warning', `a logout during the test started a new session in ${rotated.length} page(s): findings from before it were sent to the sink but are not gated here`);
   note('crosshairs', `run ${tags.runId} · scenario ${tags.scenarioId} · attempt ${tags.attempt} · ${withRuntime.length} page(s) · ${findings} finding(s) · gate ${o.gate}`);
 
   // The test body's own result, not whether it matched test.fail(): a body that passes under test.fail() is still gated.
   const testFailed = info.status === 'failed' || info.status === 'timedOut' || info.status === 'interrupted';
+  // Under test.fail() a gate failure is reported, not thrown, so it can't stand in for the failure the test expects.
   const gateFailed = failures.length > 0 && o.gate !== 'report';
+  const mayThrow = gateFailed && !testFailed && info.expectedStatus === 'passed';
   if (o.attach === 'always' || (o.attach === 'on-failure' && (testFailed || gateFailed || failures.length > 0))) {
     if (closedEarly > 0) note('crosshairs-warning', `${closedEarly} page(s) closed before Crosshairs could read them; their evidence is in the sink if they flushed`);
     for (const [i, r] of withRuntime.entries()) {
@@ -78,8 +83,8 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
     }
   }
 
-  if (failures.length && (o.gate === 'report' || testFailed)) note('crosshairs-gate', failures.join('\n'));
-  const threw = gateFailed && !testFailed;
+  if (failures.length && !mayThrow) note('crosshairs-gate', failures.join('\n'));
+  const threw = mayThrow;
   if (threw) throw Object.assign(new Error(`Crosshairs gate failed:\n${failures.map((f) => `  ${f}`).join('\n')}`), { crosshairsFailures: failures });
   return { pagesRead: withRuntime.length, findings, failures, threw };
 }

@@ -308,12 +308,13 @@ export function scenario(store: Store, scenarioId: string, o: { run?: string; al
   const mine = tagged.filter((l) => corrOf(l).scenarioId === scenarioId && (!o.run || corrOf(l).runId === o.run));
   const runKey = (l: LoadedSnapshot) => corrOf(l).runId ?? `session:${l.snap.envelope.sessionId}`;
   const attemptOf = (l: LoadedSnapshot) => { const n = Number(corrOf(l).attempt); return Number.isInteger(n) && n >= 0 ? n : 0; };
-  const runs = new Map<string, { sessions: number; attempts: Set<number> }>();
-  for (const l of mine) { const r = runs.get(runKey(l)) ?? { sessions: 0, attempts: new Set<number>() }; r.sessions++; r.attempts.add(attemptOf(l)); runs.set(runKey(l), r); }
+  // The store keeps one file per page load, so a reload is one session in two files: count session ids.
+  const runs = new Map<string, { sessions: Set<string>; attempts: Set<number> }>();
+  for (const l of mine) { const r = runs.get(runKey(l)) ?? { sessions: new Set<string>(), attempts: new Set<number>() }; r.sessions.add(l.snap.envelope.sessionId); r.attempts.add(attemptOf(l)); runs.set(runKey(l), r); }
   const firstAttempt = new Map([...runs].map(([k, r]) => [k, Math.min(...r.attempts)]));
   // The newest build per writer, by session start (store.sessions is already in start order).
   const latestBuild = new Map<string, string | null>();
-  for (const l of mine) for (const [m, info] of Object.entries(l.snap.mfes ?? {})) latestBuild.set(m, (info as any)?.buildId ?? null);
+  for (const l of mine) for (const [m, info] of Object.entries(l.snap.mfes ?? {})) { const b = (info as any)?.buildId; if (b) latestBuild.set(m, b); }
   const rows = new Map<string, ScenarioRow & { first: Set<string>; any: Set<string> }>();
   for (const l of mine) {
     const run = runKey(l); const first = attemptOf(l) === firstAttempt.get(run);
@@ -343,8 +344,8 @@ export function scenario(store: Store, scenarioId: string, o: { run?: string; al
   }
   return {
     cliSchemaVersion: V, kind: 'scenario', scenarioId, runId: o.run ?? null,
-    runs: [...runs].map(([runId, r]) => ({ runId, sessions: r.sessions, attempts: [...r.attempts].sort((a, b) => a - b) })),
-    sessions: mine.length, untaggedSessions: store.sessions.length - tagged.length, rows: list, nearest,
+    runs: [...runs].map(([runId, r]) => ({ runId, sessions: r.sessions.size, attempts: [...r.attempts].sort((a, b) => a - b) })),
+    sessions: new Set(mine.map((l) => l.snap.envelope.sessionId)).size, untaggedSessions: new Set(store.sessions.filter((l) => !tagged.includes(l)).map((l) => l.snap.envelope.sessionId)).size, rows: list, nearest,
   };
 }
 

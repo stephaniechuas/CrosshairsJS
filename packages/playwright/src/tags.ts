@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { GateOptions } from '@crosshairsjs/runtime';
+import { scrubString, type GateOptions } from '@crosshairsjs/runtime';
 
 /** The `crosshairs` option. Everything is optional; gate options pass straight through to `crosshairsGate`. */
 export interface CrosshairsOptions extends Pick<GateOptions, 'mfe' | 'failOn' | 'allowFingerprints' | 'allowRules' | 'tolerate'> {
@@ -70,9 +70,11 @@ const CI_RUN_VARS: Array<[string, string?]> = [
 
 /**
  * The run id: the option, then CROSSHAIRS_RUN_ID, then the CI system's run variable, then `local-<date>-<pid>`, where
- * pid is the Playwright runner that started the workers, so every worker of one local run gets the same id.
+ * pid is the Playwright runner that started the workers and the date is the worker's start, so every worker of one
+ * local run gets the same id.
  */
-export function resolveRunId(env: NodeJS.ProcessEnv, option?: string, runnerPid = process.ppid, now = new Date()): string {
+const WORKER_START = new Date(); // once per worker, so a local run that crosses midnight keeps one id
+export function resolveRunId(env: NodeJS.ProcessEnv, option?: string, runnerPid = process.ppid, now = WORKER_START): string {
   if (option) return option;
   if (env.CROSSHAIRS_RUN_ID?.trim()) return env.CROSSHAIRS_RUN_ID.trim();
   for (const [v, attempt] of CI_RUN_VARS) {
@@ -96,8 +98,9 @@ export function scenarioIdFor(titlePath: readonly string[], annotations: Readonl
   const a = [...annotations].reverse().find((x) => x.type === SCENARIO_ANNOTATION);
   let warning: string | undefined;
   if (a) {
-    if (a.description && SCENARIO_ID.test(a.description)) return { id: a.description };
-    warning = `crosshairs-scenario annotation "${String(a.description ?? '').slice(0, 40)}" is not a valid id (letters, digits, _ . : @ / -, at most 80); using the title`;
+    // It must also survive the runtime's scrub of correlation values, or the stored id would differ from this one.
+    if (a.description && SCENARIO_ID.test(a.description) && scrubString(a.description) === a.description) return { id: a.description };
+    warning = `crosshairs-scenario annotation "${String(a.description ?? '').slice(0, 40)}" is not a valid id (letters, digits, _ . : @ / -, at most 80, nothing that looks like an email or a key); using the title`;
   }
   const [, ...rest] = titlePath; // titlePath[0] is the file
   const slug = (rest.length ? rest : titlePath).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'test';

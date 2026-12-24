@@ -16,7 +16,7 @@ Each test then:
 
 1. Adds an init script to the browser context, so in every page and popup, before any page script runs, Crosshairs is on in SIT and the session carries `runId`, `scenarioId`, `attempt` and `project` as correlation keys.
 2. After the test, reads every open page (it flushes first, with a time limit), and runs `crosshairsGate` on each snapshot.
-3. Fails a passing test that has findings, and attaches `crosshairs-snapshot.json`, `crosshairs-artifacts.json` and `crosshairs-incident.json` when the test or the gate failed.
+3. Fails a passing test that has findings (under `test.fail()` it only annotates them, so a finding can't stand in for the failure the test expects), and attaches `crosshairs-snapshot.json`, `crosshairs-artifacts.json` and `crosshairs-incident.json` when the test or the gate failed.
 
 ## Options
 
@@ -47,7 +47,7 @@ export default defineConfig({
 
 **`runId`** is the `runId` option, then `CROSSHAIRS_RUN_ID`, then the CI run: `GITHUB_RUN_ID` with `GITHUB_RUN_ATTEMPT`, `CI_PIPELINE_ID`, `BUILDKITE_BUILD_ID`, `CIRCLE_WORKFLOW_ID`, `BUILD_BUILDID`, `BITBUCKET_BUILD_NUMBER`, `BUILD_TAG`, `BUILD_ID`. Every worker and shard of a CI run shares it. Locally it's `local-<date>-<pid of the Playwright runner>`, the same for every worker of one run. In UI mode every run in one session gets the same id, so set `CROSSHAIRS_RUN_ID` there.
 
-**`scenarioId`** is a slug of the test's describe blocks and title plus an 8-character hash of its whole title path, file included, like `checkout-pays-with-a-saved-card-3f2a91c0`. A title change gives a new id. To keep one, name it:
+**`scenarioId`** is a slug of the test's describe blocks and title plus an 8-character hash of its whole title path, file included, like `checkout-pays-with-a-saved-card-3f2a91c0`. A title change gives a new id. To keep one, name it (an id that looks like an email or a key is refused, because the runtime would scrub it):
 
 ```ts
 test('checkout pays with a saved card', { annotation: { type: 'crosshairs-scenario', description: 'checkout-saved-card' } }, async ({ page }) => {
@@ -73,6 +73,8 @@ A finding on every first attempt is real. One that shows only on retries is like
 
 ## What it doesn't do
 
+- Every test gets a page, because the fixture reads pages at teardown. An API-only spec that never uses `page` still opens a blank one, which is skipped.
+- A logout in the app starts a new session and clears that page's findings. They reach the sink before the rotation, but the gate sees only what came after, and a warning annotation says so.
 - It tags only the browser context Playwright gives the test. A context you make yourself with `browser.newContext()` isn't tagged.
 - A page the test closed isn't read at teardown. Its evidence is in the sink if it flushed, and a warning annotation says how many closed.
 - In an off build, `window.__CROSSHAIRS__` holds the queued keys, which nothing reads.

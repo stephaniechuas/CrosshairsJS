@@ -73,6 +73,8 @@ describe('feat-0405 the fixture turns Crosshairs on and tags each session', () =
     // Same title in two files: different ids.
     expect(scenarioIdFor(['a.spec.ts', 'x']).id).not.toBe(scenarioIdFor(['b.spec.ts', 'x']).id);
     expect(scenarioIdFor(['a.spec.ts', 'x'], [{ type: SCENARIO_ANNOTATION, description: 'checkout-happy' }])).toEqual({ id: 'checkout-happy' });
+    // An id the runtime would scrub (it looks like an email) would be stored as [REDACTED], so it is refused.
+    expect(scenarioIdFor(['a.spec.ts', 'x'], [{ type: SCENARIO_ANNOTATION, description: 'admin@corp.com' }]).warning).toMatch(/not a valid id/);
     const bad = scenarioIdFor(['a.spec.ts', 'x'], [{ type: SCENARIO_ANNOTATION, description: 'has spaces' }]);
     expect(bad.id).toBe(scenarioIdFor(['a.spec.ts', 'x']).id);
     expect(bad.warning).toMatch(/not a valid id/);
@@ -144,11 +146,23 @@ describe('feat-0406 the gate runs after each test', () => {
     expect(hung.pagesRead).toBe(0);
   });
 
-  it('feat-0406:order under test.fail() a body that passed is still gated, so a finding fails it as expected; a skipped test is not gated', async () => {
+  it('feat-0406:order under test.fail() a finding is annotated, not thrown, so it never stands in for the expected failure; a skipped test is not gated', async () => {
     session();
-    await expect(crosshairsTeardown([page()], 0, tags(), resolveOptions({}), testInfo('passed', 'failed'))).rejects.toThrow(/gate failed/);
+    const expectedFail = testInfo('passed', 'failed');
+    const r = await crosshairsTeardown([page()], 0, tags(), resolveOptions({}), expectedFail);
+    expect(r.threw).toBe(false);
+    expect(notes(expectedFail, 'crosshairs-gate')[0]).toMatch(/^YELLOW/);
     const skipped = await crosshairsTeardown([page()], 0, tags(), resolveOptions({ required: true }), testInfo('skipped', 'skipped'));
     expect(skipped).toMatchObject({ threw: false, failures: [] });
+  });
+
+  it('feat-0406:fallback a logout during the test is warned about: the findings from before it are in the sink, not in the page', async () => {
+    const cx = session();
+    await cx.logout({ maxWaitMs: 0 });
+    const i = testInfo();
+    const r = await crosshairsTeardown([page()], 0, tags(), resolveOptions({}), i);
+    expect(r.findings).toBe(0);
+    expect(notes(i, 'crosshairs-warning').join()).toMatch(/a logout during the test started a new session in 1 page\(s\)/);
   });
 
   it('feat-0406:integration gate options pass straight through: same result as crosshairsGate on the snapshot', async () => {
