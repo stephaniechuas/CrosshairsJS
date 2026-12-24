@@ -115,7 +115,7 @@ describe('feat-0026 onMfeRegistered', () => {
     expect(late).toEqual(['cart', 'search']); // replay of cart, then search from the queue: no duplicate
   });
 
-  it('feat-0026:integration the remote\'s own copy replacing the one the host passed to boot() is signalled as the new registration', () => {
+  it("feat-0026:integration the remote's own copy replacing the one the host passed to boot() is signalled as the new registration", () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [host, cart] })!;
     const seen: MfeRegistration[] = [];
     cx.onMfeRegistered((r: MfeRegistration) => seen.push(r));
