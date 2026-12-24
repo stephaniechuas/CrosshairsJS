@@ -65,10 +65,11 @@ export const MANIFEST_FILE = 'crosshairs.manifest.json';
  * Code of the virtual module. It imports nothing: it hands the manifest to the collector the host booted, or queues
  * it in window.__CROSSHAIRS__ for boot to drain. Registering the same manifest again is a silent no-op at runtime.
  */
-export function manifestModuleCode(manifest: Record<string, unknown>): string {
+export function manifestModuleCode(manifest: Record<string, unknown>, federationName?: string): string {
   // The build stamp goes first (as a note, not a module count), so the page has seen this build when the manifest
-  // registers: a later build of the MFE is then accepted as a canary, and it replaces a stale fetched copy.
-  const stamp = { mfe: manifest.mfe, ownerTeam: manifest.ownerTeam, buildId: manifest.buildId, sv: STAMP_FORMAT_VERSION, pv: PLUGIN_VERSION };
+  // registers and a later build of the MFE is accepted as a canary. It carries the Module Federation name, so the
+  // host's runtime plugin can name the remote by its MFE id without an mfeNames map.
+  const stamp = { mfe: manifest.mfe, ownerTeam: manifest.ownerTeam, buildId: manifest.buildId, sv: STAMP_FORMAT_VERSION, pv: PLUGIN_VERSION, ...(federationName ? { federationName } : {}) };
   return `const m = ${JSON.stringify(manifest)};\n` +
     `try { const g = typeof window !== 'undefined' ? window : globalThis; const h = g[Symbol.for('crosshairs.host.v1')] || g.__CROSSHAIRS__; const e = [['registerStamp', ${JSON.stringify(stamp)}, true], ['registerManifest', m]];\n` +
     // A killed page queues nothing, like crosshairsCall: window.__CROSSHAIRS__ stays undefined.
@@ -160,7 +161,7 @@ export const crosshairsUnplugin = createUnplugin((o: InternalOptions) => {
     load(id: string) {
       if (id !== MANIFEST_MODULE_ID) return null;
       const m = shipped();
-      return m ? manifestModuleCode(m) : 'export {};\n';
+      return m ? manifestModuleCode(m, fed?.name) : 'export {};\n';
     },
     transformInclude(id: string) {
       return enabled && include.test(id) && !exclude.test(id);

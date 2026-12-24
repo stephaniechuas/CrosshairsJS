@@ -46,8 +46,6 @@ export const MAX_LEDGER_RESOURCES = 2048;
 export const MAX_VIOLATION_RESOURCES = 1024;
 export const MAX_SUBKEYS_PER_RESOURCE = 64;
 export const MAX_REGISTERED_MFES = 256;
-/** A fetched crosshairs.manifest.json larger than this is ignored. */
-const MAX_FETCHED_MANIFEST_CHARS = 256 * 1024;
 export const MAX_TRACKED_EPOCHS = 64;
 export const MAX_SINGLETONS = 128;
 /** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
@@ -177,9 +175,8 @@ export class Crosshairs {
   private detector = new Detector();
   private stamps = new Map<string, AttributionEntry>();
   private manifestErrors: string[] = [];
-  private manifestFetches = new Map<string, Promise<string | null>>();
-  /** MFEs whose manifest in force was fetched from next to the remote entry, not registered by its bundle. */
-  private provisionalManifests = new Set<string>();
+  /** Module Federation name -> MFE id, from build stamps that carry it (first one wins). */
+  private remoteNames = new Map<string, string>();
   /** buildIds seen per MFE from stamps, fn metadata, mounts and remote descriptors (canary registrations must match one). */
   private seenBuilds = new Map<string, Set<string>>();
   private noteBuild(mfe: string, buildId: unknown): void {
@@ -681,6 +678,9 @@ export class Crosshairs {
       const status: AttributionEntry['status'] = !ACCEPTED_STAMP_VERSIONS.includes(sv) ? 'unsupported' : sv === 0 ? 'legacy'
         : pv && compareVersions(pv, RUNTIME_VERSION.replace(/\.\d+$/, '.0')) < 0 ? 'stale' : 'ok';
       this.noteBuild(st.mfe, st.buildId);
+      // The bundle's federation name (sent by the build plugin with its manifest): one MFE per name, first one wins.
+      const fn = (st as { federationName?: unknown }).federationName;
+      if (typeof fn === 'string' && /^[A-Za-z0-9@/._-]{1,80}$/.test(fn) && !this.remoteNames.has(fn) && this.remoteNames.size < MAX_REGISTERED_MFES) this.remoteNames.set(fn, st.mfe);
       const e = this.stamps.get(st.mfe);
       // Two different builds of one MFE in the same page (split or aliased singleton chunks): dualInstance.
       if (e && typeof st.buildId === 'string' && e.buildId && st.buildId.slice(0, 80) !== e.buildId && !this.dualInstanceMfes.has(st.mfe)) {
@@ -751,7 +751,7 @@ export class Crosshairs {
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
       : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
-    if (same && canonicalJson(same) === canonicalJson(m)) { if (same === now) this.provisionalManifests.delete(m.mfe); return true; }
+    if (same && canonicalJson(same) === canonicalJson(m)) return true;
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -768,15 +768,6 @@ export class Crosshairs {
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
-      }
-      // A fetched copy (provisional) gives way once to the MFE's own build: same team, a build stamp seen on this page.
-      if (cur && this.provisionalManifests.has(m.mfe)) {
-        this.provisionalManifests.delete(m.mfe);
-        if (m.ownerTeam === cur.ownerTeam && m.buildId && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && this.seenBuilds.get(m.mfe)?.has(m.buildId)) {
-          this.manifestError(`${m.mfe}: the manifest next to the remote entry (build ${cur.buildId ?? '(none)'}) differs from the one in its bundle (build ${m.buildId}); the bundle's copy is used. Check for a stale copy on the server`);
-          this.manifests.delete(m.mfe);
-          return this.registerManifestUnsafe(m);
-        }
       }
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
       // MFE's contract or team, or opt itself into skew noop.
@@ -2326,52 +2317,11 @@ export class Crosshairs {
   }
 
   /**
-   * Fetches a remote's crosshairs.manifest.json (the federation runtime plugin calls this with the file next to the
-   * remote entry) and registers it. Fetched JSON is untrusted: the same post-boot rules as registerManifest apply.
-   * Fail-open: a 404, CORS refusal, timeout, HTML fallback page or non-JSON body is treated as no manifest and logs
-   * nothing. One request per URL per page. Resolves to the registered MFE id, or null.
+   * The MFE id a remote's own bundle declared for its Module Federation name (sent with the bundle's build stamp),
+   * or null. The federation runtime plugin uses it to name a remote without an mfeNames map.
    */
-  fetchManifest(url: string, opts: { timeoutMs?: number } = {}): Promise<string | null> {
-    try {
-      const key = String(url);
-      const hit = this.manifestFetches.get(key);
-      if (hit) return hit;
-      const p = this.fetchManifestUnsafe(key, opts.timeoutMs).catch(() => null);
-      if (this.manifestFetches.size < MAX_REGISTERED_MFES * 2) this.manifestFetches.set(key, p);
-      return p;
-    } catch { return Promise.resolve(null); }
-  }
-
-  private async fetchManifestUnsafe(url: string, timeoutMs = 2000): Promise<string | null> {
-    const fetchImpl = this.n.fetch ?? g.fetch;
-    if (typeof fetchImpl !== 'function' || !/^https?:/i.test(url)) return null;
-    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const ms = Math.max(0, Math.min(30_000, Number(timeoutMs) || 0));
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<null>((resolve) => { timer = (this.n.setTimeout ?? setTimeout)(() => { try { ctl?.abort(); } catch { /* ignore */ } resolve(null); }, ms) as any; });
-    const load = (async () => {
-      const res: Response = await fetchImpl.call(g, url, { credentials: 'same-origin', ...(ctl ? { signal: ctl.signal } : {}) });
-      if (!res || !res.ok) return null;
-      // SPA servers answer a missing file with index.html and a 200: that is "no manifest", not a bad one.
-      const type = String(res.headers?.get?.('content-type') ?? '');
-      if (/html/i.test(type)) return null;
-      if (Number(res.headers?.get?.('content-length') ?? 0) > MAX_FETCHED_MANIFEST_CHARS) return null;
-      const text = await res.text();
-      if (text.length > MAX_FETCHED_MANIFEST_CHARS) return null;
-      let body: unknown;
-      try { body = JSON.parse(text); } catch { return null; }
-      if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-      const b = body as { mfe?: unknown; mfeId?: unknown };
-      const mfe = typeof b.mfe === 'string' ? b.mfe : typeof b.mfeId === 'string' ? b.mfeId : null;
-      // A file next to a remote's entry never speaks for the host, even as a byte-identical copy of its manifest.
-      if (!mfe || this.manifests.get(mfe)?.role === 'host' || mfe === 'host') return null;
-      const had = this.manifests.has(mfe);
-      if (!this.registerManifest(body as CrosshairsManifest)) return null;
-      // Provisional until the MFE's own bundle registers: its build-stamped copy replaces a stale fetched one.
-      if (!had && this.manifests.has(mfe)) this.provisionalManifests.add(mfe);
-      return mfe;
-    })().catch(() => null);
-    try { return await Promise.race([load, timeout]); } finally { try { (this.n.clearTimeout ?? clearTimeout)(timer as any); } catch { /* ignore */ } }
+  remoteMfe(federationName: string): string | null {
+    return typeof federationName === 'string' ? this.remoteNames.get(federationName) ?? null : null;
   }
 
   async loadManifest(opts: { mfe: string; entryUrl: string; manifestPath?: string; manifestUrl?: string; isolatedFrame?: boolean }): Promise<NormalizedRemoteDescriptor> {

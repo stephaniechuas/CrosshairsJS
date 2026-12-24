@@ -101,7 +101,7 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 | `crosshairsGate(snapshot, options)` | A CI gate on one micro-frontend's own findings. Options: `mfe`, `failOn`, `allowFingerprints`, `allowRules`, `tolerate`. Returns `{ ok, failures, findings }`. |
 | `assertCrosshairsInvariants(snapshot, options)` | Throws when a snapshot breaks the invariants: schema version, envelope, fingerprints, health, and secrets. |
 | `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
-| `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. It fetches `crosshairs.manifest.json` from next to each remote's entry, registers it, and names the remote by its `mfe`, so the host needs no list of remote manifests. Options: `fetchManifests` (default `true`), `manifestFile`, `manifestTimeoutMs` (default 2000), `mfeNames`, `manifestPaths`. A fetched copy gives way to the copy in the remote's own bundle when the builds differ, and the mismatch is reported in `registries().contracts.errors`. `@crosshairsjs/runtime/federation-plugin` is the same plugin as a default export, for adding by path. |
+| `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. It records each remote under the MFE id its bundle declared (the build plugin sends it with the remote's federation name), so a host needs no `mfeNames` map when it registers remotes under their federation names. Options: `mfeNames`, `manifestPaths`. `@crosshairsjs/runtime/federation-plugin` is the same plugin as a default export, for adding by path. |
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
 
 ## Limits

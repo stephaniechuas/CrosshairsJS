@@ -286,3 +286,13 @@ describe('Stage 4 audit fixes (build side)', () => {
     expect(r.merged().tools.styleLoader).toBeUndefined();
   });
 });
+
+describe('feat-0023 the bundle declares its federation name', () => {
+  it('feat-0023:integration the virtual module sends the Module Federation name with the stamp; a build with no federation plugin sends none', () => {
+    const root = app({ mfe: 'cart', ownerTeam: 'team-cart' });
+    const withFed = harness({ enabled: true, root, buildId: 'b', log: () => {} }, { name: 'remote_cart', filename: 'remoteEntry.js' }).raw;
+    expect(withFed.load(withFed.resolveId(MANIFEST_MODULE))).toContain('"federationName":"remote_cart"');
+    const noFed = harness({ enabled: true, root, buildId: 'b', log: () => {} }).raw;
+    expect(noFed.load(noFed.resolveId(MANIFEST_MODULE))).not.toContain('federationName');
+  });
+});
