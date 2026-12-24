@@ -54,24 +54,24 @@ test.beforeAll(() => {
 
 test.describe('ENABLE_CROSSHAIRS=false strips instrumentation', () => {
   for (const [what, marker, enabledIn] of MARKERS) {
-    test(`${what}: present when enabled, absent when disabled`, () => {
+    test(`feat-0006:happy ${what}: present when enabled, absent when disabled`, () => {
       for (const app of enabledIn) expect(bundleText('dist-on', app), `${app} (enabled) should contain ${marker}`).toContain(marker);
       for (const app of apps) expect(bundleText('dist-off', app), `${app} (disabled) must not contain ${marker}`).not.toContain(marker);
     });
   }
 
-  test('no crosshairs.manifest.json emitted, and smaller bundles when disabled', () => {
+  test('feat-0006:happy no crosshairs.manifest.json emitted, and smaller bundles when disabled', () => {
     for (const app of apps.slice(1)) expect(existsSync(join(root, 'dist-on', app, 'crosshairs.manifest.json'))).toBe(true);
     for (const app of apps) expect(existsSync(join(root, 'dist-off', app, 'crosshairs.manifest.json'))).toBe(false);
     expect(bundleBytes('dist-off')).toBeLessThan(bundleBytes('dist-on'));
   });
 
-  test('a remote that opted out of the build plugin carries no instrumentation even in the enabled build', () => {
+  test('feat-0006:fallback a remote that opted out of the build plugin carries no instrumentation even in the enabled build', () => {
     for (const marker of ['crosshairs.fnMeta', '__CROSSHAIRS_WRAP__', '__CROSSHAIRS_STAMPS__']) expect(bundleText('dist-on', 'remote-legacy')).not.toContain(marker);
     expect(existsSync(join(root, 'dist-on', 'remote-legacy', 'crosshairs.manifest.json'))).toBe(false);
   });
 
-  test('NODE_ENV is not the gate: both builds are Rsbuild production (minified) builds', () => {
+  test('feat-0006:integration NODE_ENV is not the gate: both builds are Rsbuild production (minified) builds', () => {
     for (const dist of ['dist-on', 'dist-off']) for (const app of apps) {
       const biggest = jsFiles(dist, app).map((f) => readFileSync(f, 'utf8')).sort((a, b) => b.length - a.length)[0];
       expect(biggest.length / biggest.split('\n').length, `${dist}/${app} average line length`).toBeGreaterThan(300); // minified

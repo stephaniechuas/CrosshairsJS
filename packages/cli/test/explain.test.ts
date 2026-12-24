@@ -21,7 +21,7 @@ const INCIDENTS = ['confirmed-clobber', 'confirmed-error-handler', 'correlated',
 
 describe('crosshairs explain: golden output from real sandbox incidents', () => {
   for (const name of INCIDENTS) {
-    it(`${name}: text and JSON match the golden files and are byte-identical across runs`, async () => {
+    it(`feat-0102:happy ${name}: text and JSON match the golden files and are byte-identical across runs`, async () => {
       const a = await explain(name); const b = await explain(name);
       expect(a.out).toBe(b.out);
       expect(a.out).toMatchSnapshot('text');
@@ -33,7 +33,7 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     });
   }
 
-  it('confirmed: names the writer, the victim, their lines and the shape change', async () => {
+  it('feat-0102:happy confirmed: names the writer, the victim, their lines and the shape change', async () => {
     const j = JSON.parse((await explain('confirmed-clobber', '--json')).out);
     expect(j.causalityStatus).toBe('confirmed');
     expect(j.writer).toMatchObject({ mfe: 'remote-react', ownerTeam: 'team-cart', file: 'src/Cart.tsx', line: 29, rule: 'cross-mfe-clobber', subKey: 'currency', attributionConfidence: 'exact' });
@@ -44,7 +44,7 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     expect(j.alsoAffected).toEqual([{ mfe: 'remote-wishlist', symbol: 'remote-wishlist::src/Wishlist.tsx#readJson' }]);
   });
 
-  it('correlated: says it may be unrelated and offers no hardening to the crashing team', async () => {
+  it('feat-0102:fallback correlated: says it may be unrelated and offers no hardening to the crashing team', async () => {
     const r = await explain('correlated');
     expect(r.code).toBe(0);
     expect(r.out).toContain('so this may be unrelated');
@@ -52,7 +52,7 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     expect(r.out).not.toContain('Hardening');
   });
 
-  it('unknown: blames nobody, shows the last events and exits 3', async () => {
+  it('feat-0102:fallback unknown: blames nobody, shows the last events and exits 3', async () => {
     const r = await explain('unknown');
     expect(r.code).toBe(3);
     expect(r.out).toContain('No earlier Yellow write is linked to it.');
@@ -60,18 +60,18 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     expect(r.out).toContain('Last events before the error');
   });
 
-  it('exit code 1 when there is no incident, 2 for unknown commands', async () => {
+  it('feat-0102:input exit code 1 when there is no incident, 2 for unknown commands', async () => {
     expect((await run('explain', 'latest', '--dir', join(FIX, 'cards'))).code).toBe(1);
     expect((await run('nope')).code).toBe(2);
   });
 
-  it('--no-also-affected leaves that section out', async () => {
+  it('feat-0102:input --no-also-affected leaves that section out', async () => {
     expect((await explain('confirmed-clobber', '--no-also-affected')).out).not.toContain('Also affected');
   });
 });
 
 describe('crosshairs explain --cards', () => {
-  it('explains every Yellow and Info card from the planted live check, schema-valid and deterministic', async () => {
+  it('feat-0102:happy explains every Yellow and Info card from the planted live check, schema-valid and deterministic', async () => {
     const a = await run('explain', '--cards', '--dir', join(FIX, 'cards'), '--manifests', MANIFESTS);
     const b = await run('explain', '--cards', '--dir', join(FIX, 'cards'), '--manifests', MANIFESTS);
     expect(a.out).toBe(b.out);
@@ -91,7 +91,7 @@ describe('crosshairs explain --cards', () => {
     ]);
   });
 
-  it('every rule renders a summary and a fix with nothing left unfilled', () => {
+  it('feat-0017:happy every rule renders a summary and a fix with nothing left unfilled', () => {
     const base = { seq: 1, t: 1, mfe: 'remote-wishlist', ownerTeam: 'team-wishlist', buildId: null, offendingSymbol: 'remote-wishlist::src/W.tsx#W.go',
       enclosingComponent: 'W', callingComponent: 'W', attributionConfidence: 'exact' as const, offendingFile: 'src/W.tsx', offendingLine: 7 };
     const cases: Array<Partial<Violation> & { rule: Violation['rule']; resource: string; card: 'yellow' | 'info' }> = [
@@ -118,19 +118,19 @@ describe('crosshairs explain --cards', () => {
 });
 
 describe('shape-change detection', () => {
-  it('object to string at a subkey', () => {
+  it('feat-0102:happy object to string at a subkey', () => {
     expect(detectShapeChange('{"currency":{"code":"SGD","symbol":"S$"}}', '{"currency":"USD"}', 'currency')).toEqual({ subKey: 'currency', from: 'an object with code, symbol', to: 'the string "USD"' });
   });
-  it('present to missing', () => {
+  it('feat-0102:happy present to missing', () => {
     expect(detectShapeChange('{"a":1,"b":2}', '{"a":1}', 'b')).toEqual({ subKey: 'b', from: 'the number 2', to: 'missing' });
   });
-  it('whole value type change', () => {
+  it('feat-0102:happy whole value type change', () => {
     expect(detectShapeChange('{"items":3}', '"empty"', null)).toEqual({ subKey: null, from: 'an object with items', to: 'the string "empty"' });
   });
-  it('same type is not a shape change', () => {
+  it('feat-0102:input same type is not a shape change', () => {
     expect(detectShapeChange('{"currency":"SGD"}', '{"currency":"USD"}', 'currency')).toBeNull();
   });
-  it('truncated or redacted previews give no shape change', () => {
+  it('feat-0102:fallback truncated or redacted previews give no shape change', () => {
     expect(detectShapeChange('{"currency":{"code":"SG…', '{"currency":"USD"}', 'currency')).toBeNull();
     expect(detectShapeChange('[REDACTED]', '{"currency":"USD"}', 'currency')).toBeNull();
     expect(detectShapeChange('{"currency":"[REDACTED]"}', '{"currency":{"code":"USD"}}', 'currency')).toBeNull();
@@ -141,32 +141,32 @@ describe('shape-change detection', () => {
 
 describe('impact fixes', () => {
   const snap = JSON.parse(readFileSync(join(FIX, 'confirmed-clobber', 'latest.json'), 'utf8')) as Snapshot;
-  it('says when --depth is capped', async () => {
+  it('feat-0104:input says when --depth is capped', async () => {
     const r = await run('impact', 'storage::local::shared:prefs', '--depth', '10', '--dir', join(FIX, 'confirmed-clobber'));
     expect(r.out).toContain('(depth 6, capped at 6: asked 10)');
     const j = JSON.parse((await run('impact', 'storage::local::shared:prefs', '--depth', '10', '--json', '--dir', join(FIX, 'confirmed-clobber'))).out);
     expect(j).toMatchObject({ depth: 6, requestedDepth: 10, ownership: true });
   });
-  it('--no-ownership skips owns and wrote edges', () => {
+  it('feat-0104:input --no-ownership skips owns and wrote edges', () => {
     const r = impact(snap, 'storage::local::shared:prefs', 6, { ownership: false });
     expect(r.nodes.some((n) => n.relation.startsWith('owns') || n.relation.startsWith('wrote'))).toBe(false);
     expect(r.nodes.some((n) => n.id === 'css-var::--brand-color')).toBe(false);
   });
-  it('marks a shared helper once and does not expand through it', () => {
+  it('feat-0104:happy marks a shared helper once and does not expand through it', () => {
     const cards = JSON.parse(readFileSync(join(FIX, 'cards', 'latest.json'), 'utf8')) as Snapshot;
     const r = impact(cards, 'storage::local::shared:prefs', 3, { ownership: false });
     const helper = r.nodes.find((n) => n.id === 'remote-wishlist::src/Wishlist.tsx#readJson');
     expect(helper?.helper).toBe(true);
     expect(r.nodes.filter((n) => n.via === helper?.id)).toEqual([]);
   });
-  it('cards from stylesheets show fn=(stylesheet)', async () => {
+  it('feat-0104:happy cards from stylesheets show fn=(stylesheet)', async () => {
     const r = await run('impact', 'css-var::--brand-color', '--dir', join(FIX, 'cards'));
     expect(r.out).toContain('fn=(stylesheet)');
   });
 });
 
 describe('manifest discovery', () => {
-  it('finds one manifest per MFE and skips build output', async () => {
+  it('feat-0204:happy finds one manifest per MFE and skips build output', async () => {
     expect((await findManifests(MANIFESTS)).map((m) => m.mfe)).toEqual(['host', 'remote-angular', 'remote-react', 'remote-wishlist']);
   });
 });

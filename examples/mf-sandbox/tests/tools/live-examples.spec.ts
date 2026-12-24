@@ -49,7 +49,7 @@ async function session(browser: Browser, journey: string, steps: (p: Page) => Pr
 
 const go = async (p: Page, hash: string, testId: string) => { await p.evaluate((h) => { location.hash = h; }, hash); await expect(p.getByTestId(testId)).toBeVisible(); };
 
-test('record live CLI examples from three real sessions', async ({ browser }) => {
+test('docs-0001:docs record live CLI examples from three real sessions', async ({ browser }) => {
   rmSync(DIR, { recursive: true, force: true });
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(OUT, { recursive: true });

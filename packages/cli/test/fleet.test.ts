@@ -64,7 +64,7 @@ beforeAll(async () => {
 afterAll(() => { getCrosshairs()?.reset(); server.close(); });
 
 describe('dev middleware persistence (§3, §10)', () => {
-  it('keeps one snapshot per instance, an append-only event history and an index', async () => {
+  it('feat-0015:happy keeps one snapshot per instance, an append-only event history and an index', async () => {
     const ix = await readIndex(dir);
     expect(ix.sessions).toHaveLength(3);
     expect(ix.incidents).toHaveLength(2);
@@ -78,14 +78,14 @@ describe('dev middleware persistence (§3, §10)', () => {
     const all = JSON.stringify(ix) + ix.sessions.map((s) => readFileSync(join(dir, s.file), 'utf8') + readFileSync(join(dir, s.eventsFile), 'utf8')).join('');
     expect(all).not.toContain(SECRET);
   });
-  it('dedupes retried or overlapping flushes for the same instance (older seq is ignored)', async () => {
+  it('feat-0015:order dedupes retried or overlapping flushes for the same instance (older seq is ignored)', async () => {
     const ix = await readIndex(dir);
     const snap = JSON.parse(readFileSync(join(dir, ix.sessions[0].file), 'utf8'));
     const older = { ...snap, seq: snap.seq - 1, envelope: { ...snap.envelope, seq: snap.seq - 1 } };
     const r = await (await fetch(`${base}/flush`, { method: 'POST', body: JSON.stringify(older) })).json();
     expect(r).toMatchObject({ ok: true, deduped: true });
   });
-  it('migrates a schemaVersion 1 (0.2.0) artifact on receipt', async () => {
+  it('feat-0015:input feat-0016:happy migrates a schemaVersion 1 (0.2.0) artifact on receipt', async () => {
     const v1 = JSON.parse(readFileSync(join(here, 'fixtures', 'confirmed-clobber', 'incident-latest.json'), 'utf8'));
     expect(v1.schemaVersion).toBe(1);
     const r = await (await fetch(`${base}/incident`, { method: 'POST', body: JSON.stringify(v1) })).json();
@@ -97,7 +97,7 @@ describe('dev middleware persistence (§3, §10)', () => {
 });
 
 describe('fleet CLI (§9, §12)', () => {
-  it('report: one row per fingerprint, grouped by team, with incidents and fix locations', async () => {
+  it('feat-0301:happy report: one row per fingerprint, grouped by team, with incidents and fix locations', async () => {
     const r = await run('report', '--json'); cli(r.json());
     const j = r.json();
     const clobber = j.rows.find((x: any) => x.rule === 'cross-mfe-clobber');
@@ -114,13 +114,13 @@ describe('fleet CLI (§9, §12)', () => {
     expect(t.out).toMatch(/Dedupe key: fp-[0-9a-f]{12}/);
     cli((await run('report', '--ticket', '--json')).json());
   });
-  it('compliance: unstamped remotes and missing manifests are actionable rows', async () => {
+  it('feat-0302:happy compliance: unstamped remotes and missing manifests are actionable rows', async () => {
     const r = await run('compliance', '--json'); cli(r.json());
     const row = r.json().remotes.find((x: any) => x.mfe === 'remote-legacy');
     expect(row).toMatchObject({ stamp: 'unstamped', manifest: 'missing', coverageTier: 'unobserved', actionable: true });
     expect(r.json().summary.text).toMatch(/^\d+ of \d+ remotes reporting stamped evidence/);
   });
-  it('incidents --writer (victim blame-proofing) and journey across sessions', async () => {
+  it('feat-0303:happy incidents --writer (victim blame-proofing) and journey across sessions', async () => {
     const r = await run('incidents', '--writer', 'remote-react', '--json'); cli(r.json());
     expect(r.json().incidents.filter((i: any) => i.journeyId === 'checkout')).toHaveLength(2);
     const j = await run('journey', 'checkout', '--json'); cli(j.json());
@@ -128,7 +128,7 @@ describe('fleet CLI (§9, §12)', () => {
     expect(j.json().sessions).toHaveLength(2);
     expect((await run('journey', 'nope')).code).toBe(1);
   });
-  it('report never marks a finding resolved or quiet: it states observed facts and leaves status to the tracker (Jira)', async () => {
+  it('feat-0301:integration report never marks a finding resolved or quiet: it states observed facts and leaves status to the tracker (Jira)', async () => {
     const store = await loadStore(dir);
     const before = report(store).rows.find((x) => x.rule === 'cross-mfe-clobber')!;
     expect(before).not.toHaveProperty('status');
@@ -144,7 +144,7 @@ describe('fleet CLI (§9, §12)', () => {
     const ticket = (await run('report', '--ticket', '--writer', 'remote-react')).out;
     expect(ticket).not.toMatch(/\b(resolved|quiet)\b/);
   });
-  it('coverage explains attribution and status shows the health report', async () => {
+  it('feat-0103:happy feat-0303:happy coverage explains attribution and status shows the health report', async () => {
     const ix = await readIndex(dir);
     const ours = ix.incidents.find((i: any) => !String(i.incidentId).includes('legacy') && ix.sessions.some((s: any) => s.sessionId === i.sessionId))!;
     const c = await run('coverage', ours.incidentId, '--json'); cli(c.json());
@@ -154,7 +154,7 @@ describe('fleet CLI (§9, §12)', () => {
     expect(s.json().latest.healthSchemaVersion).toBe(1);
     expect((await run('status')).out).toMatch(/^Session s-[0-9a-f]+ · journey browse/);
   });
-  it('diff, map and tail', async () => {
+  it('feat-0303:happy feat-0104:happy feat-0103:happy diff, map and tail', async () => {
     const ix = await readIndex(dir);
     const r = await main(['diff', join(dir, ix.sessions[2].file), join(dir, ix.sessions[0].file), '--json'], { out: (s) => { const j = JSON.parse(s); cli(j); expect(j.newViolations.some((v: any) => v.rule === 'cross-mfe-clobber')).toBe(true); expect(j.changed).toBe(true); }, err: () => undefined });
     expect(r).toBe(0);
@@ -163,7 +163,7 @@ describe('fleet CLI (§9, §12)', () => {
     const t = await run('tail', '-n', '3', '--json'); cli(t.json());
     expect(t.json().events).toHaveLength(3);
   });
-  it('manifest --check flags undeclared reads and writes for the MFE (exit 4)', async () => {
+  it('feat-0204:happy,fallback manifest --check flags undeclared reads and writes for the MFE (exit 4)', async () => {
     const r = await run('manifest', '--check', '--manifests', mdir, '--json'); cli(r.json());
     const rr = r.json().manifests.find((x: any) => x.mfe === 'remote-react');
     expect(rr.ok).toBe(true);
@@ -171,7 +171,7 @@ describe('fleet CLI (§9, §12)', () => {
     expect(ra.undeclaredReads).toEqual(['storage::local::rr:cart']);
     expect(r.code).toBe(4);
   });
-  it('dashboard: static, read-only, escapes artifact text and states what is missing', async () => {
+  it('feat-0304:happy,input dashboard: static, read-only, escapes artifact text and states what is missing', async () => {
     const r = await run('dashboard', '--json');
     const html = readFileSync(r.json().file, 'utf8');
     expect(html).toContain('Content-Security-Policy');
@@ -179,7 +179,7 @@ describe('fleet CLI (§9, §12)', () => {
     expect(html).not.toContain(SECRET);
     expect(html).not.toMatch(/<\/script>[^]*<\/script>[^]*<\/script>/); // exactly two script blocks
   });
-  it('request copies artifacts from a sink behind a token check, and never prints the token', async () => {
+  it('feat-0404:happy request copies artifacts from a sink behind a token check, and never prints the token', async () => {
     const cdir = mkdtempSync(join(tmpdir(), 'cx-sink-'));
     cpSync(dir, cdir, { recursive: true });
     const mw = crosshairsDevMiddleware({ dir: cdir, serveArtifacts: true });
@@ -208,7 +208,7 @@ describe('fleet CLI (§9, §12)', () => {
       expect(JSON.parse(o).rows.length).toBeGreaterThan(0);
     } finally { s.close(); }
   });
-  it('parseHeaders takes curl-style headers, rejects malformed ones without echoing the value, and lets --header win over the token', () => {
+  it('feat-0404:input parseHeaders takes curl-style headers, rejects malformed ones without echoing the value, and lets --header win over the token', () => {
     expect(parseHeaders(['X-Tenant: sit', 'Authorization: Basic abc'], 'tok')).toEqual({ 'X-Tenant': 'sit', Authorization: 'Basic abc' });
     expect(parseHeaders([], 'tok')).toEqual({ Authorization: 'Bearer tok' });
     expect(() => parseHeaders(['no colon here'])).toThrow(/Name: value/);
@@ -221,7 +221,7 @@ describe('fleet CLI (§9, §12)', () => {
     expect(parseHeaders(['@/h.txt'], undefined, (p) => files[p])).toEqual({ Authorization: 'Bearer from-file', 'X-Tenant': 'uat' });
     expect(() => parseHeaders(['@/missing'], undefined, () => { throw new Error('ENOENT /missing'); })).toThrow(/header file/);
   });
-  it('request refuses to send headers over plain http to anything but localhost', async () => {
+  it('feat-0404:input request refuses to send headers over plain http to anything but localhost', async () => {
     const f = vi.fn();
     await expect(requestArtifacts({ from: 'http://sink.example.internal/__crosshairs', dir: tmpdir(), headers: { Authorization: 'Bearer x' }, fetchImpl: f as any })).rejects.toThrow(/https/);
     expect(f).not.toHaveBeenCalled();
@@ -229,7 +229,7 @@ describe('fleet CLI (§9, §12)', () => {
 });
 
 describe('onboarding (§12)', () => {
-  it('init scaffolds a valid manifest and doctor verifies it, failing without stamps (exit 4)', async () => {
+  it('feat-0204:happy,fallback init scaffolds a valid manifest and doctor verifies it, failing without stamps (exit 4)', async () => {
     const d = mkdtempSync(join(tmpdir(), 'cx-init-'));
     let out = '';
     const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
@@ -248,7 +248,7 @@ describe('onboarding (§12)', () => {
     expect(await main(['doctor', '--manifests', d, '--dist', dist, '--dir', join(d, '.none')], io)).toBe(0);
     expect(out).toContain('ok   stamps in build output: stamp format 1, plugin 0.5.0');
   });
-  it('help lists every command and exit codes; unknown commands exit 2', async () => {
+  it('feat-0103:input help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';
     expect(await main(['--help'], { out: (s) => (out += s), err: () => undefined })).toBe(0);
     for (const c of ['report', 'compliance', 'diff', 'coverage', 'manifest --check', 'journey', 'init', 'doctor', 'status', 'request', 'tail', 'map', 'dashboard']) expect(out).toContain(c);

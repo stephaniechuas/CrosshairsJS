@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 /** Runtime half of the gating proof: the disabled build behaves like plain production. */
-test('ENABLE_CROSSHAIRS=false: app works, no collector, pristine prototypes, no Crosshairs requests', async ({ page }) => {
+test('feat-0006:fallback ENABLE_CROSSHAIRS=false: app works, no collector, pristine prototypes, no Crosshairs requests', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   await page.addInitScript(() => { (window as any).__CROSSHAIRS_PLAYWRIGHT__ = true; localStorage.setItem('crosshairs', '1'); });

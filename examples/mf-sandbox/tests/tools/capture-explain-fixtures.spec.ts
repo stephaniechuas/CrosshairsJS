@@ -23,7 +23,7 @@ const scenarios: Array<{ name: string; steps: string[]; expectIncident: boolean;
 ];
 
 for (const sc of scenarios) {
-  test(`capture ${sc.name}`, async ({ page }) => {
+  test(`feat-0102:happy capture ${sc.name}`, async ({ page }) => {
     await gotoRoute(page, sc.route ?? 'both');
     for (const s of sc.steps) { await page.getByTestId(s).click(); await page.waitForTimeout(150); }
     if (sc.expectIncident) await expect.poll(async () => (await incident(page)) !== null).toBe(true);

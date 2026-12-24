@@ -3,7 +3,7 @@
 import { it, expect } from 'vitest';
 import { boot } from '../../runtime/src/index.js';
 import { validateArtifact } from '../src/index.js';
-it('a snapshot, an artifact export and a Stage 1 manifest from every incident class validate', async () => {
+it('feat-0016:happy a snapshot, an artifact export and a Stage 1 manifest from every incident class validate', async () => {
   const meta = (mfe: string, symbol: string, extra: any = {}) => ({ mfe, file: `src/${symbol}.ts`, line: 12, symbol, buildId: `${mfe}-b1`, ...extra });
   const cx = boot({ env: 'sit', enabled: true, console: false, teardownGraceMs: 5, hostPolicy: { policyVersion: 'pol_1', grants: [{ mfe: 'cart', resource: 'win::__T__', access: 'write', state: 'approved', repoRef: 'org/cart@627b0e6c7d84c2aefa86cafbad2caf4fdd780ba0' }] }, manifests: [
     { mfe: 'host', ownerTeam: 'platform', role: 'host', schemaVersion: '1.0.0', layout: { allowedPortalSelectors: ['#modal-root'] } } as any,
