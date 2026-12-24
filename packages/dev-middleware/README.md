@@ -28,6 +28,7 @@ const middleware = crosshairsDevMiddleware({ dir: resolve(here, process.env.CROS
 | `allowCredentials` | false | Sends `access-control-allow-credentials: true`, for a sink with `credentials: 'include'`. |
 | `serveArtifacts` | off | Serves the store read-only for `crosshairs request` and the dashboard. Serving artifacts is egress, so a sink that `crosshairs request` reads from opts in. |
 | `retain` | 500 | Per-instance session files kept; the oldest are pruned. |
+| `announce` | on, off when `NODE_ENV` is `production` | Prints the first lines of `crosshairs explain` in the dev server terminal when an incident arrives. Pass `false` for a platform sink, or a function to use your own logger. |
 
 ## What it stores
 

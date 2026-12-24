@@ -52,7 +52,7 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     expect(r.out).not.toContain('Hardening');
   });
 
-  it('feat-0102:fallback unknown: blames nobody, shows the last events and exits 3', async () => {
+  it('feat-0102:fallback feat-0020:fallback unknown: blames nobody, shows the last events and exits 3', async () => {
     const r = await explain('unknown');
     expect(r.code).toBe(3);
     expect(r.out).toContain('No earlier Yellow write is linked to it.');
@@ -60,7 +60,7 @@ describe('crosshairs explain: golden output from real sandbox incidents', () => 
     expect(r.out).toContain('Last events before the error');
   });
 
-  it('feat-0102:input exit code 1 when there is no incident, 2 for unknown commands', async () => {
+  it('feat-0102:input feat-0020:input exit code 1 when there is no incident, 2 for unknown commands', async () => {
     expect((await run('explain', 'latest', '--dir', join(FIX, 'cards'))).code).toBe(1);
     expect((await run('nope')).code).toBe(2);
   });
