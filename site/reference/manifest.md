@@ -67,6 +67,6 @@ Storage, cache, and CSS resources need no host approval. The micro-frontend's ow
 ## Where the runtime gets manifests
 
 - From the host's `boot({ manifests })`, for the host's own manifest, which can't be replaced at runtime. A remote's manifest passed here is accepted with a console warning, and the remote's own copy replaces it when the remote runs.
-- From a remote's own bundle when it runs. The build plugin queues `registerStamp` and then `registerManifest` before the remote's code. You can also push `['registerManifest', manifest]` to `window.__CROSSHAIRS__` yourself. Outside dev, the runtime refuses a runtime manifest for a build that it hasn't seen on the page, and one whose team disagrees with the build stamp. Registering the same manifest again returns `true` and changes nothing.
+- From a remote's own bundle when it runs. The build plugin queues `registerStamp` and then `registerManifest` before the remote's code. You can also push `['registerManifest', manifest]` to `window.__CROSSHAIRS__` yourself. Outside dev, the runtime refuses a runtime manifest for a build that it hasn't seen on the page, and one whose team disagrees with the build stamp. Registering the same manifest again returns `true` and changes nothing; `crosshairs doctor` shows an info line so you can drop the extra call.
 
 The runtime rejects an invalid manifest with its errors in `manifestErrors`. The micro-frontend then shows as `manifest missing`.

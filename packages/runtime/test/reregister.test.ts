@@ -19,6 +19,7 @@ describe('fix-0001 registering the same manifest twice', () => {
     expect(page().registerManifest(cart())).toBe(true);
     expect(errors(cx)).toEqual([]);
     expect(cx.health().stage1.manifestContested).toBe(0);
+    expect(cx.registries().contracts.repeated).toEqual([{ mfe: 'cart', count: 1 }]);
   });
 
   it('fix-0001:fallback a different manifest for the same build is still refused and reported', () => {
@@ -74,5 +75,46 @@ describe('fix-0001 registering the same manifest twice', () => {
     expect(page().registerManifest(cart({ watchGlobals: ['__CART_COUNT__'] }))).toBe(true);
     expect(errors(cx)).toEqual([]);
     expect(cx.snapshot().mfes.cart.ownerTeam).toBe('team-cart');
+  });
+});
+
+describe('fix-0001 audit follow-ups', () => {
+  it('fix-0001:fallback a repeat whose team the build stamp now disagrees with is still refused and logged', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    expect(page().registerManifest(cart())).toBe(true);
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-other', buildId: 'b1', sv: 1 });
+    expect(page().registerManifest(cart())).toBe(false);
+    expect(errors(cx).join('\n')).toMatch(/does not match the build stamp/);
+  });
+
+  it('fix-0001:input validation warnings are logged once, not on every repeat', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    const withJunk = cart({ multiWriter: ['storage::local::cart:*', 5] });
+    page().registerManifest(withJunk);
+    expect(page().registerManifest(withJunk)).toBe(true);
+    expect(errors(cx).filter((e) => e.includes('invalid multiWriter'))).toHaveLength(1);
+  });
+
+  it('fix-0001:order a stale entry for a build not seen on the page is not a repeat', () => {
+    // Remote manifests come from the remote's own bundle, not from boot(): build b2 runs and registers itself.
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    page().registerStamp({ mfe: 'cart', ownerTeam: cart().ownerTeam, buildId: 'b2', sv: 1, pv: '0.5.0' }, true);
+    expect(page().registerManifest(cart({ buildId: 'b2' }))).toBe(true);
+    expect(page().registerManifest(cart())).toBe(false);
+    expect(errors(cx).join('\n')).toMatch(/has not been seen on this page/);
+  });
+
+  it('fix-0001:order in dev a skewed manifest twice logs one skew event, and a repeat picks up globals missed while off', () => {
+    const cx: any = boot({ env: 'dev', enabled: true, console: false })!;
+    const skewed = { mfe: 'old', ownerTeam: 'team-old', buildId: 'o1', schemaVersion: '2.0.0' };
+    page().registerManifest(skewed);
+    page().registerManifest(skewed);
+    expect(cx.snapshot().trail.filter((e: any) => e.op === 'manifest_schema_skew')).toHaveLength(1);
+    cx.setEnabled(false);
+    page().registerManifest(cart({ watchGlobals: ['__CART_REWATCH__'] }));
+    cx.setEnabled(true);
+    expect(Object.getOwnPropertyDescriptor(window, '__CART_REWATCH__')).toBeUndefined();
+    expect(page().registerManifest(cart({ watchGlobals: ['__CART_REWATCH__'] }))).toBe(true);
+    expect(typeof Object.getOwnPropertyDescriptor(window, '__CART_REWATCH__')?.set).toBe('function');
   });
 });
