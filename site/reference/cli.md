@@ -30,6 +30,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `diff <a.json> <b.json>` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. |
 | `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
 | `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. Micro-frontend names link to the `repository` in each manifest, read from `--manifests` (default `.`) and from the manifests the runtime saw. |
+| `dashboard --ignore file` | Hides the findings in the platform owner's ignore file, which must have `"scope": "fleet"`. The fleet view never reads an MFE's file. |
 | `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
 
 ## For micro-frontend teams
@@ -38,6 +39,10 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 |---|---|
 | `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
 | `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. An info line says when the runtime saw the same manifest registered more than once. Warns when the manifest has no `repository`. |
+| `check --mfe M [--ignore file] [--no-ignore] [--strict]` | What `M` has to fix (its own findings and manifest drift), cross-team red and amber, findings that need triage, approvals and health. Exit 4 only for `M`'s own yellow or red findings or drift. Reads `./crosshairs.ignore.json` unless `--ignore` names another file. |
+| `dashboard --mfe M [--out file.html] [--ignore file]` | The same as a static page, `dashboard-M.html`, with check boxes and **Ignore selected**, which copies an `ignore add` command. |
+| `ignore add <fp>... [--mfe M] [--reason text] [--expires YYYY-MM-DD] [--ignore file]` | Adds or renews entries in the ignore file (scope `M`, or `fleet` without `--mfe`). Each fingerprint must be an item the artifacts show. A red item needs `--reason`. |
+| `ignore list [--mfe M] [--ignore file]` | Each entry, and whether it is `active`, `expired`, `escalated` or `not-seen`. |
 | `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. |
 
 ## Hosted SIT and UAT

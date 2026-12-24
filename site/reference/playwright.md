@@ -33,6 +33,7 @@ export default defineConfig({
 |---|---|---|
 | `gate` | `'fail'` | `fail` fails the test on a finding. `report` only adds a `crosshairs-gate` annotation, for a trial run before you turn failing on. `off` skips the gate. |
 | `mfe`, `failOn`, `allowFingerprints`, `allowRules`, `tolerate` | as `crosshairsGate` | Passed straight through to `crosshairsGate`. `mfe` gates only that MFE's findings. |
+| `ignoreFile` | none | Path of a `crosshairs.ignore.json`. Its active entries are allowed, as in `check --mfe`. A missing or invalid file fails the gate. |
 | `attach` | `'on-failure'` | `always` or `never`. |
 | `required` | `false` | Fail the test when no page has the runtime, for example an off build. Otherwise it's a warning annotation. |
 | `journeyFromScenario` | `false` | Use the scenario id as the journey id, set before boot, so `crosshairs journey <scenarioId>` works. |

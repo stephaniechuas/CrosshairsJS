@@ -1,4 +1,5 @@
-import { crosshairsGate, serializeArtifact, type Snapshot, type Incident } from '@crosshairsjs/runtime';
+import { readFileSync } from 'node:fs';
+import { crosshairsGate, parseIgnore, FLEET_SCOPE, serializeArtifact, type Snapshot, type Incident } from '@crosshairsjs/runtime';
 import type { CrosshairsTags, ResolvedOptions } from './tags.js';
 
 /** The parts of a Playwright Page and TestInfo that teardown uses, so it can be tested without a browser. */
@@ -56,11 +57,21 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
 
   const failures: string[] = [];
   let findings = 0;
+  let gateOptions = o.gateOptions;
+  if (o.gate !== 'off' && info.status !== 'skipped' && o.ignoreFile) {
+    // A missing or invalid ignore file fails the gate: it must never hide findings by accident.
+    // The gate still runs without it, so every finding shows.
+    try {
+      const ignore = parseIgnore(JSON.parse(readFileSync(o.ignoreFile, 'utf8')));
+      if (ignore.scope !== FLEET_SCOPE && gateOptions.mfe && ignore.scope !== gateOptions.mfe) failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: the ignore file is for ${ignore.scope}, not ${gateOptions.mfe}`);
+      else gateOptions = { ...gateOptions, ignore };
+    } catch (e: any) { failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: ${e?.code === 'ENOENT' ? 'not found' : String(e?.message ?? e).split('\n')[0].slice(0, 200)}`); }
+  }
   if (o.gate !== 'off' && info.status !== 'skipped') {
     const seenFp = new Set<string>(); // the same finding in several documents is one failure
     withRuntime.forEach((r, i) => {
       let g: ReturnType<typeof crosshairsGate>;
-      try { g = crosshairsGate(r.read!.snapshot, o.gateOptions); } catch (e: any) { note('crosshairs-warning', `could not gate ${r.url}: ${String(e?.message ?? e).slice(0, 80)}`); return; }
+      try { g = crosshairsGate(r.read!.snapshot, gateOptions); } catch (e: any) { note('crosshairs-warning', `could not gate ${r.url}: ${String(e?.message ?? e).slice(0, 80)}`); return; }
       const at = /^(before logout|earlier page)/.test(r.url) ? ` (${r.url})` : withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
       g.failures.forEach((f) => {
         const fp = g.findings.find((x) => f.includes(`(${x.fingerprint ?? 'no fingerprint'})`))?.fingerprint;
