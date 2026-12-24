@@ -23,6 +23,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Command | Output |
 |---|---|
 | `report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team. `--all` adds `correlated` Red records and `observe` rules. |
+| `report --scenario <id> [--run R] [--all]` | One test scenario across runs, from sessions the [Playwright fixture](./playwright) tagged: for each finding, in how many runs it appeared, and whether on the first attempt or only on a retry. Sessions with no scenario are left out and counted. Exit 1 when no session has the id, with the nearest ids. |
 | `compliance` | Remotes that are unstamped or stale, missing manifests, and seams that aren't fully active. |
 | `incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incidents, filtered. |
 | `journey <journeyId>` | Everything recorded under one journey, across sessions. |

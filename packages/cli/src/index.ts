@@ -3,8 +3,8 @@ import { join, resolve } from 'node:path';
 import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
-import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck } from './fleet.js';
-import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
+import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck, scenario } from './fleet.js';
+import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtScenario, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
 import { init, doctor, fmtInit, fmtDoctor } from './onboarding.js';
 import { dashboardData, renderDashboard } from './dashboard.js';
 import { requestArtifacts, parseHeaders } from './request.js';
@@ -138,6 +138,9 @@ Per incident
 Fleet (persisted sessions under --dir)
   report [--all] [--writer M] [--team T] [--rule R] [--ticket]
                                   Violation digest by team, deduplicated by fingerprint
+  report --scenario <id> [--run R] [--all]
+                                  One test scenario across runs: in how many runs each finding appeared,
+                                  on the first attempt or only on a retry (tags from @crosshairsjs/playwright)
   compliance                      Adoption: unstamped or stale remotes, missing manifests, partial surfaces
   incidents [--writer M] [--victim M] [--status S] [--journey J]
                                   Incident list; --writer M = incidents where M was the writer
@@ -163,7 +166,7 @@ Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SC
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -268,6 +271,13 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       case 'report': {
         const store = await loadStore(dir);
         if (!store.sessions.length) { io.err(`No artifacts in ${dir}. Flush from the app, or copy them from a sink with crosshairs request.`); return EXIT.notFound; }
+        const sc = str('scenario');
+        if (flags.has('scenario') || flags.has('run')) {
+          if (!sc) { io.err('usage: crosshairs report --scenario <id> [--run <runId>]'); return EXIT.usage; }
+          const r = scenario(store, sc, { run: str('run'), all: flags.has('all') });
+          print(r, fmtScenario(r));
+          return r.sessions ? EXIT.ok : EXIT.notFound;
+        }
         const r = report(store, { all: flags.has('all'), writer: str('writer'), team: str('team'), rule: str('rule') });
         if (flags.has('ticket')) { const ts = r.rows.filter((x) => x.card !== 'info' || flags.has('all')).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
         else print(r, fmtReport(r));

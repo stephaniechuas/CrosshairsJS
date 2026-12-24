@@ -1,0 +1,53 @@
+{
+  "name": "@crosshairsjs/playwright",
+  "version": "0.5.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@crosshairsjs/runtime": "workspace:*"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.40"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
+  },
+  "description": "CrosshairsJS Playwright fixture: turns Crosshairs on, tags each session with run and scenario, gates each test and attaches the evidence when a test fails.",
+  "keywords": [
+    "crosshairs",
+    "crosshairsjs",
+    "playwright",
+    "module federation",
+    "micro-frontends"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stephaniechuas/CrosshairsJS.git",
+    "directory": "packages/playwright"
+  },
+  "homepage": "https://stephaniechuas.github.io/CrosshairsJS/",
+  "bugs": {
+    "url": "https://github.com/stephaniechuas/CrosshairsJS/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

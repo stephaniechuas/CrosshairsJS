@@ -57,6 +57,7 @@ The packages are on npm under the `@crosshairsjs` scope. To install them, follow
 | [`@crosshairsjs/angular-adapter`](packages/angular-adapter/README.md) | Names the Angular component and installs an `ErrorHandler`. |
 | [`@crosshairsjs/dev-middleware`](packages/dev-middleware/README.md) | Stores sessions and incidents on your dev server. |
 | [`@crosshairsjs/cli`](packages/cli/README.md) | Explains incidents, reports findings by team, and checks manifests. |
+| [`@crosshairsjs/playwright`](packages/playwright/README.md) | Optional. A Playwright fixture that tags, gates and attaches evidence for each test. |
 
 ## Try it in the sandbox
 
