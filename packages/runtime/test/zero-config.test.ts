@@ -147,7 +147,49 @@ describe('feat-0023 the federation runtime plugin fetches each remote manifest',
     await init(p, 'remote_cart', 'https://cdn.test/cart/remoteEntry.js');
     await init(p, 'remote_host', 'https://cdn.test/host/remoteEntry.js');
     expect(errors(cx).join('\n')).toMatch(/role "host" is accepted only from the host's boot options/);
-    expect(errors(cx).join('\n')).toMatch(/host's manifest is set at boot/);
+    // A copy that names the host is never even registered from a remote's folder.
+    expect(errors(cx).join('\n')).not.toMatch(/evil/);
     expect(cx.registries().contracts.manifests.find((m: any) => m.mfe === 'host').ownerTeam).toBe('team-platform');
+  });
+});
+
+describe('Stage 4 audit fixes', () => {
+  it('feat-0023:order feat-0022:order a stale copy next to the entry gives way to the bundle copy, flagged; a later build of a booted MFE is a canary', async () => {
+    fakeFetch({ 'https://cdn.test/cart/crosshairs.manifest.json': json({ ...cart, buildId: 'OLD' }) });
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    await init(crosshairsFederationPlugin(), 'remote_cart', 'https://cdn.test/cart/remoteEntry.js');
+    expect(cx.snapshot().mfes.cart.buildId).toBe('OLD');
+    runModule({ ...cart, buildId: 'NEW' });
+    expect(cx.registries().contracts.manifests.find((m: any) => m.mfe === 'cart')).toBeTruthy();
+    expect(errors(cx).join('\n')).toMatch(/differs from the one in its bundle \(build NEW\); the bundle's copy is used/);
+    expect(cx.snapshot().mfes.cart.buildId).toBe('NEW');
+    // Canary: the host booted b1; the bundle of b2 registers as a canary, never replacing b1.
+    cx.reset?.();
+    const cx2: any = boot({ env: 'sit', enabled: true, console: false, manifests: [{ ...cart, buildId: 'b1' }] })!;
+    runModule({ ...cart, buildId: 'b2' });
+    expect(errors(cx2).join('\n')).not.toMatch(/has not been seen on this page/);
+    expect(cx2.snapshot().mfes.cart.buildId).toBe('b1');
+  });
+
+  it('feat-0023:input a copy of the host manifest next to a remote entry is ignored, and two remotes cannot share one learned MFE id', async () => {
+    const host = { mfe: 'shell', ownerTeam: 'team-platform', role: 'host' as const };
+    fakeFetch({ 'https://cdn.test/x/crosshairs.manifest.json': json(host), 'https://cdn.test/a/crosshairs.manifest.json': json(cart), 'https://cdn.test/b/crosshairs.manifest.json': json(cart) });
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [host] })!;
+    const p = crosshairsFederationPlugin();
+    await init(p, 'remote_x', 'https://cdn.test/x/remoteEntry.js');
+    p.onLoad({ remote: { name: 'remote_x', entry: '' }, expose: './m' });
+    expect(cx.snapshot().trail.some((e: any) => e.kind === 'remote' && e.mfe === 'shell')).toBe(false);
+    await init(p, 'remote_a', 'https://cdn.test/a/remoteEntry.js');
+    await init(p, 'remote_b', 'https://cdn.test/b/remoteEntry.js');
+    p.onLoad({ remote: { name: 'remote_b', entry: '' }, expose: './m' });
+    expect(cx.snapshot().trail.some((e: any) => e.kind === 'remote' && e.mfe === 'remote_b')).toBe(true);
+  });
+
+  it('feat-0023:fallback a body announced as too large is not read', async () => {
+    const text = vi.fn(async () => JSON.stringify(cart));
+    g.fetch = vi.fn(async () => ({ ok: true, headers: new Headers({ 'content-type': 'application/json', 'content-length': String(10 * 1024 * 1024) }), text }));
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    expect(await cx.fetchManifest('https://cdn.test/big/crosshairs.manifest.json')).toBeNull();
+    expect(text).not.toHaveBeenCalled();
   });
 });

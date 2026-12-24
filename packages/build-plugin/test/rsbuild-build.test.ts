@@ -3,7 +3,7 @@
 // Needs `pnpm build` first (the host resolves @crosshairsjs/runtime/federation-plugin from its dist).
 import { describe, it, expect, beforeAll } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pluginCrosshairs } from '../src/rsbuild.js';
@@ -44,6 +44,9 @@ const text = (dist: string) => (readdirSync(dist, { recursive: true }) as string
 let remoteOn = '', remoteOff = '', hostOn = '', hostOff = '';
 beforeAll(async () => {
   if (!existsSync(resolve(__dirname, '../../runtime/dist/federation-plugin.js'))) throw new Error('run pnpm build first');
+  // The host app depends on @crosshairsjs/runtime (it boots it): link it the way a package manager would. Git-ignored.
+  const link = join(fixtures, 'host/node_modules/@crosshairsjs/runtime');
+  if (!existsSync(link)) { mkdirSync(join(fixtures, 'host/node_modules/@crosshairsjs'), { recursive: true }); symlinkSync(resolve(__dirname, '../../runtime'), link, 'dir'); }
   remoteOn = await build('remote', { name: 'zc_remote', filename: 'remoteEntry.js', exposes: { './mount': './src/mount.ts' } });
   remoteOff = await build('remote', { name: 'zc_remote', filename: 'remoteEntry.js', exposes: { './mount': './src/mount.ts' } }, false);
   hostOn = await build('host', { name: 'zc_host', remotes: {} });

@@ -52,7 +52,8 @@ export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {
           let url: string | null = null;
           try { url = new URL(opts.manifestFile ?? 'crosshairs.manifest.json', new URL(entryUrl, g.location?.href)).href; } catch { /* unparseable entry */ }
           const got = url ? await (c as any).fetchManifest(url, { timeoutMs: opts.manifestTimeoutMs ?? 2000 }) : null;
-          if (got && !mapped && learned.size < 256) learned.set(name, got);
+          // One MFE id per remote name: a second remote claiming an id already learned keeps its own name.
+          if (got && !mapped && learned.size < 256 && ![...learned.entries()].some(([n, v]) => v === got && n !== name)) learned.set(name, got);
         }
         const manifestPath = opts.manifestPaths?.[name];
         const manifestUrl = entryUrl.endsWith('.json') ? entryUrl : manifestPath ? new URL(manifestPath, entryUrl).href : undefined;

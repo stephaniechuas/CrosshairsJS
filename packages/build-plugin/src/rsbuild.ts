@@ -24,7 +24,7 @@ export interface PluginCrosshairsOptions extends CrosshairsBuildOptions {
   devSink?: boolean | Record<string, unknown>;
 }
 
-const listed = (p: unknown) => String(Array.isArray(p) ? p[0] : p).includes('crosshairs');
+const listed = (p: unknown) => /@crosshairsjs\/runtime|crosshairs[-_.]?federation/i.test(String(Array.isArray(p) ? p[0] : p));
 const exposesSomething = (e: unknown) => (Array.isArray(e) ? e.length > 0 : !!e && typeof e === 'object' && Object.keys(e).length > 0);
 
 /** Adds the runtime plugin to a Module Federation options object unless a Crosshairs one is already there. */
@@ -88,13 +88,17 @@ export function pluginCrosshairs(o: PluginCrosshairsOptions = {}) {
         try { mf = api.useExposed?.(MF_RSBUILD_PLUGIN) ?? null; } catch { /* no federation */ }
         let mfOptions: any = null;
         try { mfOptions = mf?.getOptions?.() ?? null; } catch { /* ignore */ }
-        const identity = resolveIdentity({ mfe: o.mfe, ownerTeam: o.ownerTeam, buildId: o.buildId, root, manifest: o.manifest, federationName: mfOptions?.name });
-        if (enabled) printIdentity(identity, root);
-        const host = identity.role === 'host' || (!!mfOptions && !exposesSomething(mfOptions.exposes));
+        // A disabled build does no identity work at all (no file reads, no git).
+        const identity = enabled ? resolveIdentity({ mfe: o.mfe, ownerTeam: o.ownerTeam, buildId: o.buildId, root, manifest: o.manifest, federationName: mfOptions?.name }) : null;
+        if (identity) printIdentity(identity, root);
+        const host = !!identity && (identity.role === 'host' || (!!mfOptions && !exposesSomething(mfOptions.exposes)));
         if (enabled && o.federationPlugin !== false && host && typeof mf?.registerOptionsTransformer === 'function') {
-          try { mf.registerOptionsTransformer((opts: any) => withFederationRuntimePlugin(opts)); } catch { /* fail-open */ }
+          // Only when the app can import it: a host that boots through another package may not depend on the runtime.
+          if (resolveFromApp(root, '@crosshairsjs/runtime')) {
+            try { mf.registerOptionsTransformer((opts: any) => withFederationRuntimePlugin(opts)); } catch { /* fail-open */ }
+          } else console.log('[crosshairs] warning: federation runtime plugin not added: @crosshairsjs/runtime is not installed in this app; add it, or list a runtime plugin yourself');
         }
-        const tag = enabled && o.styleAttribute !== false && !!identity.mfe;
+        const tag = enabled && o.styleAttribute !== false && !!identity?.mfe;
         const sink = enabled && o.devSink !== false ? lazyDevSink(root, typeof o.devSink === 'object' ? o.devSink : {}) : null;
         return mergeRsbuildConfig(config, {
           source: { define: crosshairsDefines({ enabled, env: o.env }) },
@@ -103,8 +107,8 @@ export function pluginCrosshairs(o: PluginCrosshairsOptions = {}) {
           // setupMiddlewares runs for `rsbuild dev` only: build and preview never get the sink.
           ...(sink ? { dev: { setupMiddlewares: [(middlewares: any) => { void sink.preload(); middlewares.unshift(sink); }] } } : {}),
           tools: {
-            rspack: { plugins: [crosshairsRspack({ ...o, enabled, root, identity } as CrosshairsBuildOptions)] },
-            ...(tag ? { styleLoader: { attributes: { 'data-crosshairs-mfe': identity.mfe } } } : {}),
+            rspack: { plugins: [crosshairsRspack({ ...o, enabled, root, ...(identity ? { identity } : {}) } as CrosshairsBuildOptions)] },
+            ...(tag ? { styleLoader: { attributes: { 'data-crosshairs-mfe': identity!.mfe } } } : {}),
           },
         });
       });

@@ -180,7 +180,8 @@ function rsbuild(mfOptions: Record<string, unknown> | null, root: string) {
 
 describe('feat-0024 the Rsbuild plugin adds the federation runtime plugin on hosts', () => {
   it('feat-0024:happy a host gets the runtime plugin; the remote name map is not needed', () => {
-    const r = rsbuild({ name: 'shell', remotes: {} }, app({ mfe: 'host', ownerTeam: 'team-platform', role: 'host' }));
+    // The sandbox root: an app that has @crosshairsjs/runtime installed (its host manifest has role "host").
+    const r = rsbuild({ name: 'shell', remotes: {} }, sandboxRoot + '/host');
     pluginCrosshairs({ enabled: true, buildId: 'h1' }).setup(r.api);
     expect(r.options()!.runtimePlugins).toEqual([FEDERATION_RUNTIME_PLUGIN]);
   });
@@ -253,5 +254,35 @@ describe('feat-0108 the dev sink on rsbuild dev', () => {
     const mw = lazyDevSink(sandboxRoot, { base: '/__sink' });
     const first = call(mw, '/__sink/x'); // before preload finished
     expect((await first).next).toBe(false);
+  });
+});
+
+describe('Stage 4 audit fixes (build side)', () => {
+  it('feat-0206:input an output folder that is the source folder never gets the manifest written over the source', () => {
+    const root = app({ mfe: 'c', ownerTeam: 't' });
+    const log = vi.fn();
+    const raw: any = (crosshairsUnplugin as any).raw({ enabled: true, root, log }, { framework: 'rspack' });
+    const assets = new Map<string, string>(); let cb: () => void = () => {};
+    raw.rspack({ options: { plugins: [], resolve: {}, output: { path: root } }, webpack: { DefinePlugin: class { apply() {} }, Compilation: { PROCESS_ASSETS_STAGE_REPORT: 1 }, sources: { RawSource: class { constructor(public s: string) {} } } }, hooks: { thisCompilation: { tap: (_n: string, f: any) => f({ getAsset: () => undefined, emitAsset: (n: string, x: any) => assets.set(n, x.s), hooks: { processAssets: { tap: (_o: any, c: any) => { cb = c; } } } }) } } });
+    cb();
+    expect(assets.size).toBe(0);
+    expect(log.mock.calls.map((c) => c[0]).join('\n')).toMatch(/not written over it/);
+    expect(JSON.parse(readFileSync(join(root, 'crosshairs.manifest.json'), 'utf8'))).toEqual({ mfe: 'c', ownerTeam: 't' });
+  });
+
+  it('feat-0024:fallback a host that cannot import @crosshairsjs/runtime gets a warning, not a failed build', () => {
+    const r = rsbuild({ name: 'shell' }, app({ mfe: 'host', ownerTeam: 't', role: 'host' }));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    pluginCrosshairs({ enabled: true, buildId: 'b' }).setup(r.api);
+    expect(r.options()!.runtimePlugins).toBeUndefined();
+    expect(log.mock.calls.map((c) => String(c[0])).join('\n')).toMatch(/runtime plugin not added/);
+    log.mockRestore();
+  });
+
+  it('feat-0021:fallback a disabled Rsbuild build reads no manifest and runs no git', () => {
+    const r = rsbuild({ name: 'shell' }, '/nonexistent-root');
+    pluginCrosshairs({ enabled: false }).setup(r.api);
+    expect(r.merged().tools.rspack.plugins).toHaveLength(1);
+    expect(r.merged().tools.styleLoader).toBeUndefined();
   });
 });

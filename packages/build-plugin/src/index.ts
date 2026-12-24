@@ -1,7 +1,7 @@
 import { createUnplugin } from 'unplugin';
 import { relative, isAbsolute, dirname, join, posix } from 'node:path';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { transformSource } from './transform.js';
+import { transformSource, PLUGIN_VERSION, STAMP_FORMAT_VERSION } from './transform.js';
 import { resolveIdentity, builtManifest, printIdentity, type ResolvedIdentity } from './identity.js';
 
 export { transformSource, bodyHash, PLUGIN_VERSION, STAMP_FORMAT_VERSION } from './transform.js';
@@ -66,9 +66,12 @@ export const MANIFEST_FILE = 'crosshairs.manifest.json';
  * it in window.__CROSSHAIRS__ for boot to drain. Registering the same manifest again is a silent no-op at runtime.
  */
 export function manifestModuleCode(manifest: Record<string, unknown>): string {
+  // The build stamp goes first (as a note, not a module count), so the page has seen this build when the manifest
+  // registers: a later build of the MFE is then accepted as a canary, and it replaces a stale fetched copy.
+  const stamp = { mfe: manifest.mfe, ownerTeam: manifest.ownerTeam, buildId: manifest.buildId, sv: STAMP_FORMAT_VERSION, pv: PLUGIN_VERSION };
   return `const m = ${JSON.stringify(manifest)};\n` +
-    `try { const g = typeof window !== 'undefined' ? window : globalThis; const h = g[Symbol.for('crosshairs.host.v1')] || g.__CROSSHAIRS__; const e = ['registerManifest', m];\n` +
-    `  if (h === undefined) g.__CROSSHAIRS__ = [e]; else if (h && typeof h.push === 'function') h.push(e); } catch (e) {}\n` +
+    `try { const g = typeof window !== 'undefined' ? window : globalThis; const h = g[Symbol.for('crosshairs.host.v1')] || g.__CROSSHAIRS__; const e = [['registerStamp', ${JSON.stringify(stamp)}, true], ['registerManifest', m]];\n` +
+    `  if (h === undefined) g.__CROSSHAIRS__ = e; else if (h && typeof h.push === 'function') h.push(...e); } catch (e) {}\n` +
     `export {};\n`;
 }
 
@@ -119,6 +122,8 @@ export const crosshairsUnplugin = createUnplugin((o: InternalOptions) => {
       compilation.hooks.processAssets.tap({ name: 'crosshairs-manifest', stage: wp.Compilation.PROCESS_ASSETS_STAGE_REPORT + 1 }, () => {
         if (!emits()) return;
         const name = manifestAssetName(fed?.filename);
+        const out = compiler.options?.output?.path;
+        if (out && id().manifestPath && join(out, name) === id().manifestPath) { warnOnce(`the build output is the folder of the source manifest; ${name} is not written over it`); return; }
         if (compilation.getAsset?.(name)) { warnOnce(`${name} is already in the build output from another step; left as it is`); return; }
         compilation.emitAsset(name, new wp.sources.RawSource(JSON.stringify(shipped(), null, 2) + '\n'));
       });
@@ -177,6 +182,7 @@ export const crosshairsUnplugin = createUnplugin((o: InternalOptions) => {
             try {
               if (result?.errors?.length || !emits()) return;
               const file = join(isAbsolute(outdir) ? outdir : join(root, outdir), MANIFEST_FILE);
+              if (file === id().manifestPath) { warnOnce(`the build output is the folder of the source manifest; ${MANIFEST_FILE} is not written over it`); return; }
               mkdirSync(dirname(file), { recursive: true });
               writeFileSync(file, JSON.stringify(shipped(), null, 2) + '\n');
             } catch { /* never fail a build over the manifest */ }

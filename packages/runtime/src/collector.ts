@@ -178,6 +178,8 @@ export class Crosshairs {
   private stamps = new Map<string, AttributionEntry>();
   private manifestErrors: string[] = [];
   private manifestFetches = new Map<string, Promise<string | null>>();
+  /** MFEs whose manifest in force was fetched from next to the remote entry, not registered by its bundle. */
+  private provisionalManifests = new Set<string>();
   /** buildIds seen per MFE from stamps, fn metadata, mounts and remote descriptors (canary registrations must match one). */
   private seenBuilds = new Map<string, Set<string>>();
   private noteBuild(mfe: string, buildId: unknown): void {
@@ -749,7 +751,7 @@ export class Crosshairs {
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
       : now && m.buildId && this.bootManifestsDone ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
-    if (same && canonicalJson(same) === canonicalJson(m)) return true;
+    if (same && canonicalJson(same) === canonicalJson(m)) { if (same === now) this.provisionalManifests.delete(m.mfe); return true; }
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -766,6 +768,15 @@ export class Crosshairs {
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
+      }
+      // A fetched copy (provisional) gives way once to the MFE's own build: same team, a build stamp seen on this page.
+      if (cur && this.provisionalManifests.has(m.mfe)) {
+        this.provisionalManifests.delete(m.mfe);
+        if (m.ownerTeam === cur.ownerTeam && m.buildId && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && this.seenBuilds.get(m.mfe)?.has(m.buildId)) {
+          this.manifestError(`${m.mfe}: the manifest next to the remote entry (build ${cur.buildId ?? '(none)'}) differs from the one in its bundle (build ${m.buildId}); the bundle's copy is used. Check for a stale copy on the server`);
+          this.manifests.delete(m.mfe);
+          return this.registerManifestUnsafe(m);
+        }
       }
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
       // MFE's contract or team, or opt itself into skew noop.
@@ -2344,14 +2355,21 @@ export class Crosshairs {
       // SPA servers answer a missing file with index.html and a 200: that is "no manifest", not a bad one.
       const type = String(res.headers?.get?.('content-type') ?? '');
       if (/html/i.test(type)) return null;
+      if (Number(res.headers?.get?.('content-length') ?? 0) > MAX_FETCHED_MANIFEST_CHARS) return null;
       const text = await res.text();
       if (text.length > MAX_FETCHED_MANIFEST_CHARS) return null;
       let body: unknown;
       try { body = JSON.parse(text); } catch { return null; }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-      if (!this.registerManifest(body as CrosshairsManifest)) return null;
       const b = body as { mfe?: unknown; mfeId?: unknown };
-      return typeof b.mfe === 'string' ? b.mfe : typeof b.mfeId === 'string' ? b.mfeId : null;
+      const mfe = typeof b.mfe === 'string' ? b.mfe : typeof b.mfeId === 'string' ? b.mfeId : null;
+      // A file next to a remote's entry never speaks for the host, even as a byte-identical copy of its manifest.
+      if (!mfe || this.manifests.get(mfe)?.role === 'host' || mfe === 'host') return null;
+      const had = this.manifests.has(mfe);
+      if (!this.registerManifest(body as CrosshairsManifest)) return null;
+      // Provisional until the MFE's own bundle registers: its build-stamped copy replaces a stale fetched one.
+      if (!had && this.manifests.has(mfe)) this.provisionalManifests.add(mfe);
+      return mfe;
     })().catch(() => null);
     try { return await Promise.race([load, timeout]); } finally { try { (this.n.clearTimeout ?? clearTimeout)(timer as any); } catch { /* ignore */ } }
   }
