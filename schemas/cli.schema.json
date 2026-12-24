@@ -16,6 +16,9 @@
       "$ref": "#/$defs/journey"
     },
     {
+      "$ref": "#/$defs/scenario"
+    },
+    {
       "$ref": "#/$defs/incidents"
     },
     {
@@ -1706,6 +1709,133 @@
         "mfe",
         "checks",
         "ok"
+      ]
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "scenario"
+        },
+        "scenarioId": {
+          "type": "string"
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "runId": {
+                "type": "string"
+              },
+              "sessions": {
+                "type": "integer"
+              },
+              "attempts": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "runId",
+              "sessions",
+              "attempts"
+            ]
+          }
+        },
+        "sessions": {
+          "type": "integer"
+        },
+        "untaggedSessions": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "fingerprint": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "card": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "mfe": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "runs": {
+                "type": "integer"
+              },
+              "firstAttemptRuns": {
+                "type": "integer"
+              },
+              "retryOnlyRuns": {
+                "type": "integer"
+              },
+              "builds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "seenOnLatestBuild": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "fingerprint",
+              "rule",
+              "card",
+              "resource",
+              "mfe",
+              "runs",
+              "firstAttemptRuns",
+              "retryOnlyRuns",
+              "builds",
+              "seenOnLatestBuild"
+            ]
+          }
+        },
+        "nearest": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "scenarioId",
+        "runId",
+        "runs",
+        "sessions",
+        "untaggedSessions",
+        "rows",
+        "nearest"
       ]
     }
   }

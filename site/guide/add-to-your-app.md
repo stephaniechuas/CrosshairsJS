@@ -36,7 +36,7 @@ For a React host:
 npm i -D @crosshairsjs/runtime @crosshairsjs/build-plugin @crosshairsjs/dev-middleware @crosshairsjs/cli @crosshairsjs/react-adapter
 ```
 
-All six packages share one version number. Install the same version of each package.
+All the packages share one version number. Install the same version of each package.
 
 Install the CLI in the workspace before you run `npx crosshairs`. Outside a workspace that has it, run `npx @crosshairsjs/cli`. A bare `npx crosshairs` asks the npm registry for a package named `crosshairs`, which is not CrosshairsJS.
 

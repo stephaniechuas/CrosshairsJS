@@ -262,6 +262,93 @@ export function journey(store: Store, journeyId: string): JourneyResult {
   };
 }
 
+// ------------------------------------------------------------------ scenario (one test scenario across runs)
+
+export interface ScenarioRow {
+  fingerprint: string; rule: string; card: string; resource: string; mfe: string | null;
+  /** Runs this finding appeared in, out of `runs.length`. */
+  runs: number;
+  /** Runs where it appeared on the run's first attempt. */
+  firstAttemptRuns: number;
+  /** Runs where it appeared only on a retry: a timing finding is likely here, a real one in firstAttemptRuns. */
+  retryOnlyRuns: number;
+  /** The writer's builds it appeared on, and whether that includes the newest build seen for the writer in this scenario. */
+  builds: string[];
+  seenOnLatestBuild: boolean;
+}
+export interface ScenarioResult {
+  cliSchemaVersion: typeof V; kind: 'scenario'; scenarioId: string; runId: string | null;
+  runs: Array<{ runId: string; sessions: number; attempts: number[] }>;
+  sessions: number;
+  /** Sessions in the store with no scenarioId (not run by the fixture): left out. */
+  untaggedSessions: number;
+  rows: ScenarioRow[];
+  /** When nothing matched: the closest scenario ids in the store. */
+  nearest: string[];
+}
+
+const corrOf = (l: LoadedSnapshot) => l.snap.envelope.correlation ?? {};
+
+/** Edit distance, capped for speed on long ids. */
+function distance(a: string, b: string): number {
+  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[b.length];
+}
+
+/**
+ * One scenario across runs. A run is a runId (sessions with none count as a run each); its first attempt is its lowest
+ * `attempt`. For each fingerprint: in how many runs it appeared, and whether on the first attempt or only on a retry.
+ */
+export function scenario(store: Store, scenarioId: string, o: { run?: string; all?: boolean } = {}): ScenarioResult {
+  const tagged = store.sessions.filter((l) => typeof corrOf(l).scenarioId === 'string');
+  const mine = tagged.filter((l) => corrOf(l).scenarioId === scenarioId && (!o.run || corrOf(l).runId === o.run));
+  const runKey = (l: LoadedSnapshot) => corrOf(l).runId ?? `session:${l.snap.envelope.sessionId}`;
+  const attemptOf = (l: LoadedSnapshot) => { const n = Number(corrOf(l).attempt); return Number.isInteger(n) && n >= 0 ? n : 0; };
+  // The store keeps one file per page load, so a reload is one session in two files: count session ids.
+  const runs = new Map<string, { sessions: Set<string>; attempts: Set<number> }>();
+  for (const l of mine) { const r = runs.get(runKey(l)) ?? { sessions: new Set<string>(), attempts: new Set<number>() }; r.sessions.add(l.snap.envelope.sessionId); r.attempts.add(attemptOf(l)); runs.set(runKey(l), r); }
+  const firstAttempt = new Map([...runs].map(([k, r]) => [k, Math.min(...r.attempts)]));
+  // The newest build per writer, by session start (store.sessions is already in start order).
+  const latestBuild = new Map<string, string | null>();
+  for (const l of mine) for (const [m, info] of Object.entries(l.snap.mfes ?? {})) { const b = (info as any)?.buildId; if (b) latestBuild.set(m, b); }
+  const rows = new Map<string, ScenarioRow & { first: Set<string>; any: Set<string> }>();
+  for (const l of mine) {
+    const run = runKey(l); const first = attemptOf(l) === firstAttempt.get(run);
+    for (const v of allViolations(l.snap)) {
+      if (!v.fingerprint) continue;
+      if (v.rule === 'causal-chain' && v.enforceable === false && !o.all) continue;
+      if (v.policyMode === 'observe' && !o.all) continue;
+      const writer = v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : v.mfe;
+      let r = rows.get(v.fingerprint);
+      if (!r) { r = { fingerprint: v.fingerprint, rule: v.rule, card: v.card, resource: v.resource, mfe: writer, runs: 0, firstAttemptRuns: 0, retryOnlyRuns: 0, builds: [], seenOnLatestBuild: false, first: new Set(), any: new Set() }; rows.set(v.fingerprint, r); }
+      r.any.add(run); if (first) r.first.add(run);
+      const b = writer ? ((l.snap.mfes?.[writer] as any)?.buildId ?? null) : null;
+      if (b && !r.builds.includes(b)) r.builds.push(b);
+    }
+  }
+  const rank: Record<string, number> = { red: 0, yellow: 1, info: 2 };
+  const list: ScenarioRow[] = [...rows.values()].map(({ first, any, ...r }) => {
+    const latest = r.mfe ? latestBuild.get(r.mfe) ?? null : null;
+    return { ...r, runs: any.size, firstAttemptRuns: first.size, retryOnlyRuns: any.size - first.size, builds: r.builds.sort(), seenOnLatestBuild: latest == null || r.builds.length === 0 || r.builds.includes(latest) };
+  }).sort((a, b) => b.firstAttemptRuns - a.firstAttemptRuns || b.runs - a.runs || rank[a.card] - rank[b.card] || a.fingerprint.localeCompare(b.fingerprint));
+  let nearest: string[] = [];
+  if (!mine.length) {
+    const ids = [...new Set(tagged.map((l) => corrOf(l).scenarioId as string))];
+    const q = scenarioId.toLowerCase();
+    nearest = ids.map((id) => ({ id, d: id.toLowerCase().includes(q) || q.includes(id.toLowerCase()) ? 0 : distance(q, id.toLowerCase()) }))
+      .filter((x) => x.d <= Math.max(3, Math.floor(scenarioId.length / 3))).sort((a, b) => a.d - b.d || a.id.localeCompare(b.id)).slice(0, 3).map((x) => x.id);
+  }
+  return {
+    cliSchemaVersion: V, kind: 'scenario', scenarioId, runId: o.run ?? null,
+    runs: [...runs].map(([runId, r]) => ({ runId, sessions: r.sessions.size, attempts: [...r.attempts].sort((a, b) => a - b) })),
+    sessions: new Set(mine.map((l) => l.snap.envelope.sessionId)).size, untaggedSessions: new Set(store.sessions.filter((l) => !tagged.includes(l)).map((l) => l.snap.envelope.sessionId)).size, rows: list, nearest,
+  };
+}
+
 export interface IncidentsResult { cliSchemaVersion: typeof V; kind: 'incidents'; filters: Record<string, string | null>; incidents: Array<{ incidentId: string; sessionId: string; journeyId: string; causalityStatus: string; writer: string | null; victim: string | null; error: string; fingerprint: string; file: string }> }
 
 /** Victim blame-proofing and reverse queries: incidents filtered by writer (the MFE whose write is blamed) or victim. */

@@ -46,6 +46,8 @@ It exits with `4` when the micro-frontend read or wrote a resource that its mani
 The gate fails a Playwright test when the team's own code raises a Yellow or Red finding, such as an overwrite of a value that another team wrote.
 
 
+The [Playwright fixture](../reference/playwright) runs this gate after every test and turns the tab on, with the same options: `test.use({ crosshairs: { mfe: 'remote-search' } })`. Without it:
+
 1. Read the snapshot at the end of each test and pass it to `crosshairsGate`:
 
 	```ts

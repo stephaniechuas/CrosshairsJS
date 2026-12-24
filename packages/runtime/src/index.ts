@@ -52,7 +52,7 @@ export function killSwitchEngaged(options: BootOptions = {}): string | null {
 
 /** Methods an MFE may queue before the host collector exists (never policy: MFEs can't self-authorize). */
 const PREBOOT_DROPPED = Symbol.for('crosshairs.preboot.dropped');
-const QUEUEABLE = new Set(['registerManifest', 'registerSingleton', 'setJourney', 'setCorrelation', 'registerStamp']);
+const QUEUEABLE = new Set(['registerManifest', 'registerSingleton', 'setJourney', 'setCorrelation', 'registerStamp', 'onBeforeLogout']);
 
 /**
  * Pre-boot call for MFE code that may run before the host boots: calls the collector when it exists, otherwise
@@ -83,7 +83,7 @@ export function crosshairsCall(method: string, ...args: unknown[]): void {
  */
 const FACADE_METHODS = [
   'activeEpoch', 'attachRemote', 'bindContext', 'checkpoint', 'compliance', 'coverage', 'endSession', 'envelope', 'export',
-  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy',
+  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy', 'onBeforeLogout',
   'recordProfile', 'recordRemote', 'registerAdapter', 'registerManifest', 'registerRemote', 'registerSingleton', 'registerStamp',
   'registries', 'remoteLoadFailed', 'remoteMfe', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
   'trackSubscription', 'unmount', 'watchGlobal', 'wrapFn', 'wrapMethods',

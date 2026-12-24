@@ -140,4 +140,4 @@ Once the teams send evidence, [govern shared state across teams](/adopt/govern) 
 
 ## Raise the bar
 
-When a team has cleared its backlog, add `crosshairsGate({ mfe })` to its Playwright tests. The gate fails on new Yellow and Red findings that the team's own code writes, and on degraded evidence. Accept known findings with `allowFingerprints` while the team works through them.
+When a team has cleared its backlog, add `crosshairsGate({ mfe })` to its Playwright tests, or use the [Playwright fixture](/reference/playwright) with `crosshairs: { mfe }`, which runs the gate after every test. The gate fails on new Yellow and Red findings that the team's own code writes, and on degraded evidence. Accept known findings with `allowFingerprints` while the team works through them.

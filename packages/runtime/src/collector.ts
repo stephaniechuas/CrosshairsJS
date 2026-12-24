@@ -621,6 +621,7 @@ export class Crosshairs {
    */
   async logout(opts: { maxWaitMs?: number } = {}): Promise<{ drained: boolean; previousSessionId: string; sessionId: string }> {
     const previousSessionId = this.sessionId;
+    const fromHook = this.inBeforeLogout; // a logout started by a before-logout hook doesn't run the hooks again
     let drained = false;
     try {
       this.lifecycle('logout', null, { note: 'pre-auth-clear drain' });
@@ -629,6 +630,8 @@ export class Crosshairs {
       this.healthEnd = this.health('end');
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }
+    // Plugins see the session one last time, after the drain and before it ends (onBeforeLogout).
+    if (!fromHook) { this.inBeforeLogout = true; try { for (const fn of this.beforeLogoutHooks) this.safe('logout.hook', () => { fn(); }); } finally { this.inBeforeLogout = false; } }
     this.safe('logout.rotate', () => this.rotateSession());
     return { drained, previousSessionId, sessionId: this.sessionId };
   }
@@ -665,6 +668,19 @@ export class Crosshairs {
     if (!j) return false;
     this.journeyId = j;
     this.lifecycle('journey', null, { note: j });
+    return true;
+  }
+
+  private beforeLogoutHooks: Array<() => void> = [];
+  private inBeforeLogout = false;
+  /**
+   * Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the
+   * session one last time (for example `snapshot()`). Core still ends the session after. At most 8 hooks; a hook
+   * that throws is ignored. Returns false for a non-function or a full list.
+   */
+  onBeforeLogout(fn: () => void): boolean {
+    if (typeof fn !== 'function' || this.beforeLogoutHooks.length >= 8) return false;
+    this.beforeLogoutHooks.push(fn);
     return true;
   }
 
