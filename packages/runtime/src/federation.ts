@@ -11,13 +11,29 @@ export interface CrosshairsFederationOptions {
   mfeNames?: Record<string, string>;
   /** Remote name -> build manifest path relative to its entry (e.g. 'mf-manifest.json'). Omit for none. */
   manifestPaths?: Record<string, string>;
+  /**
+   * Fetch each remote's crosshairs.manifest.json from next to its entry and register it, so the host needs no list
+   * of remote manifests and no mfeNames map (the manifest names its MFE). Default true. Skipped for a remote whose
+   * mfeNames entry already has a manifest registered. Only runs while the collector is running in the tab.
+   */
+  fetchManifests?: boolean;
+  /** File name next to the remote entry. Default 'crosshairs.manifest.json'. */
+  manifestFile?: string;
+  /** How long a remote's load may wait for its manifest. Default 2000 ms; then the remote loads without it. */
+  manifestTimeoutMs?: number;
 }
 
 const g: any = typeof window !== 'undefined' ? window : globalThis;
 const cx = (): Crosshairs | null => g.__CROSSHAIRS__ ?? null;
 
+const hasManifest = (c: Crosshairs, mfe: string): boolean => {
+  try { return ((c.registries() as any)?.contracts?.manifests ?? []).some((m: { mfe: string }) => m.mfe === mfe); } catch { return false; }
+};
+
 export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {}) {
-  const mfeOf = (name: string) => opts.mfeNames?.[name] ?? name;
+  // Remote name -> MFE id learned from the remote's own manifest (an explicit mfeNames entry always wins).
+  const learned = new Map<string, string>();
+  const mfeOf = (name: string) => opts.mfeNames?.[name] ?? learned.get(name) ?? name;
   return {
     name: 'crosshairs-federation',
     beforeInitContainer(args: any) {
@@ -31,6 +47,13 @@ export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {
         const info = args.remoteInfo ?? {};
         const name = String(info.name ?? 'unknown');
         const entryUrl = String(info.entry ?? '');
+        const mapped = opts.mfeNames?.[name];
+        if (opts.fetchManifests !== false && entryUrl && typeof (c as any).fetchManifest === 'function' && !(mapped && hasManifest(c, mapped))) {
+          let url: string | null = null;
+          try { url = new URL(opts.manifestFile ?? 'crosshairs.manifest.json', new URL(entryUrl, g.location?.href)).href; } catch { /* unparseable entry */ }
+          const got = url ? await (c as any).fetchManifest(url, { timeoutMs: opts.manifestTimeoutMs ?? 2000 }) : null;
+          if (got && !mapped && learned.size < 256) learned.set(name, got);
+        }
         const manifestPath = opts.manifestPaths?.[name];
         const manifestUrl = entryUrl.endsWith('.json') ? entryUrl : manifestPath ? new URL(manifestPath, entryUrl).href : undefined;
         c.attachRemote({ mfe: mfeOf(name), entryUrl, container: args.remoteEntryExports, manifestUrl, targetWindow: g, initialized: args.shareScope });

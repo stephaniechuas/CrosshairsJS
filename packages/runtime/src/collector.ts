@@ -46,6 +46,8 @@ export const MAX_LEDGER_RESOURCES = 2048;
 export const MAX_VIOLATION_RESOURCES = 1024;
 export const MAX_SUBKEYS_PER_RESOURCE = 64;
 export const MAX_REGISTERED_MFES = 256;
+/** A fetched crosshairs.manifest.json larger than this is ignored. */
+const MAX_FETCHED_MANIFEST_CHARS = 256 * 1024;
 export const MAX_TRACKED_EPOCHS = 64;
 export const MAX_SINGLETONS = 128;
 /** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
@@ -175,6 +177,7 @@ export class Crosshairs {
   private detector = new Detector();
   private stamps = new Map<string, AttributionEntry>();
   private manifestErrors: string[] = [];
+  private manifestFetches = new Map<string, Promise<string | null>>();
   /** buildIds seen per MFE from stamps, fn metadata, mounts and remote descriptors (canary registrations must match one). */
   private seenBuilds = new Map<string, Set<string>>();
   private noteBuild(mfe: string, buildId: unknown): void {
@@ -2309,6 +2312,48 @@ export class Crosshairs {
       const ev = this.record({ kind: 'remote', op: 'load-error', resource: `remote::${mfe}`, ...this.resolve(), mfe, entryUrl, note: truncate(scrubString(message)) });
       ev.card = 'yellow';
     });
+  }
+
+  /**
+   * Fetches a remote's crosshairs.manifest.json (the federation runtime plugin calls this with the file next to the
+   * remote entry) and registers it. Fetched JSON is untrusted: the same post-boot rules as registerManifest apply.
+   * Fail-open: a 404, CORS refusal, timeout, HTML fallback page or non-JSON body is treated as no manifest and logs
+   * nothing. One request per URL per page. Resolves to the registered MFE id, or null.
+   */
+  fetchManifest(url: string, opts: { timeoutMs?: number } = {}): Promise<string | null> {
+    try {
+      const key = String(url);
+      const hit = this.manifestFetches.get(key);
+      if (hit) return hit;
+      const p = this.fetchManifestUnsafe(key, opts.timeoutMs).catch(() => null);
+      if (this.manifestFetches.size < MAX_REGISTERED_MFES * 2) this.manifestFetches.set(key, p);
+      return p;
+    } catch { return Promise.resolve(null); }
+  }
+
+  private async fetchManifestUnsafe(url: string, timeoutMs = 2000): Promise<string | null> {
+    const fetchImpl = this.n.fetch ?? g.fetch;
+    if (typeof fetchImpl !== 'function' || !/^https?:/i.test(url)) return null;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    const ms = Math.max(0, Math.min(30_000, Number(timeoutMs) || 0));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<null>((resolve) => { timer = (this.n.setTimeout ?? setTimeout)(() => { try { ctl?.abort(); } catch { /* ignore */ } resolve(null); }, ms) as any; });
+    const load = (async () => {
+      const res: Response = await fetchImpl.call(g, url, { credentials: 'same-origin', ...(ctl ? { signal: ctl.signal } : {}) });
+      if (!res || !res.ok) return null;
+      // SPA servers answer a missing file with index.html and a 200: that is "no manifest", not a bad one.
+      const type = String(res.headers?.get?.('content-type') ?? '');
+      if (/html/i.test(type)) return null;
+      const text = await res.text();
+      if (text.length > MAX_FETCHED_MANIFEST_CHARS) return null;
+      let body: unknown;
+      try { body = JSON.parse(text); } catch { return null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+      if (!this.registerManifest(body as CrosshairsManifest)) return null;
+      const b = body as { mfe?: unknown; mfeId?: unknown };
+      return typeof b.mfe === 'string' ? b.mfe : typeof b.mfeId === 'string' ? b.mfeId : null;
+    })().catch(() => null);
+    try { return await Promise.race([load, timeout]); } finally { try { (this.n.clearTimeout ?? clearTimeout)(timer as any); } catch { /* ignore */ } }
   }
 
   async loadManifest(opts: { mfe: string; entryUrl: string; manifestPath?: string; manifestUrl?: string; isolatedFrame?: boolean }): Promise<NormalizedRemoteDescriptor> {

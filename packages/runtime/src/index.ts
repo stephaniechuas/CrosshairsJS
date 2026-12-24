@@ -83,7 +83,7 @@ export function crosshairsCall(method: string, ...args: unknown[]): void {
  */
 const FACADE_METHODS = [
   'activeEpoch', 'attachRemote', 'bindContext', 'checkpoint', 'compliance', 'coverage', 'endSession', 'envelope', 'export',
-  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy',
+  'exportArtifacts', 'fetchManifest', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy',
   'recordProfile', 'recordRemote', 'registerAdapter', 'registerManifest', 'registerRemote', 'registerSingleton', 'registerStamp',
   'registries', 'remoteLoadFailed', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
   'trackSubscription', 'unmount', 'watchGlobal', 'wrapFn', 'wrapMethods',
