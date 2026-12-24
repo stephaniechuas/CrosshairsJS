@@ -1640,6 +1640,15 @@
         "manifest": {
           "type": "object"
         },
+        "repositorySource": {
+          "enum": [
+            "flag",
+            "package.json",
+            "git",
+            null
+          ],
+          "description": "Where init found the manifest's repository (null: not found)."
+        },
         "snippet": {
           "type": "string"
         }

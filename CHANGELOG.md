@@ -17,6 +17,9 @@
 - Runtime: `logout()` returns `drained: true` only when every enabled sink took the batch. A refused batch, a wait that ran out, or no sink gives `false`.
 - Runtime: the federation plugin never throws into the federation runtime, even when an object that isn't a running collector sits on the page before the host boots.
 - Angular adapter: with Crosshairs off, the noop `CrosshairsErrorHandler` takes the same `(mfe, delegate)` arguments and passes every error to `delegate`.
+- Manifest `repository`: where each micro-frontend's code lives, as a URL, `owner/repo` shorthand or `{ url, directory }` for a monorepo. Credentials, queries and fragments are removed. The runtime keeps it in the contracts registry.
+- `crosshairs dashboard` links every micro-frontend name to its repository and shows a Repository column on the adoption board. It reads manifests from `--manifests` and from the session snapshots.
+- `crosshairs init` fills `repository` from `--repository`, `package.json` or the git `origin` remote; `crosshairs doctor` warns when it is missing.
 
 ## 0.5.0 (23 Dec 2026)
 

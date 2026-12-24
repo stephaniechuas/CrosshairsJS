@@ -56,10 +56,15 @@ export interface AttributionEntry {
   firstSeenSeq: number;
 }
 
+/** Where an MFE's source lives (package.json style). `directory` is the MFE's folder inside a monorepo. */
+export interface ManifestRepository { url: string; directory?: string }
+
 export interface CrosshairsManifest {
   mfe: string;
   ownerTeam: string;
   buildId?: string;
+  /** Source repository of this MFE, so every finding can be traced back to the code that owns it. */
+  repository?: ManifestRepository;
   approved?: { read?: string[]; write?: string[] };
   /** Global window properties to intercept with accessors (host manifest usually lists shared ones). */
   watchGlobals?: string[];
