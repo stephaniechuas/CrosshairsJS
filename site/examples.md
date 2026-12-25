@@ -5,7 +5,7 @@ Every block on this page is real output from CrosshairsJS 0.5.0. The sessions we
 - Two sessions on the `checkout` journey. In each, Cart wrote the string `"USD"` to `shared:prefs` and Checkout crashed reading it.
 - One session on the `browse` journey. It loaded the Wishlist remote and a legacy remote that was built without the build plugin.
 
-The CLI commands ran against the store that those three sessions produced. Most of these blocks also appear in the package READMEs, where a script refreshes them from new recordings.
+The CLI commands ran against the store that those three sessions produced. `scripts/update-live-examples.mjs` refreshes every block from a new recording.
 
 ## Debug a crash
 
@@ -15,6 +15,7 @@ These commands answer what broke and who caused it. [Find the cause of a crash](
 
 `explain` names the writer, the crashing code, and a fix for each team.
 
+<!-- live:explain -->
 ```text
 $ npx crosshairs explain inc-0045-1be9d91e --manifests .
 Incident inc-0045-1be9d91e · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
@@ -51,11 +52,13 @@ Coverage
   Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
 # exit code 0
 ```
+<!-- /live -->
 
 ### Print the incident as a ticket
 
 `explain --ticket` gives the same answer as a ticket with a dedupe key.
 
+<!-- live:explain-ticket -->
 ```text
 $ npx crosshairs explain inc-0045-1be9d91e --ticket --manifests .
 [Crosshairs] Confirmed cause of TypeError in remote-angular: remote-react cross-mfe-clobber on localStorage key "shared:prefs"
@@ -72,11 +75,13 @@ Dedupe key: fp-018818cd33ee
 Reproduce offline: npx crosshairs explain inc-0045-1be9d91e
 # exit code 0
 ```
+<!-- /live -->
 
 ### Show the frozen incident
 
 `incident` shows the first error, its causality, and the last events before it.
 
+<!-- live:incident -->
 ```text
 $ npx crosshairs incident inc-0045-1be9d91e
 inc-0045-1be9d91e  TypeError: Cannot read properties of undefined (reading 'toUpperCase')
@@ -104,11 +109,13 @@ inc-0045-1be9d91e  TypeError: Cannot read properties of undefined (reading 'toUp
   Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
 # exit code 0
 ```
+<!-- /live -->
 
 ### Check why attribution failed
 
 `coverage` lists each cause of unknown attribution and a lead to fix it.
 
+<!-- live:coverage -->
 ```text
 $ npx crosshairs coverage inc-0045-1be9d91e
 Coverage for inc-0045-1be9d91e · causalityStatus confirmed · ticket: none
@@ -121,11 +128,13 @@ Why events were unattributed
     Coverage lead: inject the stylesheet through the MFE build (pluginCrosshairs tags it).
 # exit code 0
 ```
+<!-- /live -->
 
 ### See who else depends on a resource
 
 `impact` shows the readers and writers around `shared:prefs`, and the cards on them.
 
+<!-- live:impact -->
 ```text
 $ npx crosshairs impact storage::local::shared:prefs --depth 2
 Impact of storage::local::shared:prefs (depth 2)
@@ -148,11 +157,13 @@ Governance cards:
 Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
 # exit code 0
 ```
+<!-- /live -->
 
 ### List the cards when nothing crashed
 
 `explain --cards` explains each Yellow and Info card, with a fix for the owning team. This output shows the first 5 of 7 cards.
 
+<!-- live:explain-cards head=31 -->
 ```text
 $ npx crosshairs explain --cards --manifests .
 7 card(s), Yellow first
@@ -187,11 +198,13 @@ YELLOW css-var-collision · css-var::--rr-accent
   Fix (owner: team-wishlist): Stop redefining --rr-accent: it carries remote-react's rr prefix. Use a --wl- variable of remote-wishlist's own.
 …
 ```
+<!-- /live -->
 
 ### Read the last events
 
 `tail` prints the newest events in the trail. These sessions were recorded with an earlier 0.5.0 build, so the output says `ring capacity 200`. The current runtime holds 512 events.
 
+<!-- live:tail -->
 ```text
 $ npx crosshairs tail -n 8
 Last 8 of 61 held events (ring capacity 200)
@@ -205,11 +218,13 @@ Last 8 of 61 held events (ring capacity 200)
   #61 remote.unstamped remote::remote-legacy mfe=remote-legacy exact [yellow:unstamped-remote]
 # exit code 0
 ```
+<!-- /live -->
 
 ### Map who reads and writes what
 
 `map` shows each micro-frontend's reads and writes, and the resources with several writers.
 
+<!-- live:map -->
 ```text
 $ npx crosshairs map
 Ownership map · s-97b687f2fc3b3898
@@ -234,6 +249,7 @@ Contested (several writers)
   css-var::--rr-accent: remote-react, remote-wishlist
 # exit code 0
 ```
+<!-- /live -->
 
 The text output is short enough for a coding agent to turn into a diagram. This Mermaid diagram draws the same map.
 
@@ -313,6 +329,7 @@ These commands help a micro-frontend team get its build and manifest right. [Gat
 
 ### Write a first manifest
 
+<!-- live:init -->
 ```text
 $ npx crosshairs init --mfe remote-search --team team-search --manifests <tmp>
 Created <tmp>/crosshairs.manifest.json
@@ -329,9 +346,11 @@ export default defineConfig({
 Then verify with: npx crosshairs doctor --dist <build output dir>
 # exit code 0
 ```
+<!-- /live -->
 
 ### Check the build output
 
+<!-- live:doctor -->
 ```text
 $ npx crosshairs doctor --mfe remote-react --manifests remote-react --dist dist-sit/remote-react
 Doctor for remote-react: OK
@@ -344,11 +363,13 @@ Doctor for remote-react: OK
   ok   runtime saw stamps: attribution registry: ok, plugin 0.5.0, 2 module(s)
 # exit code 0
 ```
+<!-- /live -->
 
 ### Check the manifest against what the app did
 
 `manifest --check` exits with `4` when the observed reads and writes don't match the manifest.
 
+<!-- live:manifest-check -->
 ```text
 $ npx crosshairs manifest --check --mfe remote-wishlist --manifests .
 Manifest check · MISMATCH · Scope: 3 session(s) · 2 incident(s)
@@ -363,6 +384,7 @@ remote-wishlist (team-wishlist): does not match · observed 3 read(s), 3 write(s
   not observed:     win::__WISHLIST_COUNT__ (approved but unused in these artifacts)
 # exit code 4
 ```
+<!-- /live -->
 
 ## Govern the fleet
 
@@ -372,6 +394,7 @@ These commands work across every stored session. [Roll it out across teams](/ado
 
 `report` groups findings by team and fingerprint. It says whether each finding is in the writer's latest session, and never marks one fixed.
 
+<!-- live:report -->
 ```text
 $ npx crosshairs report
 Violation report · 9 finding(s) by fingerprint
@@ -413,9 +436,11 @@ Findings
          fix at src/Wishlist.tsx:4 (readJson) · confidence exact
 # exit code 0
 ```
+<!-- /live -->
 
 ### Print a finding as a ticket
 
+<!-- live:report-ticket -->
 ```text
 $ npx crosshairs report --ticket --rule cross-mfe-clobber
 [Crosshairs] YELLOW cross-mfe-clobber: remote-react on localStorage key "shared:prefs"
@@ -432,11 +457,13 @@ Dedupe key: fp-e72c0f7bc229
 Reproduce offline: npx crosshairs report --json | (filter fingerprint fp-e72c0f7bc229); npx crosshairs explain inc-0045-1be9d91e
 # exit code 0
 ```
+<!-- /live -->
 
 ### Track adoption
 
 `compliance` shows which remotes report stamped evidence. Here, `remote-legacy` was built without the plugin.
 
+<!-- live:compliance -->
 ```text
 $ npx crosshairs compliance
 Compliance · 3 of 4 remotes reporting stamped evidence
@@ -456,18 +483,22 @@ Surfaces not fully active
 Health: unknown attribution 32.7% · dropped events 0 · undelivered sink payloads 0
 # exit code 0
 ```
+<!-- /live -->
 
 ### List incidents by writer
 
+<!-- live:incidents -->
 ```text
 $ npx crosshairs incidents --writer remote-react
 inc-0045-1be9d91e confirmed  writer=remote-react victim=remote-angular journey=checkout · TypeError: Cannot read properties of undefined (reading 'toUpperCase')
 inc-0045-9f39686f confirmed  writer=remote-react victim=remote-angular journey=checkout · TypeError: Cannot read properties of undefined (reading 'toUpperCase')
 # exit code 0
 ```
+<!-- /live -->
 
 ### Show one journey
 
+<!-- live:journey -->
 ```text
 $ npx crosshairs journey checkout
 Journey checkout · 2 session(s) · 2 incident(s) · 92 trail event(s)
@@ -481,11 +512,13 @@ Findings
   YELLOW css-selector-bleed   css-rule::remote-angular::button · remote-angular · fp-f6fcfb97153a
 # exit code 0
 ```
+<!-- /live -->
 
 ### Compare two snapshots
 
 `diff` compares a `checkout` session with the `browse` session. Findings in the first that the second didn't see are listed as no longer seen, which is not a fix.
 
+<!-- live:diff -->
 ```text
 $ npx crosshairs diff session-a.json session-b.json
 Diff s-1be9d91ee17f8119#46 -> s-97b687f2fc3b3898#61
@@ -509,11 +542,13 @@ No longer seen
 New remotes: remote-legacy
 # exit code 0
 ```
+<!-- /live -->
 
 ### Check the collector's health
 
 `status` shows the health report at session start and at the latest flush.
 
+<!-- live:status -->
 ```text
 $ npx crosshairs status
 Session s-97b687f2fc3b3898 · journey browse · instance i-1deedb6089ba7a6d (load 1) · sit · runtime 0.5.0 · seq 61
@@ -535,14 +570,17 @@ Latest: boot installed (pre-mount)
 Registries v1: 4 stamped MFE(s), 4 manifest(s), 1 sink(s), 2 adapter(s), policy builtin, redaction builtin
 # exit code 0
 ```
+<!-- /live -->
 
 ### Build the dashboard
 
+<!-- live:dashboard -->
 ```text
 $ npx crosshairs dashboard
 Wrote ./.crosshairs/dashboard.html (3 session(s), 2 incident(s)).
 # exit code 0
 ```
+<!-- /live -->
 
 ## In the browser
 
@@ -550,6 +588,7 @@ Wrote ./.crosshairs/dashboard.html (3 session(s), 2 incident(s)).
 
 The session opened with `?crosshairs-console=1`. Cart then overwrote `shared:prefs` and Checkout crashed.
 
+<!-- live:browser-console -->
 ```text
 # Chromium console, session 1 opened with ?crosshairs-console=1
 [startGroupCollapsed] [crosshairs] session start · s-1be9d91ee17f8119 · boot installed (pre-mount)
@@ -558,11 +597,13 @@ The session opened with `?crosshairs-console=1`. Cart then overwrote `shared:pre
 [warning] [crosshairs] YELLOW cross-mfe-clobber on storage::local::shared:prefs by remote-react (team-cart) · fp-e72c0f7bc229
 [warning] [crosshairs] RED causal-chain on storage::local::shared:prefs by remote-react (team-cart), crashing remote-angular · fp-aecfe453115a
 ```
+<!-- /live -->
 
 ### `status()` from the page
 
 `window.__CROSSHAIRS__.status()` returns the envelope, the cards, and the health state. This output shows the first 40 lines.
 
+<!-- live:window-status.json head=40 -->
 ```json
 {
   "envelope": {
@@ -606,11 +647,13 @@ The session opened with `?crosshairs-console=1`. Cart then overwrote `shared:pre
     "Document.adoptedStyleSheets": "installed",
 …
 ```
+<!-- /live -->
 
 ## What the dev middleware stores
 
 The three sessions produced this store.
 
+<!-- live:store-layout -->
 ```text
 .crosshairs/
   dashboard.html  (22016 bytes)
@@ -631,3 +674,4 @@ The three sessions produced this store.
       i-be2ed8d3d2d3bba8.events.jsonl  (17155 bytes)
       i-be2ed8d3d2d3bba8.json  (55023 bytes)
 ```
+<!-- /live -->

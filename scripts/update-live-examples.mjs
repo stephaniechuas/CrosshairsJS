@@ -1,15 +1,15 @@
-// Fills the live examples in every README from docs/examples/live (recorded in Chromium by
+// Fills the live examples on the docs site's example page from docs/examples/live (recorded in Chromium by
 // examples/mf-sandbox/tests/tools/live-examples.spec.ts). A block looks like:
 //   <!-- live:report -->  ...  <!-- /live -->            (docs/examples/live/report.txt, whole)
 //   <!-- live:window-status.json head=40 -->  ...  <!-- /live -->
-// Usage: node scripts/update-readme-live.mjs
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+// Usage: node scripts/update-live-examples.mjs
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const live = join(root, 'docs', 'examples', 'live');
-const files = [join(root, 'README.md'), ...readdirSync(join(root, 'packages')).map((p) => join(root, 'packages', p, 'README.md'))].filter(existsSync);
+const files = [join(root, 'site', 'examples.md')];
 const re = /<!-- live:([\w.-]+)((?: \w+=\S+)*) -->[\s\S]*?<!-- \/live -->/g;
 let n = 0;
 for (const f of files) {

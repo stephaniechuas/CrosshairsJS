@@ -1,52 +1,39 @@
 # @crosshairsjs/react-adapter
 
-The CrosshairsJS adapter for React 18 and 19: a per-MFE `<Profiler>` and mount epoch (`MfeProfilerBoundary`), a first-error freeze with component stack (`CrosshairsBoundary`), and owner-fiber and DOM-to-component resolution so a write or crash names the component that did it. With `ENABLE_CROSSHAIRS` not `true`, the build plugin swaps it for a no-op entry point.
+The CrosshairsJS adapter for React 18 and 19. It names the React component behind a write or a crash, and freezes the first render error. With `ENABLE_CROSSHAIRS` not `true`, the build plugin swaps it for a no-op entry point.
 
 Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
-## Use
+## Setup
 
-```sh
-npm i -D @crosshairsjs/react-adapter
-```
+1. Install the adapter:
 
-The host registers the adapter once and wraps its own root; each React remote wraps its root in its mount function. From `examples/mf-sandbox/remote-react/src/mount.tsx`:
+	```sh
+	npm i -D @crosshairsjs/react-adapter
+	```
 
-```tsx
-import { MfeProfilerBoundary } from '@crosshairsjs/react-adapter';
+2. In the host, call `registerReactAdapter()` before the first render.
 
-export function mount(el: HTMLElement) {
-  const root = createRoot(el);
-  root.render(
-    <MfeProfilerBoundary mfe="remote-react">
-      <Cart />
-    </MfeProfilerBoundary>,
-  );
-  return () => root.unmount();
-}
-```
+3. Wrap the root of the host and of each React remote in `MfeProfilerBoundary`:
 
-And in the host (`host/src/App.tsx`): `registerReactAdapter()` before the first render, then `<MfeProfilerBoundary mfe="host">` around the app.
+	```tsx
+	import { createRoot } from 'react-dom/client';
+	import { MfeProfilerBoundary } from '@crosshairsjs/react-adapter';
+	import { Cart } from './Cart';
 
-## What it gives you
+	export function mount(el: HTMLElement) {
+		const root = createRoot(el);
+		root.render(
+			<MfeProfilerBoundary mfe="remote-react">
+				<Cart />
+			</MfeProfilerBoundary>,
+		);
+		return () => root.unmount();
+	}
+	```
 
-Component names on writes and crashes. This is the incident from a live sandbox session: the Cart remote's `Cart.savePrefsUsd` overwrote `shared:prefs` inside the `Cart` component, and Checkout crashed reading it:
+The host must also boot `@crosshairsjs/runtime`. [Add CrosshairsJS to your app](https://stephaniechuas.github.io/CrosshairsJS/guide/add-to-your-app) covers the whole setup.
 
-<!-- live:incident head=8 -->
-```text
-$ npx crosshairs incident inc-0045-1be9d91e
-inc-0045-1be9d91e  TypeError: Cannot read properties of undefined (reading 'toUpperCase')
-  session s-1be9d91ee17f8119 · journey checkout · fingerprint fp-018818cd33ee
-  source=window.error mfe=remote-angular fn=remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal component=CheckoutComponent (exact)
-  causalityStatus=confirmed card=red enforceable=true
-  CONFIRMED: remote-react (team-cart, build unknown) cross-mfe-clobber on storage::local::shared:prefs
-    writer fn remote-react::src/Cart.tsx#Cart.savePrefsUsd in Cart at seq 43
-    victim remote-angular journey CheckoutComponent read at seq 44
-…
-```
-<!-- /live -->
+## Reference
 
-## 0.5.0 changes
-
-- Adapters are versioned and listed in the registry (`status` shows `2 adapter(s)`).
-- Stricter DOM resolution: when a click lands in DOM that a non-React remote rendered inside a React host, the resolver stops at the first element that isn't React's instead of walking up to the host's fiber. Before, writes from such a remote were blamed on the host; now they are reported as unknown with cause `untagged-mfe` (or attributed by that remote's own stamps).
+[REFERENCE.md](REFERENCE.md) lists every component and function. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/react-adapter/REFERENCE.md`. The docs site has the [React adapter reference](https://stephaniechuas.github.io/CrosshairsJS/reference/react-adapter) for people, with examples.
