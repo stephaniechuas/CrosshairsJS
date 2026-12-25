@@ -323,7 +323,7 @@ describe('feat-0311 permissions approve and deny', () => {
     p.grants!.push({ mfe: 'rw', resource: 'win::__K__', access: 'readwrite', state: 'approved', repoRef: SHA }, { mfe: 'rw', resource: 'win::__J__', access: 'readwrite', state: 'denied' });
     writeFileSync(join(d, 'host-policy.json'), JSON.stringify(p, null, 2));
     const no = await run(d, 'deny', '__K__', '--mfe', 'rw', '--access', 'read');
-    expect(no.code).toBe(2); expect(no.err).toContain('Deny the write too');
+    expect(no.code).toBe(2); expect(no.err).toContain('Deny the write too (--access readwrite)');
     // Denying only the write: the state names the touched row, and the text says what was kept.
     const w = await run(d, 'deny', '__K__', '--mfe', 'rw', '--access', 'write', '--json');
     expect(JSON.parse(w.out)).toMatchObject({ state: 'revoked', replaced: [{ state: 'approved', access: 'readwrite', keptAs: 'read' }] });
@@ -340,6 +340,28 @@ describe('feat-0311 permissions approve and deny', () => {
     expect(stateOf(permissionRequests(await findManifestFiles(d), { policy: q }), 'rw', '__J__')).toEqual(['approved']);
     const t = await run(d, 'approve', '__J__', '--mfe', 'rw', '--access', 'read');
     expect(t.code).toBe(0);
+    // Approving only the write of a readwrite request approves it all: no partial warning.
+    const full = JSON.parse((await run(d, 'approve', '__J__', '--mfe', 'rw', '--access', 'write', '--json')).out);
+    expect(full).toMatchObject({ state: 'approved', warnings: [] });
+  });
+  it('feat-0311:input a deny that another grant would undo is refused without writing; a SHA-less write approval doesn\'t block it', async () => {
+    const d = fleet({ rw: { mfe: 'rw', ownerTeam: 't', globals: { reads: ['__K__', '__R__'] } } });
+    const p = policyOf(d);
+    p.grants!.push({ mfe: 'rw', resource: 'win::__K*', access: 'write', state: 'approved', repoRef: SHA }, { mfe: 'rw', resource: 'win::__R__', access: 'write', state: 'approved', repoRef: 'acme/rw@main' });
+    writeFileSync(join(d, 'host-policy.json'), JSON.stringify(p, null, 2));
+    const before = readFileSync(join(d, 'host-policy.json'), 'utf8');
+    const r = await run(d, 'deny', '__K__', '--mfe', 'rw');
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('Another grant would still approve the read of __K__');
+    expect(readFileSync(join(d, 'host-policy.json'), 'utf8')).toBe(before);
+    // The runtime ignores the approval without a commit SHA, so denying the read works.
+    const ok = await run(d, 'deny', '__R__', '--mfe', 'rw');
+    expect(ok.code).toBe(0);
+    expect(ok.out).toContain('The request is now denied.');
+    // A pattern read denial beside an exact write approval: no false "denial wins" warning.
+    const q = policyOf(d); q.grants!.push({ mfe: 'cart', resource: 'win::__CART_T*', access: 'read', state: 'denied' });
+    writeFileSync(join(d, 'host-policy.json'), JSON.stringify(q, null, 2));
+    expect(JSON.parse((await run(d, 'approve', '__CART_TOTAL__', '--mfe', 'cart', '--json')).out).warnings).toEqual([]);
   });
   it('feat-0311:input a policy file with a byte order mark is read and written back with it', async () => {
     const d = fleet();

@@ -433,9 +433,6 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
   // The new grant replaces only the accesses it decides: an old grant for the other access stays, narrowed.
   const modesOf = (a: unknown): Array<'read' | 'write'> => (a === 'readwrite' ? ['read', 'write'] : a === 'read' || a === 'write' ? [a] : []);
   const newModes = modesOf(grant.access);
-  if (action === 'deny' && grant.access === 'read' && old.some((g) => g.state === 'approved' && modesOf(g.access).includes('write'))) {
-    throw new PermissionsError(`The host approves ${o.key}'s write for ${o.mfe}, and the runtime reads an approved write as covering the read. Deny the write too: --access readwrite (or --access write).`, 'usage');
-  }
   // An approved write covers the read at runtime, so it replaces a read denial too.
   const replaces = action === 'approve' && newModes.includes('write') ? ['read', 'write'] : newModes;
   if (action === 'deny') grant.state = old.some((g) => g.state === 'approved' && modesOf(g.access).some((m) => newModes.includes(m))) ? 'revoked' : 'denied';
@@ -448,6 +445,13 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
     if (left.length === modesOf(g.access).length && left.length) { kept.push(g); continue; }
     replaced.push(left.length ? { ...g, keptAs: left[0] } : g);
     if (left.length) kept.push({ ...g, access: left[0] });
+  }
+  // A deny must take effect: as the runtime reads it, no grant left (a write approval covers the read; a pattern
+  // grant covers the key) may still approve an access being denied. Refused before anything is written.
+  const allows = (p: HostPolicy, m: 'read' | 'write') => { const r = new HostPolicyRegistry(); r.set(p); return r.decision(o.mfe, res, m) === 'approved' || (m === 'read' && r.decision(o.mfe, res, 'write') === 'approved'); };
+  if (action === 'deny') {
+    const still = newModes.filter((m) => allows({ ...(doc as HostPolicy), grants: [...kept, grant] as HostGrant[] }, m));
+    if (still.length) throw new PermissionsError(`Another grant would still approve the ${still.join(' and ')} of ${o.key} for ${o.mfe}: an approved write covers the read, and a pattern grant covers every key it matches. Deny the write too (--access readwrite), or narrow the pattern grant in the host policy. Nothing was written.`, 'usage');
   }
   if (kept.length + 1 > MAX_GRANTS) throw new PermissionsError(`The host policy holds ${kept.length} grants, and the runtime reads only the first ${MAX_GRANTS}. Drop grants the remotes no longer declare first (crosshairs doctor --host-policy lists them).`, 'usage');
   doc.grants = [...kept, grant];
@@ -463,10 +467,13 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
     const modes: Array<'read' | 'write'> = grant.access === 'readwrite' ? ['read', 'write'] : [grant.access];
     for (const m of modes) {
       const d = reg.decision(o.mfe, res, m);
+      // The runtime allows a read when the write is approved, whatever decides the read.
+      if (m === 'read' && reg.decision(o.mfe, res, 'write') === 'approved') continue;
       if (d === 'denied' || d === 'revoked') warnings.push(`another grant in the host policy (a pattern that covers ${o.key}) still ${d === 'denied' ? 'denies' : 'revokes'} the ${m}, and a denial always wins`);
     }
     const need = merge(asked);
-    if (need && need !== grant.access && grant.access !== 'readwrite') warnings.push(`the request asks for ${need}; this approves only ${grant.access}, so the request stays partly approved`);
+    // An approved write covers the read, so only a read approval of a write request leaves it partly approved.
+    if (need && need !== grant.access && grant.access === 'read') warnings.push(`the request asks for ${need}; this approves only ${grant.access}, so the request stays partly approved`);
   } else if (reg.hostAllows(res)) warnings.push(`the host's allow list covers ${o.key}, so any remote may still use it`);
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'permissions-decide', action, mfe: o.mfe, key: o.key, file: relative(cwd, o.policyFile) || o.policyFile, grant, replaced, state, warnings };
 }
@@ -476,6 +483,7 @@ export function fmtDecide(r: DecideResult): string {
   const L = [`${g.state === 'approved' ? 'Approved' : g.state === 'revoked' ? 'Revoked' : 'Denied'} ${r.key} (${g.access}) for ${r.mfe}${g.repoRef ? `, pinned to ${g.repoRef}` : ''}${g.ticketRef ? `, ticket ${g.ticketRef}` : ''}, in ${r.file}.`];
   if (r.replaced.length) L.push(`It replaces ${r.replaced.length} earlier grant(s) for ${r.key}: ${r.replaced.map((x) => `${x.state} ${x.access}${x.keptAs ? ` (kept as ${x.state} ${x.keptAs})` : ''}`).join(', ')}.`);
   for (const w of r.warnings) L.push(`Warning: ${w}.`);
+  L.push(`The request is now ${r.state}.`);
   L.push('Commit the change in the host repo. The runtime applies it on the next page load; bump policyVersion if the host publishes one.');
   return L.join('\n');
 }
