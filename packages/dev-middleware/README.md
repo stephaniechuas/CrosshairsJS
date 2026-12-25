@@ -26,4 +26,4 @@ To collect from a shared SIT or UAT environment, follow [Collect from SIT and UA
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every option, route, and file in the store. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/dev-middleware/REFERENCE.md`. The docs site has the same [dev middleware reference](https://stephaniechuas.github.io/CrosshairsJS/reference/dev-middleware).
+[REFERENCE.md](REFERENCE.md) lists every option, route, and file in the store. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/dev-middleware/REFERENCE.md`. The docs site has the [dev middleware reference](https://stephaniechuas.github.io/CrosshairsJS/reference/dev-middleware) for people, with examples.

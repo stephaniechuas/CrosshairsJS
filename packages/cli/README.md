@@ -24,4 +24,4 @@ The [example output](https://stephaniechuas.github.io/CrosshairsJS/examples) pag
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every command, option, and exit code. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/cli/REFERENCE.md`. The docs site has the same [CLI reference](https://stephaniechuas.github.io/CrosshairsJS/reference/cli).
+[REFERENCE.md](REFERENCE.md) lists every command, option, and exit code. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/cli/REFERENCE.md`. The docs site has the [CLI reference](https://stephaniechuas.github.io/CrosshairsJS/reference/cli) for people, with examples.

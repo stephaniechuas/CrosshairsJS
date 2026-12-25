@@ -18,4 +18,4 @@ import { test, expect } from '@crosshairsjs/playwright';
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every option, with its default and an example. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/playwright/REFERENCE.md`. The docs site has the same [Playwright fixture reference](https://stephaniechuas.github.io/CrosshairsJS/reference/playwright).
+[REFERENCE.md](REFERENCE.md) lists every option, with its default and an example. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/playwright/REFERENCE.md`. The docs site has the [Playwright fixture reference](https://stephaniechuas.github.io/CrosshairsJS/reference/playwright) for people, with examples.

@@ -59,7 +59,7 @@ Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs, headers, cre
 | Another origin | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 | Any sink in UAT | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 
-`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. A `401`, a `403` or a redirect is retried only when `headers` returns a different token. Sends never follow a redirect. The queue holds 8 payloads.
+`dataClass: 'metadata'` strips values before the collector sends. A failed send is tried up to 3 times in all, with backoff. A `401`, a `403` or a redirect is retried only when `headers` returns a different token. Sends never follow a redirect. The queue holds 8 payloads.
 
 ## Kill switch
 
@@ -83,7 +83,7 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `incidentArtifact()` | The frozen first-error incident, or `null`. |
 | `status()` | A short summary: envelope, cards, incident, health state, and hook coverage. |
 | `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
-| `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
+| `flush(reason)` | Sends to every enabled sink. Resolves `true` when every enabled sink took it within 5 seconds, `false` otherwise. Never rejects. |
 | `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
 | `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. Returns `{ drained, previousSessionId, sessionId }`; `drained` is `true` only when every enabled sink took the batch before the wait ran out, and `false` when a sink refused it, a full queue dropped it, the collector was killed, the wait ran out, or no sink is set. |
 | `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Returns `false` for a non-function or a ninth hook. |
@@ -143,4 +143,4 @@ When a group of hooks throws 25 times, the collector restores the group and repo
 | Last writers kept per resource | 5 |
 | Value preview length | 120 characters |
 | Faults before a seam group trips | 25 |
-| Sink queue | 8 payloads, 3 retries |
+| Sink queue | 8 payloads, up to 3 tries each |

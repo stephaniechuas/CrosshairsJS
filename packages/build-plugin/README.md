@@ -48,4 +48,4 @@ Part of [CrosshairsJS](../../README.md). Version 0.5.0.
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every entry point and option, and what an enabled and a disabled build contain. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/build-plugin/REFERENCE.md`. The docs site has the same [build plugin reference](https://stephaniechuas.github.io/CrosshairsJS/reference/build-plugin).
+[REFERENCE.md](REFERENCE.md) lists every entry point and option, and what an enabled and a disabled build contain. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/build-plugin/REFERENCE.md`. The docs site has the [build plugin reference](https://stephaniechuas.github.io/CrosshairsJS/reference/build-plugin) for people, with examples.

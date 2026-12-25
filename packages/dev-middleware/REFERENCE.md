@@ -1,64 +1,70 @@
-<!-- Generated from site/reference/dev-middleware.md by scripts/package-references.mjs. Edit that page, then run the script. -->
+# @crosshairsjs/dev-middleware reference
 
-# Dev middleware
+For agents. Lists only the public API. Docs for people: https://stephaniechuas.github.io/CrosshairsJS/reference/dev-middleware
 
-Reference for `@crosshairsjs/dev-middleware` 0.5.0. The same page is on the [docs site](https://stephaniechuas.github.io/CrosshairsJS/reference/dev-middleware).
+## Index
 
-`@crosshairsjs/dev-middleware` receives flushes and incidents from the runtime, redacts them again, validates them, and writes the store that the CLI reads. It works with Connect and Express. Use it in your dev server. For SIT and UAT, it is a reference for the routes that a platform sink serves: it keeps the store as files in one folder and writes one payload at a time.
+- [`crosshairsDevMiddleware(options)`](#crosshairsdevmiddlewareoptions): also the `default` export
+- [Options](#options)
+- [Routes](#routes)
+- [Files written](#files-written)
+- [Internal exports](#internal-exports): exported, not for use
+
+## `crosshairsDevMiddleware(options)`
+
+`crosshairsDevMiddleware(options?: MiddlewareOptions): (req, res, next?) => Promise<void>`
+
+- Connect and Express middleware. Requests outside `<base>/` go to `next()`.
+- Redacts every body again, migrates `schemaVersion 1` to 2, validates, then writes. One write at a time.
+- Never throws to the server. Errors come back as HTTP status codes.
 
 ```js
 import { crosshairsDevMiddleware } from '@crosshairsjs/dev-middleware';
-
 app.use(crosshairsDevMiddleware({ dir: '.crosshairs' }));
 ```
 
 ## Options
 
-| Option | Default | Description |
+| Option | Type | Default |
 |---|---|---|
-| `dir` | `<cwd>/.crosshairs` | The store folder. |
-| `base` | `/__crosshairs` | The route prefix. |
-| `validate` | `true` | Rejects a body that doesn't match the schemas after migration. The response is `422`. |
-| `maxBytes` | 5 MB | Rejects a larger body. |
-| `allowOrigins` | `[]` | Origins that may post from another origin. Same origin only by default. |
-| `allowHeaders` | `[]` | Extra headers that a post from another origin may carry, such as `authorization`. `content-type` is always allowed. |
-| `allowCredentials` | `false` | Allows cookies on a post from another origin, for a sink with `credentials: 'include'`. |
-| `serveArtifacts` | `false` | Serves the store read-only for `crosshairs request` and the dashboard. Serving the store is egress, so a sink that `crosshairs request` reads from opts in. |
-| `retain` | `500` | Session files kept per instance. The oldest are deleted first. |
+| `dir` | `string` | `<cwd>/.crosshairs` |
+| `base` | `string` | `'/__crosshairs'` |
+| `validate` | `boolean` | `true`. Against `schemas/latest.schema.json` and `schemas/incident.schema.json` |
+| `maxBytes` | `number` | 5 MB |
+| `allowOrigins` | `string[]` | none. Same origin only |
+| `allowHeaders` | `string[]` | none. `content-type` is always allowed |
+| `allowCredentials` | `boolean` | `false` |
+| `serveArtifacts` | `boolean` | `false` |
+| `retain` | `number` | `500` per-instance session files, at least 10 |
+| `onWrite` | `(file: string) => void` | none. Called after each file is written |
 
 ## Routes
 
-| Route | Description |
-|---|---|
-| `POST <base>/flush` | A snapshot from the runtime. |
-| `POST <base>/incident` | A frozen first-error incident. |
-| `GET <base>/artifacts` | The store index, when `serveArtifacts` is on. |
-| `GET <base>/artifacts/<file>` | One file of the store, when `serveArtifacts` is on. |
+| Route | Success | Errors |
+|---|---|---|
+| `POST <base>/flush` | `200 { ok, files }`. An older `seq` for the same instance: `200 { ok, deduped: true }` | `400` invalid JSON, `403` origin not allowed, `413` over `maxBytes`, `422` schema validation failed |
+| `POST <base>/incident` | `200 { ok, files }` | as `/flush` |
+| `GET <base>/artifacts` | `index.json` | `404` unless `serveArtifacts` |
+| `GET <base>/artifacts/<path>` | the stored file | `400` bad path, `404` not found or serving off |
+| `OPTIONS <base>/*` | `204` for an allowed origin | `403` |
 
-The middleware doesn't check who calls these routes. Put it behind your gateway, and give reading the store its own permission there.
+The middleware checks no auth. Put a gateway in front of it outside dev.
 
-## Store layout
+## Files written
 
-```text
-.crosshairs/
-	index.json
-	latest.json
-	incident-latest.json
-	incidents/
-		<incidentId>.json
-	sessions/
-		<sessionId>/
-			<instanceId>.json
-			<instanceId>.events.jsonl
-```
+Under `dir`:
 
-| File | Content |
-|---|---|
-| `index.json` | Every session and incident with its journey, cards, degraded flag, and event counts. |
-| `latest.json` | The newest snapshot. |
-| `incident-latest.json` | The newest incident. |
-| `incidents/<incidentId>.json` | Each incident. Incident ids include the session, so ids from different tabs never collide. |
-| `sessions/<sessionId>/<instanceId>.json` | The newest snapshot of each page load. A flush with an older `seq` is ignored. |
-| `sessions/<sessionId>/<instanceId>.events.jsonl` | The trail history of each page load, append-only. A gap between flushes is counted as `eventsLost` in the index. |
+| File | Written by | Kept |
+|---|---|---|
+| `sessions/<sessionId>/<instanceId>.json` | `/flush` | newest snapshot per page load. Oldest pruned past `retain` |
+| `sessions/<sessionId>/<instanceId>.events.jsonl` | `/flush` | append-only trail. Pruned with its snapshot |
+| `latest.json` | `/flush` | overwritten |
+| `incidents/<incidentId>.json` | `/incident` | never pruned |
+| `incident-latest.json` | `/incident` | overwritten |
+| `index.json` | both | every session and incident |
 
-The middleware migrates a 0.2.0 artifact on receipt and stores it as `schemaVersion 2` with `migratedFrom: 1`.
+## Internal exports
+
+Used by the CLI and tests. Don't call them.
+
+`ARTIFACT_PATH` `listSessionFiles` `readIndex` `scrubArtifact` `validateArtifact`

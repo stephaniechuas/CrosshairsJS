@@ -36,4 +36,4 @@ The host must also boot `@crosshairsjs/runtime`. [Add CrosshairsJS to your app](
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every component and function. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/react-adapter/REFERENCE.md`. The docs site has the same [React adapter reference](https://stephaniechuas.github.io/CrosshairsJS/reference/react-adapter).
+[REFERENCE.md](REFERENCE.md) lists every component and function. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/react-adapter/REFERENCE.md`. The docs site has the [React adapter reference](https://stephaniechuas.github.io/CrosshairsJS/reference/react-adapter) for people, with examples.

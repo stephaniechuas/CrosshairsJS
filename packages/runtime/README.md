@@ -39,4 +39,4 @@ Pass only the host's own manifest. Each remote's bundle registers its own manife
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every `boot()` option, collector method, and export. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/runtime/REFERENCE.md`. The docs site has the same [runtime reference](https://stephaniechuas.github.io/CrosshairsJS/reference/runtime).
+[REFERENCE.md](REFERENCE.md) lists every `boot()` option, collector method, and export. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/runtime/REFERENCE.md`. The docs site has the [runtime reference](https://stephaniechuas.github.io/CrosshairsJS/reference/runtime) for people, with examples.

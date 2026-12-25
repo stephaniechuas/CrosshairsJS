@@ -38,4 +38,4 @@ The host must also boot `@crosshairsjs/runtime`. [Add CrosshairsJS to your app](
 
 ## Reference
 
-[REFERENCE.md](REFERENCE.md) lists every function. It ships in the package, so an agent can read it offline at `node_modules/@crosshairsjs/angular-adapter/REFERENCE.md`. The docs site has the same [Angular adapter reference](https://stephaniechuas.github.io/CrosshairsJS/reference/angular-adapter).
+[REFERENCE.md](REFERENCE.md) lists every function. It is written for agents and ships in the package, at `node_modules/@crosshairsjs/angular-adapter/REFERENCE.md`. The docs site has the [Angular adapter reference](https://stephaniechuas.github.io/CrosshairsJS/reference/angular-adapter) for people, with examples.
