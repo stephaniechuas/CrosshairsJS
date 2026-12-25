@@ -46,7 +46,7 @@ describe('fix-0001 registering the same manifest twice', () => {
     expect(errors(cx).join('\n')).toMatch(/no ownerTeam/);
   });
 
-  it('fix-0001:order a skewed manifest twice logs one skew event; a canary twice keeps one entry; dev still accepts a new manifest', () => {
+  it('fix-0001:order fix-0002:fallback a skewed manifest twice logs one skew event; a canary twice keeps one entry; dev still accepts a new manifest', () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     const skewed = { mfe: 'old', ownerTeam: 'team-old', buildId: 'o1', schemaVersion: '2.0.0' };
     page().registerManifest(skewed);

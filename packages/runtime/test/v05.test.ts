@@ -269,7 +269,7 @@ describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
 });
 
 describe('logout drain and session rotation (§5)', () => {
-  it('feat-0403:order,fallback feat-0012:order drains, then rotates sessionId and clears session context; never blocks past maxWaitMs', async () => {
+  it('feat-0403:order,fallback feat-0012:order fix-0401:fallback drains, then rotates sessionId and clears session context; never blocks past maxWaitMs', async () => {
     (window as any).fetch = vi.fn(() => new Promise(() => undefined)); // a sink that never answers
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, sinkUrl: '/__crosshairs', correlation: { rum: 'r1' } })!;
     localStorage.setItem('rr:a', '1');

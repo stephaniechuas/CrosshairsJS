@@ -90,7 +90,7 @@ describe('feat-0022 the manifest a remote bundle registers', () => {
 describe('feat-0023 the federation runtime plugin names each remote by its bundle', () => {
   const trailMfes = (cx: any) => cx.snapshot().trail.filter((e: any) => e.kind === 'remote').map((e: any) => e.mfe);
 
-  it('feat-0023:happy with no mfeNames map, a remote is recorded under the MFE id its bundle declared', async () => {
+  it('feat-0023:happy fix-0003:happy with no mfeNames map, a remote is recorded under the MFE id its bundle declared', async () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     const p = crosshairsFederationPlugin();
     runModule(cart, 'remote_cart'); // the remote's first module ran
@@ -131,7 +131,7 @@ describe('feat-0023 the federation runtime plugin names each remote by its bundl
     expect(t[t.length - 1]).toBe('cart');
   });
 
-  it('feat-0023:fallback feat-0022:integration in a tab where the collector never starts, a remote bundle queues its manifest and the next remote still loads', async () => {
+  it('feat-0023:fallback feat-0022:integration fix-0003:order in a tab where the collector never starts, a remote bundle queues its manifest and the next remote still loads', async () => {
     runModule(cart); // the first remote's bundle: window.__CROSSHAIRS__ is now the pre-boot queue array
     expect(Array.isArray(g.__CROSSHAIRS__)).toBe(true);
     const p = crosshairsFederationPlugin();
@@ -139,6 +139,21 @@ describe('feat-0023 the federation runtime plugin names each remote by its bundl
     await expect(init(p, 'remote_wish', 'https://cdn.test/wish/remoteEntry.js')).resolves.toBeTruthy();
     expect(() => p.onLoad({ remote: { name: 'remote_wish', entry: '' }, expose: './m' })).not.toThrow();
     await expect(p.errorLoadRemote({ id: 'remote_wish/m', error: new Error('x') })).resolves.toBeUndefined();
+  });
+
+  it('fix-0003:fallback fix-0003:integration before the host boots, a page object from another runtime copy never makes a hook throw, and each hook hands back its args', async () => {
+    g.__CROSSHAIRS__ = { attachRemote() {} }; // no checkpoint, no recordRemote
+    const p = crosshairsFederationPlugin();
+    const a = {}; const b = { remote: { name: 'remote_cart', entry: '' }, expose: './m' };
+    expect(p.beforeInitContainer(a)).toBe(a);
+    expect(p.onLoad(b)).toBe(b);
+  });
+
+  it('fix-0003:input a checkpoint that throws stays inside the plugin', () => {
+    g.__CROSSHAIRS__ = { attachRemote() {}, recordRemote() {}, checkpoint() { throw new Error('old runtime'); } };
+    const p = crosshairsFederationPlugin();
+    expect(() => p.beforeInitContainer({})).not.toThrow();
+    expect(() => p.onLoad({ remote: { name: 'r', entry: '' } })).not.toThrow();
   });
 
   it('feat-0023:integration the default-export entry for runtimePlugins builds the same plugin', () => {

@@ -34,7 +34,8 @@ export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {
   return {
     name: 'crosshairs-federation',
     beforeInitContainer(args: any) {
-      cx()?.checkpoint('remote.beforeInit');
+      // Never throws into the federation runtime, whatever sits on the page before the host boots.
+      try { cx()?.checkpoint('remote.beforeInit'); } catch { /* ignore */ }
       return args;
     },
     async initContainer(args: any) {
@@ -65,8 +66,8 @@ export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {
         try {
           const name = String(args?.remote?.name ?? String(args?.id ?? '').split('/')[0]);
           c.recordRemote(mfeOf(name), String(args?.remote?.entry ?? ''), 'get', `exposed ${String(args?.expose ?? args?.id ?? '')}`);
+          c.checkpoint('remote.onLoad');
         } catch { /* ignore */ }
-        c.checkpoint('remote.onLoad');
       }
       return args;
     },

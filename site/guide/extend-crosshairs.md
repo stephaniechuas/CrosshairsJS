@@ -1,6 +1,6 @@
 # Extend CrosshairsJS
 
-Use this guide to add attribution for a framework that has no adapter, or to send CrosshairsJS evidence to a service of your own. [Registries and extension points](/concepts/registries) explains what each extension point can and can't do.
+Use this guide to add attribution for a framework that has no adapter, to run your own code at points in the collector's lifecycle, or to send CrosshairsJS evidence to a service of your own. [Registries and extension points](/concepts/registries) explains what each extension point can and can't do.
 
 ## Write a framework adapter
 
@@ -44,6 +44,31 @@ Use this guide to add attribution for a framework that has no adapter, or to sen
 The runtime calls `resolveOwner` first. If no adapter returns an owner, it passes the event's target element to `resolveFromDom`. `summarizeFirstError` is accepted and listed, and the 0.5.0 runtime doesn't call it.
 
 Wrap the adapter in `if (__CROSSHAIRS_ENABLED__)` so that a disabled build carries none of it.
+
+## Write a plugin on the lifecycle hooks
+
+A plugin runs its own code at named points in the collector's lifecycle. The hooks only signal, so a plugin can read the collector but can't change what core does. [Lifecycle hooks for plugins](/concepts/registries#lifecycle-hooks-for-plugins) lists the hooks and why each is in core.
+
+1. Register the hooks from code that runs in the page. `crosshairsCall` queues the call when the host hasn't booted yet:
+
+	```ts
+	import { crosshairsCall, type MfeRegistration } from '@crosshairsjs/runtime';
+
+	const seen: MfeRegistration[] = [];
+	crosshairsCall('onMfeRegistered', (r: MfeRegistration) => {
+		seen.push(r); // { mfe, ownerTeam, buildId, role, canary }
+	});
+	crosshairsCall('onBeforeLogout', () => {
+		const old = (window as any).__CROSSHAIRS__.snapshot(); // the session that is about to end
+		console.info(`[my-plugin] ${seen.length} MFEs, ${old.cards.red} red cards before logout`);
+	});
+	```
+
+2. Run the app and register a remote, or call `logout()`. The plugin's code runs at each point.
+
+3. In the browser console, run `__CROSSHAIRS__.snapshot().instrumentationErrors`. A hook that throws is listed there under `plugin.mfeRegistered` or `plugin.beforeLogout`, and core goes on.
+
+Keep the plugin in its own package and wrap the calls in `if (__CROSSHAIRS_ENABLED__)`, as for an adapter, so that a disabled build carries none of it. `@crosshairsjs/playwright` is a plugin of this kind: it keeps the old session's snapshot in an `onBeforeLogout` hook.
 
 ## Receive evidence in your own service
 

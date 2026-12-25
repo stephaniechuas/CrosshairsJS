@@ -85,13 +85,16 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
 | `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
 | `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
-| `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. |
-| `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Up to 8 hooks; one that throws is ignored. Can be queued before boot. |
+| `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. Returns `{ drained, previousSessionId, sessionId }`; `drained` is `true` only when every enabled sink took the batch before the wait ran out, and `false` when a sink refused it, a full queue dropped it, the collector was killed, the wait ran out, or no sink is set. |
+| `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Returns `false` for a non-function or a ninth hook. |
+| `onMfeRegistered(fn)` | Calls `fn({ mfe, ownerTeam, buildId, role, canary })` each time a manifest takes effect. A repeat or a rejected manifest calls nothing. Registrations already in force are replayed to `fn` when you add it. Returns `false` for a non-function or a ninth hook. The argument type is `MfeRegistration`. |
 | `setJourney(id)` | Changes the `journeyId` for later events. |
 | `setCorrelation(map)` | Changes the correlation keys for later events. |
 | `exportArtifacts(filter)` | The redacted per-finding artifacts. The filter takes `mfeId`, `fingerprint`, `sinceEpoch`, `routeEpoch`, and `limit`. |
 | `registries()` | The registries: stamps, manifests, event sources, sinks, policy, adapters, redaction, bridge, budgets, and host policy. See [registries and extension points](/concepts/registries). |
 | `registerAdapter(adapter)` | Adds or replaces a framework adapter. Returns `true` when accepted. See [extend CrosshairsJS](/guide/extend-crosshairs#write-a-framework-adapter). |
+
+Both lifecycle hooks can be queued before boot with `crosshairsCall`. A hook that throws is ignored and listed in `instrumentationErrors`, the time a hook takes isn't counted against the collector's latency budget, and a killed collector calls no hook. [Registries and extension points](/concepts/registries#lifecycle-hooks-for-plugins) explains why each hook is in core.
 
 These methods are only on the collector that `boot()` returns to the host: `kill()`, `setEnabled()`, `setHostPolicy()`, and `reset()`.
 
