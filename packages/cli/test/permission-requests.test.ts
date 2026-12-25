@@ -39,7 +39,7 @@ const DENIED: V = { fingerprint: 'fp-00000000000b', rule: 'undeclared-write', ca
 const READ: V = { fingerprint: 'fp-00000000000c', rule: 'undeclared-read', card: 'info', resource: 'win::__THEME__', approvalState: 'pending-review' };
 
 describe('feat-0309 pending approval on the violation leaderboard', () => {
-  it('feat-0309:happy a request waiting for the host is counted under pending approval; a rejected one stays a finding', () => {
+  it('feat-0309:happy feat-0301:happy a request waiting for the host is counted under pending approval; a rejected one stays a finding', () => {
     const r = report(store(snap('s1', [PENDING, DENIED, READ])));
     expect(r.byTeam).toEqual([{ team: 'team-cart', mfes: ['cart'], findings: 1, red: 0, yellow: 1, info: 0, pendingApproval: 2 }]);
     expect(r.rows.find((x) => x.fingerprint === 'fp-00000000000a')!.pendingApproval).toBe(true);
@@ -49,7 +49,7 @@ describe('feat-0309 pending approval on the violation leaderboard', () => {
     expect(t).toContain('info 0 · pending approval 2');
     expect(t).toMatch(/PENDING undeclared-write\s+win::__CART_TOTAL__/);
   });
-  it('feat-0309:fallback an artifact with no approvalState (older runtime) stays a finding', () => {
+  it('feat-0309:fallback feat-0301:fallback an artifact with no approvalState (older runtime) stays a finding', () => {
     const { approvalState: _, ...old } = PENDING;
     const r = report(store(snap('s1', [old])));
     expect(r.byTeam[0]).toMatchObject({ findings: 1, info: 1, pendingApproval: 0 });
@@ -67,7 +67,7 @@ describe('feat-0309 pending approval on the violation leaderboard', () => {
     expect(isPendingApproval({ ...PENDING, approvalState: 'host-default' })).toBe(false);
     expect(isPendingApproval({ ...PENDING, approvalState: 'unmanifested' })).toBe(false);
   });
-  it('feat-0309:order the newest session decides: pending then denied is a finding, denied then pending is pending', () => {
+  it('feat-0309:order feat-0301:order the newest session decides: pending then denied is a finding, denied then pending is pending', () => {
     const later = { ...PENDING, card: 'yellow', approvalState: 'host-default', hostDecision: 'denied' };
     const a = report(store(snap('s1', [PENDING]), snap('s2', [later], '2026-12-26T00:00:00Z')));
     expect(a.byTeam[0]).toMatchObject({ findings: 1, pendingApproval: 0 });
@@ -75,7 +75,7 @@ describe('feat-0309 pending approval on the violation leaderboard', () => {
     expect(b.byTeam[0]).toMatchObject({ findings: 0, pendingApproval: 1 });
     expect(b.rows[0]).toMatchObject({ occurrences: 2, sessions: 2, pendingApproval: true });
   });
-  it('feat-0309:integration the dashboard leaderboard renders a Pending approval column and the findings table marks the row; report JSON matches the schema', () => {
+  it('feat-0309:integration feat-0304:happy the dashboard leaderboard renders a Pending approval column and the findings table marks the row; report JSON matches the schema', () => {
     const s = store(snap('s1', [PENDING, DENIED]));
     schemaOk(JSON.parse(JSON.stringify(report(s))));
     // The page renders the report as built; the other sections get empty data.
@@ -89,6 +89,13 @@ describe('feat-0309 pending approval on the violation leaderboard', () => {
     expect(cells.slice(2, 8)).toEqual(['1', '0', '1', '0', '1', '1 / 0']);
     expect(doc.querySelector('#leaderboard')!.textContent).toContain('permissions list --state pending');
     expect([...doc.querySelectorAll('#findings td')].map((c) => c.textContent)).toContain('PENDING APPROVAL');
+  });
+  it('feat-0304:fallback with nothing pending the column reads 0 and the page adds no hint', () => {
+    const s = store(snap('s1', [DENIED]));
+    const html = renderDashboard({ cliSchemaVersion: 2, kind: 'dashboard', generatedBy: 't', report: report(s), compliance: { summary: { text: 'ok', reporting: 0, remotes: 0 }, remotes: [] } as any, incidents: [], contested: [], sessions: [], artifactBase: '', repositories: {}, ignore: null });
+    const doc = new JSDOM(html, { runScripts: 'dangerously' }).window.document;
+    expect([...doc.querySelectorAll('#leaderboard tbody td')].map((c) => c.textContent).slice(2, 7)).toEqual(['1', '0', '1', '0', '0']);
+    expect(doc.querySelector('#leaderboard')!.textContent).not.toContain('permissions list');
   });
 });
 
