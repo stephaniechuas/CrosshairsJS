@@ -89,3 +89,46 @@ describe('fix-0002 a canary build registered twice with different approvals', ()
     expect(seen.filter((r) => r.buildId === 'b2')).toEqual([{ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b2', role: 'remote', canary: true }]);
   });
 });
+
+describe('fix-0002 audit: other ways to swap a canary manifest', () => {
+  it('fix-0002:order a canary registered before the host-passed copy gives way keeps its first manifest', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [cart()] })!;
+    cx.mount('cart', { buildId: 'b2' }); // b2 seen, no stamp yet
+    expect(page().registerManifest(canary())).toBe(true);
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b2', sv: 1 });
+    expect(page().registerManifest(canary({ approved: { write: ['*'] } }))).toBe(false);
+    expect(cx.health().stage1.manifestContested).toBe(1);
+    expect(cx.snapshot().mfes.cart.buildId).toBe('b1');
+    cx.wrapFn(() => localStorage.setItem('elsewhere', '1'), meta('b2'))();
+    expect(findings(cx, 'storage::local::elsewhere').length).toBeGreaterThan(0);
+  });
+
+  it('fix-0002:input an MFE name with @ cannot take over another MFE\'s canary entry, or block a real one', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    page().registerManifest(cart());
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'x@b2', sv: 1 });
+    expect(page().registerManifest(canary({ buildId: 'x@b2' }))).toBe(true);
+    // cart@x build b2 used to share the key cart@x@b2 with cart's canary x@b2.
+    expect(page().registerManifest({ mfe: 'cart@x', ownerTeam: 'team-x', buildId: 'b2', approved: { write: ['*'] } })).toBe(true);
+    expect(cx.health().stage1.manifestContested).toBe(0);
+    cx.wrapFn(() => localStorage.setItem('elsewhere', '1'), meta('x@b2'))();
+    expect(findings(cx, 'storage::local::elsewhere').length).toBeGreaterThan(0);
+  });
+
+  it('fix-0002:fallback at the per-build cap a new MFE never evicts a canary\'s manifest', () => {
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    page().registerManifest(cart({ approved: { write: ['*'] } }));
+    cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b2', sv: 1 });
+    page().registerManifest(canary());
+    // Fill the per-build map (512) with canaries of MFEs that have no buildId of their own.
+    for (let i = 0; i < 170; i++) {
+      page().registerManifest({ mfe: `m${i}`, ownerTeam: 't' });
+      for (const b of ['c1', 'c2', 'c3']) { cx.registerStamp({ mfe: `m${i}`, ownerTeam: 't', buildId: b, sv: 1 }); page().registerManifest({ mfe: `m${i}`, ownerTeam: 't', buildId: b }); }
+    }
+    expect(page().registerManifest({ mfe: 'late1', ownerTeam: 't', buildId: 'l1' })).toBe(true);
+    expect(page().registerManifest({ mfe: 'late2', ownerTeam: 't', buildId: 'l2' })).toBe(true);
+    // b2 is still judged by its own manifest, not cart's main one that approves everything.
+    cx.wrapFn(() => localStorage.setItem('elsewhere', '1'), meta('b2'))();
+    expect(findings(cx, 'storage::local::elsewhere').length).toBeGreaterThan(0);
+  });
+});

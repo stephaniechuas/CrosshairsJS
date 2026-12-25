@@ -52,7 +52,9 @@ const registration = (m: CrosshairsManifest, canary: boolean): MfeRegistration =
   Object.freeze({ mfe: m.mfe, ownerTeam: m.ownerTeam, buildId: m.buildId ?? null, role: m.role === 'host' ? 'host' : 'remote', canary });
 /** A thrown value as text, for anything thrown (a null-prototype object or a throwing toString included). */
 const errorText = (e: unknown): string => { try { return String((e as Error)?.message ?? e); } catch { return 'unprintable error'; } };
-const registrationKey = (r: MfeRegistration) => `${r.mfe}@${r.buildId ?? ''}@${r.canary ? 1 : 0}`;
+/** Key for per-build maps. MFE names may contain `@` (scoped names), so `@` can't separate them: NUL never appears in either. */
+const buildKey = (mfe: string, buildId: string) => `${mfe}\u0000${buildId}`;
+const registrationKey = (r: MfeRegistration) => `${buildKey(r.mfe, r.buildId ?? '')}\u0000${r.canary ? 1 : 0}`;
 export const MAX_TRACKED_EPOCHS = 64;
 export const MAX_SINGLETONS = 128;
 /** Insert as most-recent; evict the least recently written entry past `max`. Returns how many were evicted. */
@@ -256,7 +258,7 @@ export class Crosshairs {
   private manifestRepeats = new Map<string, number>();
   /** Stage 1 version skew: a major other than 1 degrades that build's ruleset to noop (logged, never thrown). */
   private noteSkew(m: CrosshairsManifest): void {
-    const key = m.buildId ? `${m.mfe}@${m.buildId}` : m.mfe;
+    const key = m.buildId ? buildKey(m.mfe, m.buildId) : m.mfe;
     const major = Number(String(m.schemaVersion ?? '1.0.0').split('.')[0]);
     if (major !== MANIFEST_SCHEMA_MAJOR) {
       this.skewMfes.set(key, String(m.schemaVersion));
@@ -271,7 +273,7 @@ export class Crosshairs {
   }
   private skewed(mfe: string): boolean {
     const b = this.buildOf(mfe);
-    return (b != null && this.skewMfes.has(`${mfe}@${b}`)) || this.skewMfes.has(mfe);
+    return (b != null && this.skewMfes.has(buildKey(mfe, b))) || this.skewMfes.has(mfe);
   }
   private skewSuppressed = 0;
   private hostPolicy = new HostPolicyRegistry();
@@ -713,7 +715,7 @@ export class Crosshairs {
     const queued = new Set(this.registrationQueue.map((q) => q.key));
     const replay: MfeRegistration[] = [];
     for (const m of this.manifests.values()) replay.push(registration(m, false));
-    for (const [k, m] of this.manifestsByBuild) if (this.manifests.get(m.mfe)?.buildId !== m.buildId && k === `${m.mfe}@${m.buildId}`) replay.push(registration(m, true));
+    for (const [k, m] of this.manifestsByBuild) if (this.manifests.get(m.mfe)?.buildId !== m.buildId && !!m.buildId && k === buildKey(m.mfe, m.buildId)) replay.push(registration(m, true));
     for (const r of replay) if (!queued.has(registrationKey(r))) this.safe('plugin.mfeRegistered', () => { fn(r); });
     return true;
   }
@@ -840,7 +842,7 @@ export class Crosshairs {
     // disagrees with is never a silent repeat: that check still runs and logs.
     const now = this.manifests.get(m.mfe);
     const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
-      : now && m.buildId && this.bootManifestsDone && this.seenBuilds.get(m.mfe)?.has(m.buildId) ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
+      : now && m.buildId && this.bootManifestsDone && this.seenBuilds.get(m.mfe)?.has(m.buildId) ? this.manifestsByBuild.get(buildKey(m.mfe, m.buildId)) : undefined;
     const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
     const trusted = !this.bootManifestsDone || !stampTeam || stampTeam === m.ownerTeam;
     if (same && trusted && canonicalJson(same) === canonicalJson(m)) {
@@ -870,13 +872,15 @@ export class Crosshairs {
       // the remote's bundle noted, which is what the build plugin's registration sends first.
       // If the pinned build itself is on the page (its stamp was seen), another build is a canary, not a replacement.
       const pinnedRuns = !!cur?.buildId && cur.buildId !== m.buildId && !!this.seenBuilds.get(m.mfe)?.has(cur.buildId);
-      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && !pinnedRuns) {
+      // A build already registered as a canary keeps its first manifest: it goes to the canary rule below instead.
+      const canaryHeld = !!m.buildId && m.buildId !== cur?.buildId && this.manifestsByBuild.has(buildKey(m.mfe, m.buildId));
+      if (cur && this.bootRemoteManifests.has(m.mfe) && this.stamps.get(m.mfe)?.ownerTeam === m.ownerTeam && !pinnedRuns && !canaryHeld) {
         this.bootRemoteManifests.delete(m.mfe);
         const widened = JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
         this.manifestError(`${m.mfe}: the remote's own manifest (build ${m.buildId ?? '(none)'}) replaced the copy the host passed to boot() (build ${cur.buildId ?? '(none)'})${widened ? ', with different approvals' : ''}`);
         this.manifests.delete(m.mfe);
         // The host's copy is no longer in force: drop its by-build entry too, so it isn't taken for a canary later.
-        if (cur.buildId && cur.buildId !== m.buildId) this.manifestsByBuild.delete(`${m.mfe}@${cur.buildId}`);
+        if (cur.buildId && cur.buildId !== m.buildId) this.manifestsByBuild.delete(buildKey(m.mfe, cur.buildId));
         return this.registerManifestUnsafe(m);
       }
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
@@ -891,11 +895,11 @@ export class Crosshairs {
           return false;
         }
         // The same rule as the primary build: outside dev, the first manifest for a canary build stays for the page.
-        const prior = this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`);
+        const prior = this.manifestsByBuild.get(buildKey(m.mfe, m.buildId));
         if (prior && this.env !== 'dev') return this.refuseFixedBuild(m, prior);
         if (!prior && this.manifestsByBuild.size >= MAX_REGISTERED_MFES * 2) { this.ledgerDrops.mfes++; return false; }
         this.noteSkew(m);
-        lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
+        this.manifestsByBuild.set(buildKey(m.mfe, m.buildId), m);
         if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
         this.noteRegistered(m, true);
         return true;
@@ -903,7 +907,13 @@ export class Crosshairs {
     }
     if (!this.manifests.has(m.mfe) && this.manifests.size >= MAX_REGISTERED_MFES) { this.ledgerDrops.mfes++; return false; }
     this.noteSkew(m);
-    if (m.buildId) lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
+    // Never evict another build's manifest to make room: a canary would then be judged by its MFE's main manifest.
+    // At the cap the main build keeps no by-build entry, which is safe: lookups fall back to the main manifest.
+    if (m.buildId) {
+      const k = buildKey(m.mfe, m.buildId);
+      if (this.manifestsByBuild.has(k) || this.manifestsByBuild.size < MAX_REGISTERED_MFES * 2) this.manifestsByBuild.set(k, m);
+      else this.ledgerDrops.mfes++;
+    }
     this.manifests.set(m.mfe, m);
     // A remote registers its manifest when its code first runs, after the runtime plugin described the remote at
     // container init: give that descriptor the team it couldn't know then (policy still comes from the manifest).
@@ -1400,7 +1410,7 @@ export class Crosshairs {
   private manifestFor(mfe: string | null, buildId?: string | null): CrosshairsManifest | undefined {
     if (!mfe) return undefined;
     const b = buildId ?? this.buildOf(mfe);
-    return (b ? this.manifestsByBuild.get(`${mfe}@${b}`) : undefined) ?? this.manifests.get(mfe);
+    return (b ? this.manifestsByBuild.get(buildKey(mfe, b)) : undefined) ?? this.manifests.get(mfe);
   }
   private manifestsByBuild = new Map<string, CrosshairsManifest>();
 
@@ -2785,7 +2795,7 @@ export class Crosshairs {
       stage1: {
         ringCapacity: TRAIL_CAPACITY, coalescedEvents: this.coalescedTotal, coalescePerSecond: this.coalescePerSecond,
         preBootQueue: { ...this.preBoot }, routeEpoch: this.routeEpoch, teardownGraceMs: this.teardownGraceMs,
-        manifestSchemaSkew: [...this.skewMfes.entries()].map(([k, version]) => { const i = k.indexOf('@', 1); return i < 0 ? { mfe: k, version } : { mfe: k.slice(0, i), buildId: k.slice(i + 1), version }; }).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed, manifestContested: this.manifestContested,
+        manifestSchemaSkew: [...this.skewMfes.entries()].map(([k, version]) => { const i = k.indexOf('\u0000'); return i < 0 ? { mfe: k, version } : { mfe: k.slice(0, i), buildId: k.slice(i + 1), version }; }).sort((a, b) => a.mfe.localeCompare(b.mfe)), skewSuppressed: this.skewSuppressed, manifestContested: this.manifestContested,
         retention: { tracked: [...this.handles.values()].reduce((n, l) => n + l.length, 0), checks: this.retentionChecks, dropped: this.handleDrops },
         ledger: { resources: this.lastWriters.size, evicted: this.ledgerDrops.ledger, violationResourcesDropped: this.ledgerDrops.violations, mfesDropped: this.ledgerDrops.mfes, singletonsDropped: this.ledgerDrops.singletons },
         epochRaces: this.epochRaces,
