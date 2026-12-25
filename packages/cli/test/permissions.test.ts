@@ -290,3 +290,19 @@ describe('6a audit fixes', () => {
     expect(late.added.map((a) => a.resource)).toEqual(['win::__OLD__']);
   });
 });
+
+describe('6a re-audit fixes', () => {
+  it('feat-0308:input a pattern grant still counts while the manifest declares a key it covers', async () => {
+    const m = { mfe: 'cart', ownerTeam: 't', globals: { reads: ['analytics_page'] } };
+    const policy = { grants: [{ mfe: 'cart', resource: 'win::analytics_*', access: 'read', state: 'approved', repoRef: SHA }, { mfe: 'cart', resource: 'win::analytics_*', access: 'write', state: 'approved', repoRef: SHA }] };
+    const r = await doctor({ manifestsDir: dir(m), runtimeVersion: '0.5.0', hostPolicy: policy as any });
+    expect(check(r, 'dormant host grants')!.detail).toMatch(/^the host policy grants analytics_\* \(write, [^)]+\), which/);
+  });
+  it('feat-0215:order manifest --write restores only the newest archived entry per list; an old host manifest with no role gets no archive hint', async () => {
+    const d = dir({ ...CART, globals: { ...CART.globals, archived: [{ key: 'X', access: 'read', from: 'reads', archivedAt: '2026-12-01', grantRef: null }, { key: 'X', access: 'read', from: 'reads', archivedAt: '2026-12-20', grantRef: null }] } });
+    const w = await manifestWrite(store([ev('read', 'X')]), await findManifestFiles(d), 'cart', d, { now: day('2026-12-25') });
+    expect(w.restored).toEqual([{ resource: 'win::X', access: 'read', archivedAt: '2026-12-20' }]);
+    expect(read(d).globals.reads).toEqual(['__THEME__', 'X']);
+    expect(manifestCheck(store([]), [{ mfe: 'host', ownerTeam: 'p', globals: { writes: ['__CFG__'] } } as any]).manifests[0].unusedGlobals).toEqual([]);
+  });
+});

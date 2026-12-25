@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type CrosshairsManifest, type Coverage, type TrailEvent, type Envelope } from '@crosshairsjs/runtime';
+import { shq } from './permissions.js';
 
 /**
  * `crosshairs explain`: a deterministic, template-based root-cause explanation of one frozen incident,
@@ -219,7 +220,7 @@ function fixesFor(rule: string, x: {
       add('primary', x.team, 'declare', `Or, if ${x.mfe} must write ${res}, add "${x.resource}" to approved.write in its crosshairs.manifest.json and agree it with the team that owns it.`);
       break;
     case 'dormant-grant':
-      add('primary', x.team, 'declare', `If ${x.mfe} still needs ${res}, declare it again: crosshairs permissions restore ${x.resource.slice(5)} --mfe ${x.mfe}, or add it to globals in its crosshairs.manifest.json.`);
+      add('primary', x.team, 'declare', `If ${x.mfe} still needs ${res}, declare it again: crosshairs permissions restore ${shq(x.resource.slice(5))} --mfe ${x.mfe}, or add it to globals in its crosshairs.manifest.json.`);
       add('primary', x.team, 'remove', `Otherwise remove the code that touches ${res}; the host can then drop the grant.`);
       break;
     case 'undeclared-read':

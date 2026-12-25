@@ -98,7 +98,8 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
   const fresh = archivedGlobals(doc).entries.filter((a) => ageDays(a, now) <= (opts.days ?? DEFAULT_RETENTION_DAYS));
   for (const r of globals) {
     const access = writes.includes(r) ? (reads.includes(r) ? 'readwrite' : 'write') : 'read';
-    const back = fresh.filter((a) => a.key === r.slice(5));
+    // The newest entry per list, as permissions restore does.
+    const back = [...new Map(fresh.filter((a) => a.key === r.slice(5)).sort((a, b) => a.archivedAt.localeCompare(b.archivedAt)).map((a) => [a.from, a])).values()];
     if (back.length) {
       for (const a of back) { putBack(doc, a); restored.push({ resource: r, access: a.access, archivedAt: a.archivedAt }); }
       doc.globals.archived = doc.globals.archived.filter((x: any) => !(x && x.key === r.slice(5)));

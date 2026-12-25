@@ -489,7 +489,7 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
     const unusedApprovals = [...new Set([...(mf.approved?.read ?? []), ...writeOk])].filter((p) => !all.some((x) => matchResource(p, x))).sort();
     // Not seen isn't gone: a hint, never a failure. The host's own globals are its own, not requests to archive.
     const seenGlobals = all.filter((x) => x.startsWith('win::')).map((x) => x.slice(5));
-    const unusedGlobals = mf.role === 'host' ? [] : [...new Set(declaredGlobals(mf).map((g) => g.key))].filter((k) => !seenGlobals.some((x) => matchResource(k, x))).sort();
+    const unusedGlobals = mf.role === 'host' || (mf.mfe === 'host' && mf.role !== 'remote') ? [] : [...new Set(declaredGlobals(mf).map((g) => g.key))].filter((k) => !seenGlobals.some((x) => matchResource(k, x))).sort();
     out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unusedGlobals, rejected, ok: !undeclaredReads.length && !undeclaredWrites.length });
   }
   return { cliSchemaVersion: V, kind: 'manifest-check', scope: scopeOf(store), manifests: out, ok: out.every((m) => m.ok) };

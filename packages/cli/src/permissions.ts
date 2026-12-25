@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { rejectUnjustified } from './fleet.js';
-import { manifestRequests, validateManifest, CLI_SCHEMA_VERSION, type ArchivedGlobal, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
+import { manifestRequests, matchResource, validateManifest, CLI_SCHEMA_VERSION, type ArchivedGlobal, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
 
 /**
  * Idea 6a: the lifecycle of an MFE's window globals after the host approved them. The MFE owns its manifest, so
@@ -125,7 +125,10 @@ export function droppedGlobals(raw: unknown, base: unknown): DeclaredGlobal[] {
 export function dormantGrants(policy: HostPolicy, raw: unknown, mfe: string): Array<{ key: string; access: Access; repoRef: string | null }> {
   const m = validateManifest(effective(raw), () => undefined);
   // Same reading as the runtime: each granted access counts only while the manifest declares that access.
-  const declares = (res: string, access: Access) => !!m && (access === 'read' ? manifestRequests(m, res, 'read') : access === 'write' ? manifestRequests(m, res, 'write') : manifestRequests(m, res, 'read') && manifestRequests(m, res, 'write'));
+  const one = (res: string, mode: 'read' | 'write') => !!m && (manifestRequests(m, res, mode)
+    // A pattern grant still counts while the manifest declares any key it covers for that access.
+    || declaredGlobals(m).some((g) => (mode === 'read' || g.access !== 'read') && matchResource(res.slice(5), g.key)));
+  const declares = (res: string, access: Access) => (access === 'readwrite' ? one(res, 'read') && one(res, 'write') : one(res, access));
   return (Array.isArray(policy.grants) ? policy.grants : [])
     .filter((g) => g && g.mfe === mfe && g.state === 'approved' && typeof g.resource === 'string' && g.resource.startsWith('win::'))
     .filter((g) => !declares(g.resource, g.access))
