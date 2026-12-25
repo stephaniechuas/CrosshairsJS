@@ -129,7 +129,7 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
     const files = await jsFiles(o.dist);
-    let stamped = false; let fnMeta = false; let pv: string | null = null; let sv: number | null = null;
+    let stamped = false; let fnMeta = false; let pv: string | null = null; let sv: number | null = null; let fedName: string | null = null;
     for (const f of files) {
       let t = ''; try { t = await readFile(f, 'utf8'); } catch { continue; }
       if (t.includes('crosshairs.fnMeta')) fnMeta = true;
@@ -137,8 +137,12 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
       const id = mfe ? mfe.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : `[^"']+`;
       const m = new RegExp(`\\{${k('mfe')}${q}${id}${q},${k('ownerTeam')}${q}[^"']*${q},${k('buildId')}${q}[^"']*${q}(?:,${k('sv')}(\\d+),${k('pv')}${q}([^"']+)${q})?\\}`).exec(t);
       if (m) { stamped = true; if (m[1]) sv = Number(m[1]); if (m[2]) pv = m[2]; }
+      // The bundle's Module Federation name, which the build plugin puts in its stamp next to mfe.
+      const fm = new RegExp(`${k('mfe')}${q}${id}${q}[^{}]*?${k('federationName')}${q}([A-Za-z0-9@/._-]{1,80})${q}`).exec(t);
+      if (fm && !fedName) fedName = fm[1];
     }
     add('stamps in build output', stamped && fnMeta, stamped ? `stamp format ${sv ?? 0}${pv ? `, plugin ${pv}` : ' (pre-0.5.0 plugin)'} in ${o.dist}` : `no stamps for ${mfe ?? 'this MFE'} in ${files.length} JS file(s) under ${o.dist}: build with ENABLE_CROSSHAIRS=true and pluginCrosshairs()`);
+    if (fedName && mfe && fedName !== mfe) checks.push({ check: 'federation name', ok: true, required: false, info: true, detail: `federation name ${fedName} maps to MFE ${mfe}; the runtime links them by itself, so no mfeNames entry is needed` });
     if (stamped) add('plugin up to date', pv != null && pv.split('.').slice(0, 2).join('.') === o.runtimeVersion.split('.').slice(0, 2).join('.'), pv ? `plugin ${pv}, runtime ${o.runtimeVersion}` : 'stamps have no plugin version (stamp format 0): upgrade @crosshairsjs/build-plugin', false);
     let emitted = false; try { await stat(join(o.dist, 'crosshairs.manifest.json')); emitted = true; } catch { /* none */ }
     add('manifest emitted with the bundle', emitted, emitted ? 'crosshairs.manifest.json is in the build output' : 'crosshairs.manifest.json is not next to the bundle, so the host cannot fetch it', false);
