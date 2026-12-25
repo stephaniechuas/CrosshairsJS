@@ -2547,6 +2547,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "cleared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -2557,6 +2563,7 @@
         "added",
         "skipped",
         "rejected",
+        "cleared",
         "truncatedSessions",
         "ok"
       ]

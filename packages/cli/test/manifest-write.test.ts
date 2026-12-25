@@ -8,6 +8,7 @@ import { validateArtifact } from '../../dev-middleware/src/index.js';
 import { manifestWrite, fmtManifestWrite, ManifestWriteError } from '../src/manifest-write.js';
 import { findManifestFiles } from '../src/explain.js';
 import { manifestCheck, rejectUnjustified } from '../src/fleet.js';
+import { fmtManifestCheck } from '../src/format.js';
 import { rejectUnjustified as buildReject, builtManifest, resolveIdentity } from '../../build-plugin/src/identity.js';
 import { printIdentity } from '../../build-plugin/src/identity.js';
 import { doctor } from '../src/onboarding.js';
@@ -108,7 +109,9 @@ describe('feat-0211 manifest --check --write', () => {
   it('feat-0211:order a read that becomes a write gets an empty reason again, and CRLF line endings are kept', async () => {
     const d = folder(JSON.stringify({ ...CART, approved: { ...CART.approved, read: ['storage::local::theme'], reasons: { 'storage::local::theme': 'shows the theme' } } }, null, 2).replace(/\n/g, '\r\n') + '\r\n');
     const r = await write(d, store([ev('cart', 'write', 'storage::local::theme')]));
-    expect(r).toMatchObject({ added: [{ resource: 'storage::local::theme', entry: 'approved.write' }], rejected: ['storage::local::theme'] });
+    expect(r).toMatchObject({ added: [{ resource: 'storage::local::theme', entry: 'approved.write' }], rejected: ['storage::local::theme'], cleared: ['storage::local::theme'] });
+    expect(fmtManifestWrite(r)).toContain('Reason emptied, because the key now covers a new access too');
+    expect(validateArtifact('cli', r)).toEqual({ ok: true, errors: [] });
     expect(JSON.parse(file(d)).approved.reasons).toEqual({ 'storage::local::theme': '' });
     expect(file(d).split('\n').every((l, i, a) => i === a.length - 1 || l.endsWith('\r'))).toBe(true);
   });
@@ -146,6 +149,8 @@ describe('feat-0212 the build rejects a request with no reason', () => {
     const s = store([ev('cart', 'write', 'storage::local::cart:total'), ev('cart', 'read', 'win::__THEME__')]);
     const c = manifestCheck(s, [withEmpty as any]).manifests[0];
     expect(c).toMatchObject({ undeclaredWrites: ['storage::local::cart:total'], undeclaredReads: ['win::__THEME__'], rejected: ['storage::local::cart:total', 'win::__THEME__'], ok: false });
+    // The text shows a rejected entry once, as rejected, not as an entry to add.
+    expect(fmtManifestCheck(manifestCheck(s, [withEmpty as any]))).not.toContain('undeclared write: storage::local::cart:total');
     const dr = await doctor({ manifestsDir: join(folder(withEmpty), 'm0'), runtimeVersion: '0.5.0' });
     expect(dr.ok).toBe(true);
     expect(dr.checks.find((x) => x.check === 'requests rejected')).toMatchObject({ ok: true, info: true, detail: expect.stringContaining('storage::local::cart:total, win::__THEME__, reason: no justification') });

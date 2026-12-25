@@ -135,8 +135,9 @@ export function fmtManifestCheck(r: ManifestCheckResult): string {
   const L = [`Manifest check · ${r.ok ? 'OK' : 'MISMATCH'} · ${scopeLine(r.scope)}`];
   for (const m of r.manifests) {
     L.push('', `${m.mfe} (${m.ownerTeam}): ${m.ok ? 'matches' : 'does not match'} · observed ${m.observed.reads} read(s), ${m.observed.writes} write(s)`);
-    for (const x of m.undeclaredWrites) L.push(`  undeclared write: ${x}  -> add to approved.write or stop writing ${describeResource(x)}`);
-    for (const x of m.undeclaredReads) L.push(`  undeclared read:  ${x}  -> add to approved.read`);
+    const waiting = new Set(m.rejected);
+    for (const x of m.undeclaredWrites.filter((r) => !waiting.has(r))) L.push(`  undeclared write: ${x}  -> add to approved.write or stop writing ${describeResource(x)}`);
+    for (const x of m.undeclaredReads.filter((r) => !waiting.has(r))) L.push(`  undeclared read:  ${x}  -> add to approved.read`);
     for (const x of m.rejected) L.push(`  rejected:         ${x}, reason: no justification  -> write why in ${x.startsWith('win::') ? 'the reason of its globals.requestedPermissions entry' : 'its approved.reasons entry'}`);
     for (const x of m.unusedApprovals) L.push(`  not observed:     ${x} (approved but unused in these artifacts)`);
   }
