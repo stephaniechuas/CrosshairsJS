@@ -37,6 +37,11 @@ describe('fix-0004 the noop CrosshairsErrorHandler', () => {
     }
   });
 
+  it('fix-0004:integration the noop entry exports every name the real entry exports, so the alias never breaks a build', () => {
+    expect(Object.keys(real).filter((k) => !(k in noop))).toEqual([]);
+    expect(noop.createAngularAdapter().resolveFromDom?.(document.body)).toBeNull();
+  });
+
   it('fix-0004:integration it is still an Angular ErrorHandler, and the noop provideCrosshairs adds no provider', () => {
     expect(new noop.CrosshairsErrorHandler('m')).toBeInstanceOf(ErrorHandler);
     expect(noop.provideCrosshairs({ mfe: 'm' })).toEqual([]);

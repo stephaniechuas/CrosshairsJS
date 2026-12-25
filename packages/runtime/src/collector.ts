@@ -635,9 +635,12 @@ export class Crosshairs {
     let drained = false;
     try {
       this.lifecycle('logout', null, { note: 'pre-auth-clear drain' });
-      const wait = Math.max(0, Math.min(5000, opts.maxWaitMs ?? 1500));
-      // drained: every batch reached every enabled sink in time. A refused batch, no sink, or a timeout is false.
-      drained = await Promise.race([this.flush('logout'), new Promise<boolean>((r) => this.n.setTimeout(() => r(false), wait))]);
+      const wait = Number.isFinite(opts.maxWaitMs) ? Math.max(0, Math.min(5000, opts.maxWaitMs as number)) : 1500;
+      // drained: every batch reached every enabled sink in time. A refused or dropped batch, a kill, no sink, or a timeout is false.
+      let timer: unknown = null;
+      try {
+        drained = await Promise.race([this.flush('logout'), new Promise<boolean>((r) => { timer = this.n.setTimeout(() => r(false), wait); })]);
+      } finally { if (timer != null) try { this.n.clearTimeout(timer as any); } catch { /* ignore */ } }
       this.healthEnd = this.health('end');
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }
@@ -2903,9 +2906,11 @@ export class Crosshairs {
       const queued = this.transport.enqueue('flush', snap, { id: `${snap.envelope.sessionId}:${snap.envelope.instance.instanceId}:${snap.seq}`, seq: snap.seq, eventCount: snap.trail.length });
       if (this.incident && reason === 'manual') this.transport.enqueue('incident', this.incident, { id: this.incident.incidentId, seq: this.seq, eventCount: this.incident.trail.length });
       if (!queued) return false;
-      const before = this.transport.sinks.reduce((n, x) => n + x.undelivered, 0);
+      // Delivered means: nothing new undelivered, nothing pushed out of the queue, and no kill while it settled.
+      const lost = () => this.transport.sinks.reduce((n, x) => n + x.undelivered, 0) + this.transport.queueOverflow;
+      const before = lost();
       const settled = await this.transport.settle(5000);
-      return settled && this.transport.sinks.reduce((n, x) => n + x.undelivered, 0) === before;
+      return settled && this.active && lost() === before;
     } catch { return false; }
   }
 

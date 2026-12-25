@@ -59,4 +59,40 @@ describe('fix-0401 logout() drained', () => {
     expect(r.drained).toBe(false);
     expect(cx.status().sinks[0]).toMatchObject({ sent: 0, failures: 1 });
   });
+
+  it('fix-0401:fallback a kill while a batch waits to be retried gives drained false', async () => {
+    const cx = start(vi.fn(async () => new Response('{}', { status: 500 })));
+    const p = cx.logout({ maxWaitMs: 3000 });
+    await new Promise((r) => setTimeout(r, 50));
+    cx.kill('remote');
+    expect((await p).drained).toBe(false);
+  });
+
+  it('fix-0401:order a logout batch pushed out of a full queue gives drained false', async () => {
+    const pending: Array<() => void> = [];
+    const cx = start(vi.fn(() => new Promise((r) => pending.push(() => r(new Response('{}', { status: 200 }))))));
+    void cx.flush(); void cx.flush();
+    const p = cx.logout({ maxWaitMs: 3000 });
+    for (let i = 0; i < 8; i++) void cx.flush('route');
+    const pump = setInterval(() => pending.splice(0).forEach((f) => f()), 5);
+    try {
+      const t0 = Date.now();
+      const r = await p;
+      expect(Date.now() - t0).toBeLessThan(2500); // it ended on delivery, not on the wait
+      expect(r.drained).toBe(false);
+    } finally { clearInterval(pump); }
+  });
+
+  it('fix-0401:input maxWaitMs NaN falls back to the default wait, and the wait timer is cleared once logout ends', async () => {
+    const handles: unknown[] = []; const cleared: unknown[] = [];
+    const st = W.setTimeout, ct = W.clearTimeout;
+    W.setTimeout = (fn: any, ms: number, ...a: any[]) => { const h = st(fn, ms, ...a); if (ms === 1500) handles.push(h); return h; };
+    W.clearTimeout = (h: any) => { cleared.push(h); return ct(h); };
+    try {
+      const cx = start(sink(200));
+      expect((await cx.logout({ maxWaitMs: Number.NaN })).drained).toBe(true);
+      expect(handles).toHaveLength(1);
+      expect(cleared).toContain(handles[0]);
+    } finally { W.setTimeout = st; W.clearTimeout = ct; }
+  });
 });
