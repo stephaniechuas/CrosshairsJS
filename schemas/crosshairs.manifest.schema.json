@@ -65,7 +65,7 @@
         "reasons": {
           "type": "object",
           "description": "Why the MFE needs each approved.read or approved.write entry, keyed by the entry. crosshairs manifest --write adds an empty reason for each entry it writes; doctor and manifest --check fail until the team fills it in.",
-          "maxProperties": 500,
+          "maxProperties": 1000,
           "additionalProperties": {
             "type": "string",
             "maxLength": 500

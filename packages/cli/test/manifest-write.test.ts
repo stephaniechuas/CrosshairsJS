@@ -73,6 +73,16 @@ describe('feat-0211 manifest --check --write', () => {
     expect(JSON.parse(file(d)).approved.write).toEqual(['storage::local::cart:items']);
   });
 
+  it('feat-0211:input feat-0204:happy a host manifest from init --host, or an older one with watchGlobals and no role, is refused; so is one the runtime reads with errors', async () => {
+    const hd = mkdtempSync(join(tmpdir(), 'cx-mw-host-'));
+    expect(await main(['init', '--mfe', 'shell', '--team', 'team-shell', '--host', '--manifests', hd], { out: () => undefined, err: () => undefined })).toBe(0);
+    expect(JSON.parse(readFileSync(join(hd, 'crosshairs.manifest.json'), 'utf8')).role).toBe('host');
+    await expect(manifestWrite(store([ev('shell', 'write', 'storage::local::x')]), await findManifestFiles(hd), 'shell', hd)).rejects.toThrow(/host's manifest/);
+    await expect(write(folder({ ...CART, watchGlobals: [] }), store(trail))).rejects.toThrow(/host's manifest/);
+    expect((await write(folder({ ...CART, role: 'remote', watchGlobals: [] }), store(trail))).added.length).toBe(4);
+    await expect(write(folder({ ...CART, approved: { read: 'storage::local::x' } }), store(trail))).rejects.toThrow(/not a valid manifest \(cart: approved.read is not an array\)/);
+  });
+
   it('feat-0211:order a second run gives no diff, keeps reasons the team wrote, and key order, indent and existing entries stay as they were', async () => {
     const tabbed = JSON.stringify({ ...CART, globals: { requestedPermissions: [{ key: '__OLD__', access: 'read', reason: 'legacy' }] } }, null, '\t');
     const d = folder(tabbed);
@@ -86,6 +96,14 @@ describe('feat-0211 manifest --check --write', () => {
     const r = await write(d, store(trail));
     expect(r).toMatchObject({ added: [], unjustified: [], ok: true });
     expect(file(d)).toBe(filled);
+  });
+
+  it('feat-0211:order a read that becomes a write gets an empty reason again, and CRLF line endings are kept', async () => {
+    const d = folder(JSON.stringify({ ...CART, approved: { ...CART.approved, read: ['storage::local::theme'], reasons: { 'storage::local::theme': 'shows the theme' } } }, null, 2).replace(/\n/g, '\r\n') + '\r\n');
+    const r = await write(d, store([ev('cart', 'write', 'storage::local::theme')]));
+    expect(r).toMatchObject({ added: [{ resource: 'storage::local::theme', entry: 'approved.write' }], unjustified: ['storage::local::theme'], ok: false });
+    expect(JSON.parse(file(d)).approved.reasons).toEqual({ 'storage::local::theme': '' });
+    expect(file(d).split('\n').every((l, i, a) => i === a.length - 1 || l.endsWith('\r'))).toBe(true);
   });
 
   it('feat-0211:integration skips a write another MFE declares or that has a red or clobber finding (P3c), unless multiWriter allows it; output fits the CLI schema', async () => {

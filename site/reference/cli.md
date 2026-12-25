@@ -37,7 +37,7 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 
 | Command | Output |
 |---|---|
-| `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
+| `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. With `--host`, the manifest has `role: "host"`. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
 | `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. |
 | `check --mfe M [--ignore file] [--no-ignore] [--strict]` | What `M` has to fix (its own findings and manifest drift), cross-team red and amber, findings that need triage, approvals and health. Exit 4 only for `M`'s own yellow or red findings or drift. Reads `./crosshairs.ignore.json` unless `--ignore` names another file. |
 | `dashboard --mfe M [--out file.html] [--ignore file]` | The same as a static page, `dashboard-M.html`, with check boxes and **Ignore selected**, which copies an `ignore add` command. |

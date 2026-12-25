@@ -32,8 +32,10 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
   const { file } = own[0];
   const text = await readFile(file, 'utf8');
   const doc = JSON.parse(text) as Record<string, any>;
-  if (!validateManifest(doc, () => undefined)) throw new ManifestWriteError(`${relative(cwd, file)} is not a valid manifest; run crosshairs doctor --mfe ${mfe}.`, 'usage');
-  if (doc.role === 'host' || mfe === 'host') throw new ManifestWriteError(`${mfe} is the host. --write only edits a remote's manifest; the host approves access in its own policy.`, 'usage');
+  const errors: string[] = [];
+  if (!validateManifest(doc, (e) => errors.push(e)) || errors.length) throw new ManifestWriteError(`${relative(cwd, file)} is not a valid manifest (${errors.join('; ') || 'no mfe or ownerTeam'}); run crosshairs doctor --mfe ${mfe}.`, 'usage');
+  // init --host writes role "host"; a host manifest from before that has watchGlobals and no role.
+  if (doc.role === 'host' || mfe === 'host' || (doc.role !== 'remote' && Array.isArray(doc.watchGlobals))) throw new ManifestWriteError(`${mfe} looks like the host's manifest (role "host", or watchGlobals with no role). --write only edits a remote's manifest; the host approves access in its own policy. If ${mfe} is a remote, add "role": "remote".`, 'usage');
 
   const check = manifestCheck(store, [doc as CrosshairsManifest], mfe).manifests[0];
   const others = files.filter((f) => f.raw.mfe !== mfe).map((f) => validateManifest(f.raw, () => undefined)).filter((m): m is CrosshairsManifest => !!m);
@@ -69,8 +71,9 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
       approvedOf(k).push(r); added.push({ resource: r, entry: `approved.${k}`, access: k });
     }
   }
-  // Reasons go after read and write, so a new approved block reads in that order.
-  for (const r of added.map((a) => a.resource).sort()) if (!(r in reasons())) reasons()[r] = '';
+  // Reasons go after read and write, so a new approved block reads in that order. Every entry added here gets an
+  // empty reason, even one that had a reason for a read: a new write needs the team's word on the write.
+  for (const r of added.map((a) => a.resource).sort()) reasons()[r] = '';
   // Window globals: a request in globals.requestedPermissions, never an approval.
   const globals = [...new Set([...writes, ...reads].filter((r) => r.startsWith('win::')))].sort();
   for (const r of globals) {
@@ -83,7 +86,8 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
 
   if (added.length) {
     const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-    await writeFile(file, JSON.stringify(doc, null, indent) + (text.endsWith('\n') ? '\n' : ''));
+    const eol = text.includes('\r\n') ? '\r\n' : '\n';
+    await writeFile(file, (JSON.stringify(doc, null, indent) + (text.endsWith('\n') ? '\n' : '')).replace(/\n/g, eol));
   }
   const unjustified = unjustifiedRequests(doc);
   const truncatedSessions = store.sessions.filter((l) => !!(l.snap as any).trailTruncated).length;

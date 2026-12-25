@@ -19,7 +19,7 @@ export function manifestTemplate(mfe: string, team: string, host = false, reposi
       read: [`storage::local::${ns}:*`, `storage::session::${ns}:*`],
       write: [`storage::local::${ns}:*`, `storage::session::${ns}:*`, `css-var::--${ns}-*`, `cache::${ns}-*::*`],
     },
-    ...(host ? { watchGlobals: [] as string[] } : {}),
+    ...(host ? { role: 'host' as const, watchGlobals: [] as string[] } : {}),
     css: { scopePrefix: `.${ns}-` },
     multiWriter: [],
   };
