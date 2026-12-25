@@ -38,7 +38,7 @@ describe('feat-0307 runtime: a grant counts only while the manifest declares it'
     expect(vs.find((v) => v.rule === 'undeclared-read' && v.resource === 'win::__CART_TOTAL__')).toBeTruthy();
     expect(vs.some((v) => v.rule === 'dormant-grant')).toBe(false);
   });
-  it('feat-0307:input a pattern grant is dormant only for keys the manifest doesn\'t declare; requireDeclaration must be true, not truthy', () => {
+  it('feat-0307:input a pattern grant is dormant only for keys the manifest doesn’t declare; requireDeclaration must be true, not truthy', () => {
     const vs = run({ writes: ['__app_x'] }, { requireDeclaration: 'yes', grants: [grant('win::__app_*')] }, (w) => { w('__app_x'); w('__app_y'); });
     expect(vs.filter((v) => v.rule === 'dormant-grant').map((v) => v.resource)).toEqual(['win::__app_y']);
     expect(vs.some((v) => v.rule === 'undeclared-write')).toBe(false);

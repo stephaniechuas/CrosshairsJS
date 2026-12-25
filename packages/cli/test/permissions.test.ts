@@ -114,7 +114,7 @@ describe('feat-0215 the retention window in CI', () => {
     expect((await doctor({ manifestsDir: d, runtimeVersion: '0.5.0', now: day('2026-12-25'), hostPolicy: { archiveRetentionDays: 14 } })).ok).toBe(false);
     expect(retention(archivedOn('2026-12-01'), day('2026-12-25'), 90).expired).toEqual([]);
   });
-  it('feat-0215:input an archivedAt that isn\'t a real YYYY-MM-DD date fails doctor and blocks archive and restore', async () => {
+  it('feat-0215:input an archivedAt that isn’t a real YYYY-MM-DD date fails doctor and blocks archive and restore', async () => {
     for (const at of ['2026-02-30', '25/12/2026', 20261225, null]) {
       const d = dir(archivedOn(at as any));
       const r = await doctor({ manifestsDir: d, runtimeVersion: '0.5.0' });
@@ -123,7 +123,7 @@ describe('feat-0215 the retention window in CI', () => {
     }
     expect(archivedGlobals({ globals: { archived: 'x' } }).errors).toEqual(['globals.archived must be a list']);
   });
-  it('feat-0215:order a revert on day 91 can\'t restore the approval: restore is refused and manifest --write asks again; within the window --write restores it', async () => {
+  it('feat-0215:order a revert on day 91 can’t restore the approval: restore is refused and manifest --write asks again; within the window --write restores it', async () => {
     const d = dir(archivedOn('2026-01-01'));
     await expect(perm(d, 'restore', '__OLD__', { now: day('2026-04-02') })).rejects.toThrow(/more than 90 days ago.*request it again/);
     const s = store([ev('write', '__OLD__')]);
@@ -155,21 +155,21 @@ describe('feat-0213 doctor lists globals dropped since the base branch', () => {
     expect(check(r, 'globals dropped since base')!.detail).toContain('npx crosshairs permissions archive __CART_COUNT__ --mfe cart');
     expect(r.ok).toBe(true);
   });
-  it('feat-0213:fallback outside a git work tree there is no line; a base that can\'t be read gives an info note', async () => {
+  it('feat-0213:fallback outside a git work tree there is no line; a base that can’t be read gives an info note', async () => {
     const plain = await doctor({ manifestsDir: dir(), runtimeVersion: '0.5.0', base: 'main' });
     expect(check(plain, 'globals dropped since base')).toBeUndefined();
     const r = await doctor({ manifestsDir: repo(CART), runtimeVersion: '0.5.0', base: 'origin/release' });
     expect(check(r, 'globals dropped since base')).toMatchObject({ ok: true, info: true });
     expect(check(r, 'globals dropped since base')!.detail).toMatch(/couldn't read origin\/release/);
   });
-  it('feat-0213:input a base that isn\'t a ref name is a note, never passed to git as an option; a base manifest that isn\'t JSON is a note', async () => {
+  it('feat-0213:input a base that isn’t a ref name is a note, never passed to git as an option; a base manifest that isn’t JSON is a note', async () => {
     const d = repo(CART);
     for (const b of ['--output=/tmp/x', 'main:crosshairs.manifest.json']) expect(check(await doctor({ manifestsDir: d, runtimeVersion: '0.5.0', base: b }), 'globals dropped since base')!.detail).toContain('is not a branch or commit name');
     writeFileSync(join(d, 'crosshairs.manifest.json'), '{nope'); git(d, 'commit', '-qam', 'broken');
     writeFileSync(join(d, 'crosshairs.manifest.json'), JSON.stringify(CART));
     expect(check(await doctor({ manifestsDir: d, runtimeVersion: '0.5.0', base: 'main' }), 'globals dropped since base')!.detail).toContain('is not valid JSON');
   });
-  it('feat-0213:order once archived the global isn\'t listed again; a manifest new on this branch has nothing dropped; an invalid manifest skips the check', async () => {
+  it('feat-0213:order once archived the global isn’t listed again; a manifest new on this branch has nothing dropped; an invalid manifest skips the check', async () => {
     const d = repo({ ...CART, globals: { ...CART.globals, writes: [] } });
     await perm(d, 'archive', '__CART_COUNT__', { base: 'main' });
     expect(check(await doctor({ manifestsDir: d, runtimeVersion: '0.5.0', base: 'main' }), 'globals dropped since base')).toBeUndefined();
@@ -223,7 +223,7 @@ describe('feat-0308 --host-policy lists dormant host grants', () => {
     { mfe: 'other', resource: 'win::__GONE2__', access: 'read', state: 'approved', repoRef: SHA },
     { mfe: 'cart', resource: 'storage::local::x', access: 'read', state: 'approved', repoRef: SHA },
   ] };
-  it('feat-0308:happy doctor --host-policy lists this MFE\'s approved grants for globals its manifest doesn\'t declare, as info', async () => {
+  it('feat-0308:happy doctor --host-policy lists this MFE’s approved grants for globals its manifest doesn’t declare, as info', async () => {
     const r = await doctor({ manifestsDir: dir(), runtimeVersion: '0.5.0', hostPolicy: policy as any });
     expect(check(r, 'dormant host grants')).toMatchObject({ ok: true, info: true });
     expect(check(r, 'dormant host grants')!.detail).toContain(`__GONE__ (read, ${SHA})`);
@@ -232,7 +232,7 @@ describe('feat-0308 --host-policy lists dormant host grants', () => {
   it('feat-0308:fallback without --host-policy doctor checks the repo only', async () => {
     expect(check(await doctor({ manifestsDir: dir(), runtimeVersion: '0.5.0' }), 'dormant host grants')).toBeUndefined();
   });
-  it('feat-0308:input a host policy file that isn\'t JSON or isn\'t an object exits 2; a missing file exits 1', async () => {
+  it('feat-0308:input a host policy file that isn’t JSON or isn’t an object exits 2; a missing file exits 1', async () => {
     const d = dir();
     writeFileSync(join(d, 'bad.json'), '{'); writeFileSync(join(d, 'arr.json'), '[]');
     expect((await cli(['doctor', '--manifests', d, '--host-policy', join(d, 'bad.json')])).code).toBe(2);
