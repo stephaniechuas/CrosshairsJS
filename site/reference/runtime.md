@@ -24,7 +24,7 @@
 | `killSwitch` | off | `{ disabled, url, timeoutMs, pollMs }`. See [kill switch](#kill-switch). |
 | `console` | on in dev, off in SIT and UAT | Session health and one warning per new fingerprint, under the `[crosshairs]` prefix. |
 | `journeyId` | `window.__CROSSHAIRS_JOURNEY__`, then `?crosshairs-journey=`, then `auto-<sessionId>` | Groups the sessions of one user journey. |
-| `correlation` | none | Up to 8 string keys copied into every envelope, such as a test run id. Sensitive keys are dropped. |
+| `correlation` | none | String keys copied into every envelope, such as a test run id. Each call takes its first 8 entries. Values that look like a credential or an email are scrubbed. |
 | `bridgeOrigins` | `[]` | Origins of frames that may send `crosshairs:v1` bridge messages. |
 | `teardownGraceMs` | `250` | Time after an unmount before late callbacks count as zombie writes. A manifest's `lifecycle.teardownGraceMs` wins. |
 | `coalesce` | `{ perSecond: 32 }` | Identical events beyond this rate in one second are folded. `0` turns folding off. |
