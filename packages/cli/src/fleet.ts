@@ -1,6 +1,7 @@
 import { matchResource, manifestRequests, validateManifest, CLI_SCHEMA_VERSION, type Snapshot, type Incident, type Violation, type TrailEvent, type CrosshairsManifest, type Envelope, type HealthReport } from '@crosshairsjs/runtime';
 import { scopeOf, type Store, type Scope, type LoadedSnapshot } from './store.js';
 import { describeResource } from './explain.js';
+import { declaredGlobals } from './permissions.js';
 
 /**
  * Fleet / aggregate queries. Every function is a pure projection of the versioned artifacts in a Store, so the
@@ -456,6 +457,8 @@ export interface ManifestCheckResult {
   manifests: Array<{
     mfe: string; ownerTeam: string; observed: { reads: number; writes: number };
     undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[];
+    /** Window globals the manifest declares that no session touched: archive them if the MFE no longer needs them. */
+    unusedGlobals: string[];
     /** Requests that `manifest --write` added and the team has not given a reason for yet. */
     unjustified: string[]; ok: boolean;
   }>;
@@ -483,8 +486,11 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
     const undeclaredWrites = w.filter((x) => !manifestRequests(mf, x, 'write'));
     const all = [...r, ...w];
     const unusedApprovals = [...new Set([...(mf.approved?.read ?? []), ...writeOk])].filter((p) => !all.some((x) => matchResource(p, x))).sort();
+    // Not seen isn't gone: a hint, never a failure.
+    const seenGlobals = all.filter((x) => x.startsWith('win::')).map((x) => x.slice(5));
+    const unusedGlobals = [...new Set(declaredGlobals(mf).map((g) => g.key))].filter((k) => !seenGlobals.some((x) => matchResource(k, x))).sort();
     const unjustified = unjustifiedRequests(raw);
-    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unjustified, ok: !undeclaredReads.length && !undeclaredWrites.length && !unjustified.length });
+    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unusedGlobals, unjustified, ok: !undeclaredReads.length && !undeclaredWrites.length && !unjustified.length });
   }
   return { cliSchemaVersion: V, kind: 'manifest-check', scope: scopeOf(store), manifests: out, ok: out.every((m) => m.ok) };
 }

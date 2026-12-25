@@ -251,6 +251,7 @@ const dr = [...V.drift.undeclaredReads.map((r) => ['undeclared read', r]), ...V.
 $('drift').append(V.drift.manifest === 'missing' ? el('p', { class: 'yellow' }, 'No crosshairs.manifest.json for this MFE, so drift is unknown. Pass --manifests.')
   : dr.length ? table(['Drift', 'Resource'], dr.map(([k, r]) => el('tr', {}, el('td', { class: 'red' }, k), el('td', {}, code(r))))) : el('p', { class: 'muted' }, 'The manifest matches what this MFE did.'));
 if (V.drift.unusedApprovals.length) $('drift').append(el('p', { class: 'muted' }, 'Approved but not seen: ', ...V.drift.unusedApprovals.map(code)));
+if (V.drift.unusedGlobals?.length) $('drift').append(el('p', { class: 'yellow' }, 'Declared globals not seen (archive them if no longer needed): ', ...V.drift.unusedGlobals.map((k) => code('npx crosshairs permissions archive ' + k + ' --mfe ' + V.mfe))));
 $('cross').append(rows(V.crossTeam, true));
 $('triage').append(rows(V.needsTriage, true));
 $('approvals').append(V.approvals.length ? table(['Global', 'Approval state', 'Host decision'], V.approvals.map((a) => el('tr', {}, el('td', {}, code(a.resource)), el('td', {}, a.approvalState), el('td', {}, a.hostDecision || '-')))) : el('p', { class: 'muted' }, 'No window-global findings for this MFE.'));

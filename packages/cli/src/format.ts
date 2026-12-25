@@ -139,6 +139,7 @@ export function fmtManifestCheck(r: ManifestCheckResult): string {
     for (const x of m.undeclaredReads) L.push(`  undeclared read:  ${x}  -> add to approved.read`);
     for (const x of m.unjustified) L.push(`  no reason:        ${x}  -> ${x.startsWith('win::') ? 'fill in the reason of its globals.requestedPermissions entry' : 'fill in its approved.reasons entry'}`);
     for (const x of m.unusedApprovals) L.push(`  not observed:     ${x} (approved but unused in these artifacts)`);
+    for (const x of m.unusedGlobals ?? []) L.push(`  not observed:     win::${x} (declared global unused in these artifacts; if ${m.mfe} no longer needs it: npx crosshairs permissions archive ${x} --mfe ${m.mfe})`);
   }
   if (!r.manifests.length) L.push('No manifests found (use --manifests <dir> or --mfe).');
   return L.join('\n');

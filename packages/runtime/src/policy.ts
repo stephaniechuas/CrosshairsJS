@@ -12,7 +12,7 @@ import type { CardTier, Env } from './types.js';
 export type PolicyMode = 'observe' | 'warn' | 'report';
 export type RuleId =
   | 'undeclared-read' | 'undeclared-write' | 'cross-mfe-clobber' | 'zombie-write' | 'css-var-collision' | 'css-class-collision'
-  | 'css-selector-bleed' | 'event-cycle' | 'event-depth-exceeded' | 'secret-write' | 'causal-chain' | 'unstamped-remote';
+  | 'css-selector-bleed' | 'event-cycle' | 'event-depth-exceeded' | 'secret-write' | 'causal-chain' | 'unstamped-remote' | 'dormant-grant';
 
 export interface RuleDefinition {
   id: RuleId;
@@ -43,6 +43,7 @@ export const RULE_CATALOG: readonly RuleDefinition[] = [
   R('event-depth-exceeded', 'yellow', 'CustomEvent chain deeper than the configured limit', 'warn', 'report'),
   R('secret-write', 'red', 'Writes a credential into shared storage or window', 'report', 'report'),
   R('causal-chain', 'red', 'A flagged cross-MFE write precedes (correlated) or caused (confirmed) a crash', 'report', 'report'),
+  R('dormant-grant', 'info', 'Uses a host grant for a window global its manifest no longer declares', 'observe', 'report'),
   R('unstamped-remote', 'yellow', 'Remote loaded without build-plugin stamps (compliance)', 'warn', 'report', 'platform'),
 ];
 

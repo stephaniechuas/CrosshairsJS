@@ -576,6 +576,7 @@
             "secret-write",
             "causal-chain",
             "unstamped-remote",
+            "dormant-grant",
             "retained-handle",
             "global-delete",
             "esm-singleton-bleed",

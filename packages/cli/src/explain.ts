@@ -218,6 +218,10 @@ function fixesFor(rule: string, x: {
       else add('primary', x.team, 'own-key', `Write to a key in ${x.mfe}'s approved namespace instead of ${res}.`);
       add('primary', x.team, 'declare', `Or, if ${x.mfe} must write ${res}, add "${x.resource}" to approved.write in its crosshairs.manifest.json and agree it with the team that owns it.`);
       break;
+    case 'dormant-grant':
+      add('primary', x.team, 'declare', `If ${x.mfe} still needs ${res}, declare it again: crosshairs permissions restore ${x.resource.slice(5)} --mfe ${x.mfe}, or add it to globals in its crosshairs.manifest.json.`);
+      add('primary', x.team, 'remove', `Otherwise remove the code that touches ${res}; the host can then drop the grant.`);
+      break;
     case 'undeclared-read':
       add('primary', x.team, 'declare', `Add "${x.resource}" to approved.read in ${x.mfe}'s crosshairs.manifest.json, so the dependency is visible.`);
       add('primary', x.team, 'contract', `Or read the value through a shared contract the owning team publishes, so a change to ${res} can't silently break ${x.mfe}.`);
@@ -418,6 +422,7 @@ function cardSummary(v: Violation, team: string | null): string {
   const change = v.before != null && v.after != null && !opaque(v.before) && !opaque(v.after) ? ` (${v.before} to ${v.after})` : v.after != null && !opaque(v.after) ? ` (now ${v.after})` : '';
   switch (v.rule) {
     case 'undeclared-read': return `${by} read ${res}, which its manifest doesn't declare.`;
+    case 'dormant-grant': return `${by} used its host grant for ${res}, which its manifest no longer declares.`;
     case 'undeclared-write': return `${by} wrote ${res}, outside the keys its manifest approves${change}.`;
     case 'cross-mfe-clobber': return `${by} overwrote ${v.subKey ? `"${v.subKey}" in ` : ''}${res}, last written by ${v.previousWriter ?? 'another MFE'}${change}.`;
     case 'zombie-write': return `${by} wrote ${res} after its component unmounted (epoch ${v.epoch ?? '?'}, active ${v.activeEpoch ?? 'none'}).`;
