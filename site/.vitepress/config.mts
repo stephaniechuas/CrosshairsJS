@@ -95,6 +95,8 @@ export default withMermaid(defineConfig({
 			{ text: 'Reference', items: [
 				{ text: 'Runtime', link: '/reference/runtime' },
 				{ text: 'Build plugin', link: '/reference/build-plugin' },
+				{ text: 'React adapter', link: '/reference/react-adapter' },
+				{ text: 'Angular adapter', link: '/reference/angular-adapter' },
 				{ text: 'Manifest', link: '/reference/manifest' },
 				{ text: 'Rules', link: '/reference/rules' },
 				{ text: 'Finding artifacts', link: '/reference/artifacts' },

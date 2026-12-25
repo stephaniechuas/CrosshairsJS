@@ -12,7 +12,8 @@
   },
   "sideEffects": false,
   "files": [
-    "dist"
+    "dist",
+    "REFERENCE.md"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('../../schemas','dist/schemas',{recursive:true})\""

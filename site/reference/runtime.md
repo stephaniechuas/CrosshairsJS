@@ -104,9 +104,36 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 |---|---|
 | `crosshairsGate(snapshot, options)` | A CI gate on one micro-frontend's own findings. Options: `mfe`, `failOn`, `allowFingerprints`, `allowRules`, `tolerate`, and `ignore`, the parsed JSON of a `crosshairs.ignore.json` (its scope must be `mfe`, or `fleet` when there is no `mfe`; an invalid file throws). Returns `{ ok, failures, findings, ignored }`, where `ignored` lists the findings an ignore entry allowed. |
 | `assertCrosshairsInvariants(snapshot, options)` | Throws when a snapshot breaks the invariants: schema version, envelope, fingerprints, health, and secrets. |
+| `checkCrosshairsInvariants(snapshot, options)` | The same checks without throwing. Returns `{ ok, failures }`. Options: `secrets`, the raw values that a test planted, which must not appear in the artifacts. `incident`, the incident the test expects. `tolerate`, the health conditions that the test causes on purpose: `droppedEvents`, `budgetExceeded`, and `degraded`. |
+| `getCrosshairs()` | The collector on the page, or `null`. A bundle with its own copy of the runtime gets the page-facing methods. |
 | `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
 | `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. It records each remote under the MFE id its bundle declared (the build plugin sends it with the remote's federation name), so a host needs no `mfeNames` map when it registers remotes under their federation names. Options: `mfeNames`, `manifestPaths`. `@crosshairsjs/runtime/federation-plugin` is the same plugin as a default export, for adding by path. |
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
+
+## Sessions and tabs
+
+| Id | Scope |
+|---|---|
+| `sessionId` | One tab. It is kept in `sessionStorage` under `crosshairs:session`, so a reload of the tab keeps it. `logout()` starts a new one. |
+| `instanceId` | One page load. |
+| `seq` | Counts up within one instance. `(sessionId, instanceId, seq)` orders and dedupes any two records. |
+
+Each tab is its own session. Two tabs that write the same `localStorage` key show as two sessions in `report` and the dashboard, not as one trail. An incident id carries part of its `sessionId`, for example `inc-0045-9f39686f`, so ids from different sessions never collide in a shared store.
+
+## Hooks
+
+The collector hooks these browser APIs:
+
+- Web Storage and Cache Storage.
+- Declared window globals, plus a checkpoint diff that finds undeclared ones.
+- CSS: custom properties, `insertRule`, `replaceSync`, `adoptedStyleSheets`, and open shadow roots.
+- `CustomEvent` dispatch.
+- Timers, microtasks, `requestAnimationFrame`, and `Promise.then`.
+- `postMessage` on `MessagePort`, `BroadcastChannel`, and `Worker`.
+- `history.pushState` and `history.replaceState`.
+- Module Federation container `init` and `get`.
+
+When a group of hooks throws 25 times, the collector restores the group and reports it as `tripped`.
 
 ## Limits
 

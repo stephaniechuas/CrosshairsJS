@@ -90,6 +90,17 @@ Every error that follows a Yellow write gets a Red record. Only a `confirmed` Re
 
 CrosshairsJS uses this rule because time order alone blames too much. A write 50 ms before a crash is suspicious, but a read of that write in the same chain of calls is evidence.
 
+## Explain fills templates
+
+`crosshairs explain` calls no model and sends nothing anywhere. Each sentence is a template that the CLI fills from the incident, `latest.json`, and the `crosshairs.manifest.json` files it finds. The same incident always gives the same answer, offline.
+
+- **What happened.** The sentence depends on `causalityStatus`. A `confirmed` answer names the write and says that the crashing MFE read it in the same chain of calls. A `correlated` answer says that the write came first but nobody read it, so it may be unrelated. An `unknown` answer blames nobody and lists the last events before the error.
+- **Shape change.** When the recorded values before and after the write are JSON, the answer says when the value at the overwritten subkey changed type, for example from an object to a string. It says nothing when the preview was truncated or the compared part was redacted.
+- **Fixes.** Each rule maps to fixed patterns, such as keeping the earlier shape, moving to the writer's own key, or scoping a selector. The diff lines show the recorded write and an alternative filled in from it. Explain never makes up a value that the artifacts don't hold.
+- **Lines.** A line number is where the wrapped function starts, as the build plugin stamped it, not the statement that ran.
+
+For a written code change, give `explain --json` to a model of your choice. [Give an agent the evidence](/guide/give-an-agent-the-evidence) shows how.
+
 ## Evidence quality is part of the answer
 
 Each session carries a health report. It lists which hooks are installed, chained through Zone.js, or tripped, how many events were dropped, and how much attribution is unknown and why.
