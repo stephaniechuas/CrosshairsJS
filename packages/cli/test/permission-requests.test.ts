@@ -314,9 +314,32 @@ describe('feat-0311 permissions approve and deny', () => {
     expect(a.replaced.map((g: any) => `${g.state} ${g.access}`)).toEqual(['approved readwrite']);
     expect(policyOf(d).grants!.filter((g) => g.resource === 'win::__PROMO__').map((g) => `${g.state} ${g.access}`)).toEqual(['approved write', 'denied write', 'approved read']);
     expect(reg().decision('cart', 'win::__PROMO__', 'write')).toBe('denied');
-    // Revoking the read of a readwrite approval leaves the write approval.
     const v = JSON.parse((await run(d, 'deny', '__CART_COUNT__', '--mfe', 'cart', '--access', 'write', '--json')).out);
     expect(v.grant.state).toBe('revoked');
+  });
+  it('feat-0311:order an approved write covers the read, as in the runtime: a read-only deny is refused, a write approval drops a read denial, a narrowed grant is named', async () => {
+    const d = fleet({ rw: { mfe: 'rw', ownerTeam: 't', globals: { reads: ['__K__'], writes: ['__K__'], requestedPermissions: [{ key: '__J__', access: 'readwrite', reason: 'j', repoRef: SHA }] } } });
+    const p = policyOf(d);
+    p.grants!.push({ mfe: 'rw', resource: 'win::__K__', access: 'readwrite', state: 'approved', repoRef: SHA }, { mfe: 'rw', resource: 'win::__J__', access: 'readwrite', state: 'denied' });
+    writeFileSync(join(d, 'host-policy.json'), JSON.stringify(p, null, 2));
+    const no = await run(d, 'deny', '__K__', '--mfe', 'rw', '--access', 'read');
+    expect(no.code).toBe(2); expect(no.err).toContain('Deny the write too');
+    // Denying only the write: the state names the touched row, and the text says what was kept.
+    const w = await run(d, 'deny', '__K__', '--mfe', 'rw', '--access', 'write', '--json');
+    expect(JSON.parse(w.out)).toMatchObject({ state: 'revoked', replaced: [{ state: 'approved', access: 'readwrite', keptAs: 'read' }] });
+    expect((await run(d, 'deny', '__K__', '--mfe', 'rw', '--access', 'write')).out).not.toContain('kept as');
+    // A write approval over a readwrite denial: the read denial goes too, so the CLI and the runtime agree.
+    const a = JSON.parse((await run(d, 'approve', '__J__', '--mfe', 'rw', '--access', 'write', '--json')).out);
+    expect(a.replaced).toEqual([{ mfe: 'rw', resource: 'win::__J__', access: 'readwrite', state: 'denied' }]);
+    expect(a.state).toBe('approved');
+    const reg = new HostPolicyRegistry(); reg.set(policyOf(d));
+    expect(reg.decision('rw', 'win::__J__', 'read')).toBeNull();
+    expect(stateOf(permissionRequests(await findManifestFiles(d), { policy: policyOf(d) }), 'rw', '__J__')).toEqual(['approved']);
+    // A read denial beside a write approval still lists as approved, because the runtime allows the read.
+    const q = policyOf(d); q.grants!.push({ mfe: 'rw', resource: 'win::__J__', access: 'read', state: 'denied' });
+    expect(stateOf(permissionRequests(await findManifestFiles(d), { policy: q }), 'rw', '__J__')).toEqual(['approved']);
+    const t = await run(d, 'approve', '__J__', '--mfe', 'rw', '--access', 'read');
+    expect(t.code).toBe(0);
   });
   it('feat-0311:input a policy file with a byte order mark is read and written back with it', async () => {
     const d = fleet();
