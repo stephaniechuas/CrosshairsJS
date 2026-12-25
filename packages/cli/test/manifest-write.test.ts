@@ -73,13 +73,14 @@ describe('feat-0211 manifest --check --write', () => {
     expect(JSON.parse(file(d)).approved.write).toEqual(['storage::local::cart:items']);
   });
 
-  it('feat-0211:input feat-0204:happy a host manifest from init --host, or an older one with watchGlobals and no role, is refused; so is one the runtime reads with errors', async () => {
+  it('feat-0211:input feat-0204:happy a host manifest from init --host, or an older one with an empty watchGlobals and no role, is refused; so is one the runtime reads with errors', async () => {
     const hd = mkdtempSync(join(tmpdir(), 'cx-mw-host-'));
     expect(await main(['init', '--mfe', 'shell', '--team', 'team-shell', '--host', '--manifests', hd], { out: () => undefined, err: () => undefined })).toBe(0);
     expect(JSON.parse(readFileSync(join(hd, 'crosshairs.manifest.json'), 'utf8')).role).toBe('host');
     await expect(manifestWrite(store([ev('shell', 'write', 'storage::local::x')]), await findManifestFiles(hd), 'shell', hd)).rejects.toThrow(/host's manifest/);
     await expect(write(folder({ ...CART, watchGlobals: [] }), store(trail))).rejects.toThrow(/host's manifest/);
     expect((await write(folder({ ...CART, role: 'remote', watchGlobals: [] }), store(trail))).added.length).toBe(4);
+    expect((await write(folder({ ...CART, watchGlobals: ['__CART_COUNT__'] }), store(trail))).added.length).toBe(4);
     await expect(write(folder({ ...CART, approved: { read: 'storage::local::x' } }), store(trail))).rejects.toThrow(/not a valid manifest \(cart: approved.read is not an array\)/);
   });
 

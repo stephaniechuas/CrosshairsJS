@@ -34,8 +34,8 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
   const doc = JSON.parse(text) as Record<string, any>;
   const errors: string[] = [];
   if (!validateManifest(doc, (e) => errors.push(e)) || errors.length) throw new ManifestWriteError(`${relative(cwd, file)} is not a valid manifest (${errors.join('; ') || 'no mfe or ownerTeam'}); run crosshairs doctor --mfe ${mfe}.`, 'usage');
-  // init --host writes role "host"; a host manifest from before that has watchGlobals and no role.
-  if (doc.role === 'host' || mfe === 'host' || (doc.role !== 'remote' && Array.isArray(doc.watchGlobals))) throw new ManifestWriteError(`${mfe} looks like the host's manifest (role "host", or watchGlobals with no role). --write only edits a remote's manifest; the host approves access in its own policy. If ${mfe} is a remote, add "role": "remote".`, 'usage');
+  // init --host writes role "host"; before that, it wrote an empty watchGlobals and no role.
+  if (doc.role === 'host' || mfe === 'host' || (doc.role !== 'remote' && Array.isArray(doc.watchGlobals) && !doc.watchGlobals.length)) throw new ManifestWriteError(`${mfe} looks like the host's manifest (role "host", or an empty watchGlobals with no role). --write only edits a remote's manifest; the host approves access in its own policy. If ${mfe} is a remote, add "role": "remote".`, 'usage');
 
   const check = manifestCheck(store, [doc as CrosshairsManifest], mfe).manifests[0];
   const others = files.filter((f) => f.raw.mfe !== mfe).map((f) => validateManifest(f.raw, () => undefined)).filter((m): m is CrosshairsManifest => !!m);
