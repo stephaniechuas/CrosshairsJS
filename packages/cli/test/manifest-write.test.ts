@@ -1,0 +1,158 @@
+// feat-0211: manifest --check --write --mfe M (opt-in). feat-0212: requests without a reason fail doctor and manifest --check.
+import { describe, it, expect } from 'vitest';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { manifestRequests, validateManifest } from '@crosshairsjs/runtime';
+import { validateArtifact } from '../../dev-middleware/src/index.js';
+import { manifestWrite, fmtManifestWrite, ManifestWriteError } from '../src/manifest-write.js';
+import { findManifestFiles } from '../src/explain.js';
+import { manifestCheck, unjustifiedRequests } from '../src/fleet.js';
+import { doctor } from '../src/onboarding.js';
+import { main } from '../src/index.js';
+import type { Store } from '../src/store.js';
+
+const ev = (mfe: string, op: 'read' | 'write', resource: string) => ({ kind: resource.startsWith('win::') ? 'win' : 'storage', op, mfe, resource });
+const store = (trail: unknown[], extra: { violations?: Record<string, unknown[]>; truncated?: boolean } = {}): Store => ({
+  dir: '', latest: null, currentSessionOnly: false, problems: [], incidents: [],
+  sessions: [{ file: 's.json', migratedFrom: null, snap: { trail, trailTruncated: !!extra.truncated, governanceViolationsByResource: extra.violations ?? {}, envelope: { sessionId: 's1', instance: { instanceId: 'i1' }, journeyId: 'j', seq: 1, startedAt: '2026-12-25T00:00:00Z' }, health: { latest: { degraded: false } } } }],
+} as unknown as Store);
+const CART = { mfe: 'cart', ownerTeam: 'team-cart', repository: 'acme/cart', approved: { read: ['storage::local::shared:*'], write: ['storage::local::cart:items'] } };
+/** Writes manifests into a temp folder (one subfolder each) and returns the folder. */
+const folder = (...ms: Array<Record<string, unknown> | string>) => {
+  const d = mkdtempSync(join(tmpdir(), 'cx-mw-'));
+  ms.forEach((m, i) => { mkdirSync(join(d, `m${i}`)); writeFileSync(join(d, `m${i}`, 'crosshairs.manifest.json'), typeof m === 'string' ? m : JSON.stringify(m, null, 2) + '\n'); });
+  return d;
+};
+const write = async (d: string, s: Store, mfe = 'cart') => manifestWrite(s, await findManifestFiles(d), mfe, d);
+const file = (d: string, i = 0) => readFileSync(join(d, `m${i}`, 'crosshairs.manifest.json'), 'utf8');
+const trail = [ev('cart', 'write', 'storage::local::cart:total'), ev('cart', 'read', 'storage::local::promo'), ev('cart', 'read', 'win::__THEME__'), ev('cart', 'write', 'win::__CART_COUNT__'), ev('cart', 'read', 'win::__CART_COUNT__'), ev('cart', 'write', 'storage::local::cart:items')];
+
+describe('feat-0211 manifest --check --write', () => {
+  it('feat-0211:happy adds undeclared reads and writes, globals as requests, each with an empty reason, and prints the diff', async () => {
+    const d = folder(CART);
+    const r = await write(d, store(trail));
+    expect(r.added).toEqual([
+      { resource: 'storage::local::cart:total', entry: 'approved.write', access: 'write' },
+      { resource: 'storage::local::promo', entry: 'approved.read', access: 'read' },
+      { resource: 'win::__CART_COUNT__', entry: 'globals.requestedPermissions', access: 'readwrite' },
+      { resource: 'win::__THEME__', entry: 'globals.requestedPermissions', access: 'read' },
+    ]);
+    const m = JSON.parse(file(d));
+    expect(m.approved).toEqual({ read: ['storage::local::shared:*', 'storage::local::promo'], write: ['storage::local::cart:items', 'storage::local::cart:total'], reasons: { 'storage::local::cart:total': '', 'storage::local::promo': '' } });
+    expect(m.globals.requestedPermissions).toEqual([{ key: '__CART_COUNT__', access: 'readwrite', reason: '' }, { key: '__THEME__', access: 'read', reason: '' }]);
+    // A window global is a request for the host, never an approval.
+    expect(m.approved.read.concat(m.approved.write).some((x: string) => x.startsWith('win::'))).toBe(false);
+    expect(fmtManifestWrite(r)).toContain('+ approved.write: storage::local::cart:total, approved.reasons ""');
+    expect(fmtManifestWrite(r)).toContain('+ globals.requestedPermissions: __CART_COUNT__ (readwrite), reason ""');
+    expect(r.ok).toBe(false); // reasons still empty
+  });
+
+  it('feat-0211:fallback a truncated trail warns the evidence is partial; nothing undeclared leaves the file byte-identical', async () => {
+    const d = folder(CART);
+    const r = await write(d, store([ev('cart', 'read', 'storage::local::promo')], { truncated: true }));
+    expect(r.truncatedSessions).toBe(1);
+    expect(fmtManifestWrite(r)).toContain('Partial evidence: the trail dropped older events in 1 session(s)');
+    const d2 = folder(CART); const before = file(d2);
+    const r2 = await write(d2, store([ev('cart', 'write', 'storage::local::cart:items')]));
+    expect(r2).toMatchObject({ added: [], skipped: [], unjustified: [], ok: true });
+    expect(fmtManifestWrite(r2)).toContain('No changes');
+    expect(file(d2)).toBe(before);
+  });
+
+  it('feat-0211:input refuses without --mfe, with no manifest, two manifests, a host manifest or an invalid one; skips keys with a *', async () => {
+    const io = { out: () => undefined, err: () => undefined };
+    expect(await main(['manifest', '--check', '--write', '--dir', tmpdir()], io)).toBe(2);
+    await expect(write(folder(CART), store(trail), 'nope')).rejects.toMatchObject({ code: 'notFound' });
+    await expect(write(folder(CART, CART), store(trail))).rejects.toThrow(/2 manifests for cart/);
+    await expect(write(folder({ ...CART, role: 'host' }), store(trail))).rejects.toThrow(ManifestWriteError);
+    await expect(write(folder({ mfe: 'cart' }), store(trail))).rejects.toThrow(/not a valid manifest/);
+    const d = folder(CART);
+    const r = await write(d, store([ev('cart', 'write', 'storage::local::a*b')]));
+    expect(r.skipped).toEqual([{ resource: 'storage::local::a*b', access: 'write', reason: expect.stringContaining('wildcard') }]);
+    expect(JSON.parse(file(d)).approved.write).toEqual(['storage::local::cart:items']);
+  });
+
+  it('feat-0211:order a second run gives no diff, keeps reasons the team wrote, and key order, indent and existing entries stay as they were', async () => {
+    const tabbed = JSON.stringify({ ...CART, globals: { requestedPermissions: [{ key: '__OLD__', access: 'read', reason: 'legacy' }] } }, null, '\t');
+    const d = folder(tabbed);
+    await write(d, store(trail));
+    const once = file(d);
+    expect(Object.keys(JSON.parse(once))).toEqual(['mfe', 'ownerTeam', 'repository', 'approved', 'globals']);
+    expect(once.startsWith('{\n\t"mfe"')).toBe(true);
+    expect(JSON.parse(once).globals.requestedPermissions[0]).toEqual({ key: '__OLD__', access: 'read', reason: 'legacy' });
+    const filled = once.replaceAll('""', '"shows the running total"');
+    writeFileSync(join(d, 'm0', 'crosshairs.manifest.json'), filled);
+    const r = await write(d, store(trail));
+    expect(r).toMatchObject({ added: [], unjustified: [], ok: true });
+    expect(file(d)).toBe(filled);
+  });
+
+  it('feat-0211:integration skips a write another MFE declares or that has a red or clobber finding (P3c), unless multiWriter allows it; output fits the CLI schema', async () => {
+    const other = { mfe: 'shell', ownerTeam: 'team-shell', approved: { write: ['storage::local::shared:prefs'] } };
+    const clobber = { 'storage::local::cart:items2': [{ fingerprint: 'fp-1', rule: 'cross-mfe-clobber', card: 'yellow', resource: 'storage::local::cart:items2', mfe: 'cart', seq: 1 }] };
+    const s = store([ev('cart', 'write', 'storage::local::shared:prefs'), ev('cart', 'write', 'storage::local::cart:items2'), ev('cart', 'read', 'storage::local::cart:items2')], { violations: clobber });
+    const d = folder(CART, other);
+    const r = await write(d, s);
+    expect(r.skipped.map((x) => [x.resource, x.access])).toEqual([['storage::local::cart:items2', 'read'], ['storage::local::cart:items2', 'write'], ['storage::local::shared:prefs', 'write']]);
+    expect(r.skipped.find((x) => x.resource.endsWith('shared:prefs'))!.reason).toContain('shell declares this write');
+    expect(r.skipped[1].reason).toContain('YELLOW cross-mfe-clobber');
+    expect(r.added).toEqual([]);
+    expect(validateArtifact('cli', r)).toEqual({ ok: true, errors: [] });
+    const d2 = folder(CART, { ...other, multiWriter: ['storage::local::shared:*'] });
+    expect((await write(d2, store([ev('cart', 'write', 'storage::local::shared:prefs')]))).added.map((a) => a.resource)).toEqual(['storage::local::shared:prefs']);
+    // What --write adds is exactly what --check asked for: the check passes once the reasons are in.
+    const m = JSON.parse(file(d2)); m.approved.reasons['storage::local::shared:prefs'] = 'currency picker';
+    expect(manifestCheck(store([ev('cart', 'write', 'storage::local::shared:prefs')]), [m]).manifests[0]).toMatchObject({ undeclaredWrites: [], unjustified: [], ok: true });
+  });
+});
+
+describe('feat-0212 a request without a reason fails the pipeline', () => {
+  const withEmpty = { ...CART, approved: { ...CART.approved, write: [...CART.approved.write, 'storage::local::cart:total'], reasons: { 'storage::local::cart:total': '' } }, globals: { requestedPermissions: [{ key: '__THEME__', access: 'read', reason: '' }] } };
+
+  it('feat-0212:happy manifest --check and doctor fail with each request that has no reason, and pass once the team writes them', async () => {
+    const s = store([ev('cart', 'write', 'storage::local::cart:total'), ev('cart', 'read', 'win::__THEME__')]);
+    const c = manifestCheck(s, [withEmpty as any]).manifests[0];
+    expect(c).toMatchObject({ undeclaredReads: [], undeclaredWrites: [], unjustified: ['storage::local::cart:total', 'win::__THEME__'], ok: false });
+    const d = folder(withEmpty);
+    const bad = await doctor({ manifestsDir: join(d, 'm0'), runtimeVersion: '0.5.0' });
+    expect(bad.ok).toBe(false);
+    expect(bad.checks.find((x) => x.check === 'requests have reasons')).toMatchObject({ ok: false, required: true, detail: expect.stringContaining('storage::local::cart:total, win::__THEME__') });
+    const good = JSON.parse(JSON.stringify(withEmpty)); good.approved.reasons['storage::local::cart:total'] = 'order summary'; good.globals.requestedPermissions[0].reason = 'dark mode';
+    expect(manifestCheck(s, [good]).manifests[0].ok).toBe(true);
+    const ok = await doctor({ manifestsDir: join(folder(good), 'm0'), runtimeVersion: '0.5.0' });
+    expect(ok.checks.find((x) => x.check === 'requests have reasons')).toMatchObject({ ok: true });
+    expect(ok.ok).toBe(true);
+  });
+
+  it('feat-0212:fallback a hand-written manifest with no reason fields is not affected', async () => {
+    expect(unjustifiedRequests(CART)).toEqual([]);
+    const r = await doctor({ manifestsDir: join(folder(CART), 'm0'), runtimeVersion: '0.5.0' });
+    expect(r.checks.some((x) => x.check === 'requests have reasons')).toBe(false);
+  });
+
+  it('feat-0212:input whitespace or a non-string counts as no reason; a reason for an entry no longer listed and malformed fields are ignored', () => {
+    expect(unjustifiedRequests({ approved: { write: ['a', 'b'], reasons: { a: '   ', b: 3, gone: '' } } })).toEqual(['a', 'b']);
+    expect(unjustifiedRequests({ globals: { requestedPermissions: [null, 'x', { key: '__A__', access: 'read', reason: null }, { access: 'read', reason: '' }] } })).toEqual(['win::__A__']);
+    for (const junk of [null, 'x', [], { approved: { reasons: ['a'] } }, { approved: 'x', globals: { requestedPermissions: 'x' } }]) expect(() => unjustifiedRequests(junk)).not.toThrow();
+  });
+
+  it('feat-0212:order --write then --check fails, the team writes the reasons, then both pass (exit codes through the CLI)', async () => {
+    const d = folder(CART);
+    const s = store(trail);
+    expect((await write(d, s)).ok).toBe(false);
+    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0].ok).toBe(false);
+    writeFileSync(join(d, 'm0', 'crosshairs.manifest.json'), file(d).replaceAll('""', '"needed by the cart badge"'));
+    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0]).toMatchObject({ unjustified: [], ok: true });
+    expect((await write(d, s)).ok).toBe(true);
+  });
+
+  it('feat-0212:integration the runtime reads a manifest with reasons exactly as before, and the manifest schema accepts them', () => {
+    const errs: string[] = [];
+    const v = validateManifest(withEmpty, (e) => errs.push(e))!;
+    expect(errs).toEqual([]);
+    expect(manifestRequests(v, 'storage::local::cart:total', 'write')).toBe(true);
+    expect(validateArtifact('manifest', withEmpty)).toEqual({ ok: true, errors: [] });
+    expect(validateArtifact('manifest', { ...CART, approved: { reasons: { a: 5 } } }).ok).toBe(false);
+  });
+});

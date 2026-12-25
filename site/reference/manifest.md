@@ -43,11 +43,12 @@ A resource id has a kind and a name, joined by `::`. A pattern may use `*` as a 
 | `role` | string | `host` or `remote`. Only the host's boot options can set `host`. |
 | `approved.read` | string[] | Resource patterns that the micro-frontend may read. |
 | `approved.write` | string[] | Resource patterns that the micro-frontend may write. |
+| `approved.reasons` | object | Why the micro-frontend needs each `approved.read` or `approved.write` entry, keyed by the entry. `crosshairs manifest --check --write` adds an empty reason for each entry it writes. `doctor` and `manifest --check` fail while a reason is empty. The runtime ignores this field. |
 | `multiWriter` | string[] | Resources that several micro-frontends may write without a `cross-mfe-clobber` finding. |
 | `watchGlobals` | string[] | Window globals that the runtime intercepts at write time. Other globals are found by a diff at checkpoints. |
 | `globals.reads` | string[] | Window globals that the micro-frontend reads. |
 | `globals.writes` | string[] | Window globals that the micro-frontend writes. |
-| `globals.requestedPermissions` | object[] | Requests for global access: `{ key, access, reason, repoRef }`. `access` is `read`, `write`, or `readwrite`. |
+| `globals.requestedPermissions` | object[] | Requests for global access: `{ key, access, reason, repoRef }`. `access` is `read`, `write`, or `readwrite`. `manifest --check --write` adds requests with an empty `reason`, and `doctor` and `manifest --check` fail while it is empty. |
 | `css.scopePrefix` | string | The class prefix of the micro-frontend's own styles, such as `.rr-`. |
 | `css.tokens` | string[] | CSS tokens of the micro-frontend. The runtime stores them, and no 0.5.0 rule reads them. |
 | `lifecycle.teardownGraceMs` | integer | Time after an unmount before late callbacks count as zombie writes. 0 to 60000. |

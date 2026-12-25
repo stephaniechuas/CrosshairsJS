@@ -4,8 +4,8 @@ CrosshairsJS never blocks app code. The runtime only records what each micro-fro
 
 | Check | What it catches | When to run it |
 |---|---|---|
-| `crosshairs doctor` | A build that ships without stamps or a manifest, or with a plugin version that doesn't match the runtime | After the build step |
-| `crosshairs manifest --check` | Reads and writes of shared state that the manifest doesn't declare | After the tests store sessions |
+| `crosshairs doctor` | A build that ships without stamps or a manifest, with a plugin version that doesn't match the runtime, or with a request that has no reason | After the build step |
+| `crosshairs manifest --check` | Reads and writes of shared state that the manifest doesn't declare, and requests that have no reason | After the tests store sessions |
 | `crosshairsGate` | New Yellow and Red findings from the team's own code | In each Playwright test |
 | `--strict` | Evidence too degraded to trust | On any CLI step |
 
@@ -29,7 +29,7 @@ Doctor for remote-react: OK
   ok   plugin up to date: plugin 0.5.0, runtime 0.5.0
 ```
 
-`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, or when the plugin version doesn't match the runtime. It reads the built files, so it works on minified output. The [example output](/examples#check-the-build-output) shows every line.
+`doctor` exits with `4` when the manifest is missing or invalid, when the build output has no stamps, when the plugin version doesn't match the runtime, or when a request that `manifest --check --write` added still has an empty reason. It reads the built files, so it works on minified output. The [example output](/examples#check-the-build-output) shows every line.
 
 ## Catch reads and writes that the manifest doesn't approve
 
@@ -39,7 +39,7 @@ The manifest is the team's contract for shared state. When code drifts from it, 
 npx crosshairs manifest --check --mfe remote-search
 ```
 
-It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't declare: `approved.read` and `approved.write`, and for window globals `globals.reads`, `globals.writes` and `globals.requestedPermissions`. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did).
+It exits with `4` when the micro-frontend read or wrote a resource that its manifest doesn't declare: `approved.read` and `approved.write`, and for window globals `globals.reads`, `globals.writes` and `globals.requestedPermissions`. It also exits with `4` while a request that `--write` added has an empty reason. See [example `manifest --check` output](/examples#check-the-manifest-against-what-the-app-did), and [add what the tests saw to your manifest](check-remote-health#add-what-the-tests-saw-to-your-manifest).
 
 ## Catch new findings from your own code
 

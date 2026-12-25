@@ -455,7 +455,9 @@ export interface ManifestCheckResult {
   cliSchemaVersion: typeof V; kind: 'manifest-check'; scope: Scope;
   manifests: Array<{
     mfe: string; ownerTeam: string; observed: { reads: number; writes: number };
-    undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[]; ok: boolean;
+    undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[];
+    /** Requests that `manifest --write` added and the team has not given a reason for yet. */
+    unjustified: string[]; ok: boolean;
   }>;
   ok: boolean;
 }
@@ -481,9 +483,30 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
     const undeclaredWrites = w.filter((x) => !manifestRequests(mf, x, 'write'));
     const all = [...r, ...w];
     const unusedApprovals = [...new Set([...(mf.approved?.read ?? []), ...writeOk])].filter((p) => !all.some((x) => matchResource(p, x))).sort();
-    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, ok: !undeclaredReads.length && !undeclaredWrites.length });
+    const unjustified = unjustifiedRequests(raw);
+    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unjustified, ok: !undeclaredReads.length && !undeclaredWrites.length && !unjustified.length });
   }
   return { cliSchemaVersion: V, kind: 'manifest-check', scope: scopeOf(store), manifests: out, ok: out.every((m) => m.ok) };
+}
+
+/**
+ * Requests that `manifest --write` added with an empty reason, which the team still has to fill in: an empty
+ * `approved.reasons` value for an entry still in approved.read or approved.write, and an empty `reason` on a
+ * globals.requestedPermissions entry. An entry with no reason field at all was written by hand and is not listed.
+ */
+export function unjustifiedRequests(raw: unknown): string[] {
+  const m = raw as { approved?: { read?: unknown; write?: unknown; reasons?: unknown }; globals?: { requestedPermissions?: unknown } } | null;
+  if (!m || typeof m !== 'object') return [];
+  const out = new Set<string>();
+  const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
+  const reasons = m.approved?.reasons;
+  if (reasons && typeof reasons === 'object' && !Array.isArray(reasons)) {
+    const listed = new Set([m.approved?.read, m.approved?.write].flatMap((x) => (Array.isArray(x) ? x : [])));
+    for (const [k, v] of Object.entries(reasons)) if (listed.has(k) && blank(v)) out.add(k);
+  }
+  const perms = m.globals?.requestedPermissions;
+  if (Array.isArray(perms)) for (const p of perms) if (p && typeof p === 'object' && 'reason' in p && typeof (p as any).key === 'string' && blank((p as any).reason)) out.add(`win::${(p as any).key}`);
+  return [...out].sort();
 }
 
 export { describeResource };

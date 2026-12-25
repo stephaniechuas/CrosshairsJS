@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises';
 import { join, resolve, dirname, relative, sep } from 'node:path';
 import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type ManifestRepository } from '@crosshairsjs/runtime';
 import { findManifests } from './explain.js';
+import { unjustifiedRequests } from './fleet.js';
 import type { Store } from './store.js';
 
 /** `crosshairs init` and `crosshairs doctor`: onboarding without tribal knowledge. */
@@ -126,6 +127,11 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
     const href = repositoryWebUrl(manifest.repository);
     add('repository declared', !!manifest.repository, manifest.repository ? `${manifest.repository.url}${manifest.repository.directory ? ` (${manifest.repository.directory})` : ''}${href ? '' : ', no browsable link for this URL'}` : 'no repository in crosshairs.manifest.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code', false);
   }
+  // Requests that manifest --write added carry an empty reason until the team writes one: the build fails until then.
+  if (manifest && hasReasons(raw)) {
+    const missing = unjustifiedRequests(raw);
+    add('requests have reasons', !missing.length, missing.length ? `no reason yet for ${missing.join(', ')}: write why the MFE needs each one in crosshairs.manifest.json (approved.reasons, or the reason of its globals.requestedPermissions entry)` : 'every request that manifest --write added has a reason');
+  }
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
     const files = await jsFiles(o.dist);
@@ -166,4 +172,11 @@ export function fmtInit(r: InitResult): string {
 
 export function fmtDoctor(r: DoctorResult): string {
   return [`Doctor${r.mfe ? ` for ${r.mfe}` : ''}: ${r.ok ? 'OK' : 'problems found'}`, ...r.checks.map((c) => `  ${c.info ? 'info' : c.ok ? 'ok  ' : c.required ? 'FAIL' : 'warn'} ${c.check}: ${c.detail}`)].join('\n');
+}
+
+/** Does the manifest use reasons at all (approved.reasons, or a reason field on a requested permission)? */
+function hasReasons(raw: unknown): boolean {
+  const m = raw as any;
+  const r = m?.approved?.reasons;
+  return (!!r && typeof r === 'object' && Object.keys(r).length > 0) || (Array.isArray(m?.globals?.requestedPermissions) && m.globals.requestedPermissions.some((p: any) => p && typeof p === 'object' && 'reason' in p));
 }

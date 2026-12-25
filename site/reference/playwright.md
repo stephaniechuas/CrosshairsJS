@@ -72,6 +72,10 @@ Scenario checkout-saved-card · 3 run(s) · 4 session(s)
 
 A finding on every first attempt is real. One that shows only on retries is likely timing. Add `--run <runId>` for one run, and `--all` for the records `report --all` adds. See the [CLI reference](./cli).
 
+## Update the manifest from the tests
+
+The sessions your tests store also show what each micro-frontend read and wrote. `crosshairs manifest --check --write --mfe <id>` adds the undeclared ones to that micro-frontend's manifest, each with an empty reason for the team to fill in. See [add what the tests saw to your manifest](../guide/check-remote-health#add-what-the-tests-saw-to-your-manifest).
+
 ## What it doesn't do
 
 - Every test gets a page, because the fixture reads pages at teardown. An API-only spec that never uses `page` still opens a blank one, which is skipped.

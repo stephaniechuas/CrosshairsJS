@@ -172,6 +172,26 @@ describe('fleet CLI (§9, §12)', () => {
     expect(ra.undeclaredReads).toEqual(['storage::local::rr:cart']);
     expect(r.code).toBe(4);
   });
+  it('feat-0211:integration feat-0212:integration on recorded sessions: --write adds the read with an empty reason (exit 4), check and doctor fail until the reason is written, a clobbered write is skipped', async () => {
+    const d = mkdtempSync(join(tmpdir(), 'cx-mw-fleet-')); cpSync(mdir, d, { recursive: true });
+    const w = await run('manifest', '--check', '--write', '--mfe', 'remote-angular', '--manifests', d, '--json'); cli(w.json());
+    expect(w.code).toBe(4);
+    expect(w.json().added).toEqual([{ resource: 'storage::local::rr:cart', entry: 'approved.read', access: 'read' }]);
+    const f = join(d, 'remote-angular', 'crosshairs.manifest.json');
+    expect(JSON.parse(readFileSync(f, 'utf8')).approved.reasons).toEqual({ 'storage::local::rr:cart': '' });
+    const c = await run('manifest', '--check', '--mfe', 'remote-angular', '--manifests', d);
+    expect(c.code).toBe(4); expect(c.out).toContain('no reason:        storage::local::rr:cart');
+    expect((await run('doctor', '--mfe', 'remote-angular', '--manifests', join(d, 'remote-angular'))).code).toBe(4);
+    writeFileSync(f, readFileSync(f, 'utf8').replace('"storage::local::rr:cart": ""', '"storage::local::rr:cart": "shows the cart count in checkout"'));
+    expect((await run('manifest', '--check', '--mfe', 'remote-angular', '--manifests', d)).code).toBe(0);
+    expect((await run('doctor', '--mfe', 'remote-angular', '--manifests', join(d, 'remote-angular'))).code).toBe(0);
+    // remote-react's overwrite of shared:prefs is a clobber finding: once undeclared, --write leaves it to the team.
+    const rr = join(d, 'remote-react', 'crosshairs.manifest.json');
+    writeFileSync(rr, JSON.stringify({ ...manifests[0], approved: { ...manifests[0].approved, write: ['storage::local::rr:*'] } }));
+    const s = await run('manifest', '--check', '--write', '--mfe', 'remote-react', '--manifests', d, '--json');
+    expect(s.json().skipped).toEqual([expect.objectContaining({ resource: 'storage::local::shared:prefs', access: 'write' })]);
+    expect(JSON.parse(readFileSync(rr, 'utf8')).approved.write).toEqual(['storage::local::rr:*']);
+  });
   it('feat-0304:happy,input dashboard: static, read-only, escapes artifact text and states what is missing', async () => {
     const r = await run('dashboard', '--json');
     const html = readFileSync(r.json().file, 'utf8');

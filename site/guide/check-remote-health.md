@@ -43,6 +43,39 @@ npx crosshairs manifest --check --mfe remote-search
 
 `manifest --check` lists each undeclared read and write with the fix: add it to the manifest or stop the access. It also lists approvals that the sessions never used. It exits with `4` when anything doesn't match.
 
+## Add what the tests saw to your manifest
+
+After your Playwright tests store sessions, `--write` adds each undeclared read and write to your manifest instead of you editing the JSON by hand:
+
+```sh
+npx crosshairs manifest --check --write --mfe remote-search
+```
+
+It prints what it added:
+
+```text
+Manifest write · remote-search · remote-search/crosshairs.manifest.json
+
++ approved.write: storage::local::search:recent, approved.reasons ""
++ approved.read: storage::local::shared:locale, approved.reasons ""
++ globals.requestedPermissions: __THEME__ (read), reason ""
+
+Not written (decide these by hand):
+  storage::local::shared:prefs (write): shell declares this write; agree on one writer, or list it in multiWriter
+
+No reason yet for 3 request(s): storage::local::search:recent, storage::local::shared:locale, win::__THEME__.
+Write why the MFE needs each one, review the diff and commit. doctor and manifest --check fail until every reason is filled in.
+```
+
+Each new entry gets an empty reason. Write why your micro-frontend needs it in `approved.reasons`, or in the `reason` of its `globals.requestedPermissions` entry. Until every reason is filled in, `doctor` and `manifest --check` exit with `4`, so the pipeline fails.
+
+`--write` only adds. It never removes an entry, never edits the host's manifest, and never writes a pattern with `*`. A window global goes to `globals.requestedPermissions`, because the host still decides. `--write` leaves these out and lists them for you to decide:
+
+- A write that another micro-frontend's manifest declares, unless a `multiWriter` pattern covers it.
+- A resource with a red or clobber finding from your micro-frontend. Fix the finding, or add the access by hand if you mean it.
+
+The sessions hold at most 512 events each. When a session dropped older events, `--write` warns that some accesses may be missing.
+
 ## See which globals the host has approved
 
 A remote's manifest only requests access to window globals. The host decides. Print your remote's findings as artifacts to see the host's decision on each one:
