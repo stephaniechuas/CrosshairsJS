@@ -110,8 +110,44 @@ export function resolveIdentity(input: IdentityInput): ResolvedIdentity {
 /** The copy that ships: the source manifest with the resolved identity and build id. The source file is untouched. */
 export function builtManifest(id: ResolvedIdentity): Record<string, unknown> | null {
   if (!id.manifest || !id.mfe || !id.ownerTeam) return null;
-  const { $schema: _schema, mfeId: _a, team: _b, ...rest } = id.manifest as Record<string, unknown>;
+  const { $schema: _schema, mfeId: _a, team: _b, ...rest } = rejectUnjustified(id.manifest).manifest;
   return { ...rest, mfe: id.mfe, ownerTeam: id.ownerTeam, buildId: id.buildId };
+}
+
+/**
+ * The build rejects each request that has an empty reason (what `crosshairs manifest --check --write` adds until the
+ * team writes why): an approved.read or approved.write entry whose approved.reasons value is blank, and a
+ * globals.requestedPermissions entry whose reason is blank. They are left out of the shipped manifest, so the runtime
+ * treats the access as not requested. An entry with no reason field was written by hand and is kept.
+ * `crosshairs manifest --check` applies the same rule (packages/cli/src/fleet.ts rejectUnjustified).
+ */
+export function rejectUnjustified(m: Record<string, unknown>): { manifest: Record<string, unknown>; rejected: string[] } {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { manifest: m, rejected: [] };
+  const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
+  const rejected = new Set<string>();
+  const out: Record<string, any> = { ...m };
+  const ap = m.approved as Record<string, unknown> | undefined;
+  const reasons = ap && typeof ap === 'object' && ap.reasons && typeof ap.reasons === 'object' && !Array.isArray(ap.reasons) ? ap.reasons as Record<string, unknown> : null;
+  if (ap && typeof ap === 'object' && reasons) {
+    const listed = new Set([ap.read, ap.write].flatMap((x) => (Array.isArray(x) ? x : [])));
+    const bad = new Set(Object.entries(reasons).filter(([k, v]) => listed.has(k) && blank(v)).map(([k]) => k));
+    if (bad.size) {
+      out.approved = { ...ap };
+      for (const k of ['read', 'write']) if (Array.isArray(ap[k])) out.approved[k] = (ap[k] as unknown[]).filter((x) => !bad.has(x as string));
+      out.approved.reasons = Object.fromEntries(Object.entries(reasons).filter(([k]) => !bad.has(k)));
+      for (const k of bad) rejected.add(k);
+    }
+  }
+  const g = m.globals as Record<string, unknown> | undefined;
+  if (g && typeof g === 'object' && Array.isArray(g.requestedPermissions)) {
+    const isBad = (p: any) => !!p && typeof p === 'object' && 'reason' in p && typeof p.key === 'string' && blank(p.reason);
+    const perms = g.requestedPermissions as unknown[];
+    if (perms.some(isBad)) {
+      for (const p of perms) if (isBad(p)) rejected.add(`win::${(p as any).key}`);
+      out.globals = { ...g, requestedPermissions: perms.filter((p) => !isBad(p)) };
+    }
+  }
+  return { manifest: out, rejected: [...rejected].sort() };
 }
 
 const printed = new Set<string>();
@@ -123,4 +159,6 @@ export function printIdentity(id: ResolvedIdentity, root: string, log: (s: strin
   const part = (k: string, v: string | null, s: IdentitySource | null) => `${k}=${v ?? '(none)'}${s ? ` (${s})` : ''}`;
   log(`[crosshairs] ${part('mfe', id.mfe, id.sources.mfe)} ${part('ownerTeam', id.ownerTeam, id.sources.ownerTeam)} ${part('buildId', id.buildId, id.sources.buildId)}`);
   for (const w of id.warnings) log(`[crosshairs] warning: ${w}`);
+  const rejected = id.manifest && id.role !== 'host' ? rejectUnjustified(id.manifest).rejected : [];
+  if (rejected.length) log(`[crosshairs] rejected ${rejected.length} request(s), reason: no justification: ${rejected.join(', ')}. Write why in crosshairs.manifest.json to request them.`);
 }

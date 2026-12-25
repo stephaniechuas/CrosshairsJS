@@ -1,13 +1,13 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { manifestRequests, matchResource, validateManifest, CLI_SCHEMA_VERSION, type CrosshairsManifest } from '@crosshairsjs/runtime';
-import { manifestCheck, report, unjustifiedRequests } from './fleet.js';
+import { manifestCheck, report, rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
 
 /**
  * `manifest --check --write --mfe M` (opt-in): adds the reads and writes that M's own code did and its manifest
- * doesn't declare, each with an empty reason for the team to fill in. `doctor` and `manifest --check` fail until
- * every reason is filled in, so an auto-filled request can't pass a pipeline without the team's word on it.
+ * doesn't declare, each with an empty reason for the team to fill in. The build rejects a request with an empty
+ * reason (reason: no justification), so an auto-filled request never takes effect without the team's word on it.
  * It never removes an entry, never puts a window global into approved (globals go to requestedPermissions, which
  * the host still decides), never edits a host manifest and never writes a wildcard.
  */
@@ -15,7 +15,8 @@ export interface ManifestWriteResult {
   cliSchemaVersion: typeof CLI_SCHEMA_VERSION; kind: 'manifest-write'; mfe: string; file: string;
   added: Array<{ resource: string; entry: 'approved.read' | 'approved.write' | 'globals.requestedPermissions'; access: 'read' | 'write' | 'readwrite' }>;
   skipped: Array<{ resource: string; access: 'read' | 'write'; reason: string }>;
-  unjustified: string[];
+  /** Requests in the manifest with an empty reason: the build rejects them, with the reason "no justification", until the team writes one. */
+  rejected: string[];
   /** Sessions whose trail dropped older events: what was observed is a lower bound. */
   truncatedSessions: number;
   ok: boolean;
@@ -57,6 +58,10 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     }
     return null;
   };
+  // Already in the manifest, rejected for want of a reason: nothing to add, the team writes the reason.
+  const pending = (r: string, mode: 'read' | 'write') => manifestRequests(doc as CrosshairsManifest, r, mode);
+  check.undeclaredWrites = check.undeclaredWrites.filter((r) => !pending(r, 'write'));
+  check.undeclaredReads = check.undeclaredReads.filter((r) => !pending(r, 'read'));
   const writes = check.undeclaredWrites.filter((r) => { const w = why(r, 'write'); if (w) skipped.push({ resource: r, access: 'write', reason: w }); return !w; });
   const reads = check.undeclaredReads.filter((r) => { const w = why(r, 'read'); if (w) skipped.push({ resource: r, access: 'read', reason: w }); return !w; });
 
@@ -72,7 +77,8 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     }
   }
   // Reasons go after read and write, so a new approved block reads in that order. Every entry added here gets an
-  // empty reason, even one that had a reason for a read: a new write needs the team's word on the write.
+  // empty reason, even one that had a reason for a read: a new write needs the team's word on the write, and until
+  // then the build rejects the key in both lists.
   for (const r of added.map((a) => a.resource).sort()) reasons()[r] = '';
   // Window globals: a request in globals.requestedPermissions, never an approval.
   const globals = [...new Set([...writes, ...reads].filter((r) => r.startsWith('win::')))].sort();
@@ -89,10 +95,10 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     const eol = text.includes('\r\n') ? '\r\n' : '\n';
     await writeFile(file, (JSON.stringify(doc, null, indent) + (text.endsWith('\n') ? '\n' : '')).replace(/\n/g, eol));
   }
-  const unjustified = unjustifiedRequests(doc);
+  const { rejected } = rejectUnjustified(doc);
   const truncatedSessions = store.sessions.filter((l) => !!(l.snap as any).trailTruncated).length;
   skipped.sort((a, b) => a.resource.localeCompare(b.resource) || a.access.localeCompare(b.access));
-  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, unjustified, truncatedSessions, ok: !skipped.length && !unjustified.length };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, rejected, truncatedSessions, ok: !skipped.length };
 }
 
 export function fmtManifestWrite(r: ManifestWriteResult): string {
@@ -103,6 +109,6 @@ export function fmtManifestWrite(r: ManifestWriteResult): string {
   }
   if (r.skipped.length) L.push('', 'Not written (decide these by hand):', ...r.skipped.map((s) => `  ${s.resource} (${s.access}): ${s.reason}`));
   if (r.truncatedSessions) L.push('', `Partial evidence: the trail dropped older events in ${r.truncatedSessions} session(s), so some accesses may be missing. Run the tests again to see the rest.`);
-  if (r.unjustified.length) L.push('', `No reason yet for ${r.unjustified.length} request(s): ${r.unjustified.join(', ')}.`, 'Write why the MFE needs each one, review the diff and commit. doctor and manifest --check fail until every reason is filled in.');
+  if (r.rejected.length) L.push('', `No reason yet for ${r.rejected.length} request(s): ${r.rejected.join(', ')}.`, 'The build rejects each one, with the reason "no justification", until you write why the MFE needs it. Review the diff and commit.');
   return L.join('\n');
 }

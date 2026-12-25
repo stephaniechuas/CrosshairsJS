@@ -172,16 +172,17 @@ describe('fleet CLI (§9, §12)', () => {
     expect(ra.undeclaredReads).toEqual(['storage::local::rr:cart']);
     expect(r.code).toBe(4);
   });
-  it('feat-0211:integration feat-0212:integration on recorded sessions: --write adds the read with an empty reason (exit 4), check and doctor fail until the reason is written, a clobbered write is skipped', async () => {
+  it('feat-0211:integration feat-0212:integration on recorded sessions: --write adds the read with an empty reason, check lists it as rejected until the reason is written, doctor only notes it, a clobbered write is skipped', async () => {
     const d = mkdtempSync(join(tmpdir(), 'cx-mw-fleet-')); cpSync(mdir, d, { recursive: true });
     const w = await run('manifest', '--check', '--write', '--mfe', 'remote-angular', '--manifests', d, '--json'); cli(w.json());
-    expect(w.code).toBe(4);
+    expect(w.code).toBe(0);
     expect(w.json().added).toEqual([{ resource: 'storage::local::rr:cart', entry: 'approved.read', access: 'read' }]);
     const f = join(d, 'remote-angular', 'crosshairs.manifest.json');
     expect(JSON.parse(readFileSync(f, 'utf8')).approved.reasons).toEqual({ 'storage::local::rr:cart': '' });
     const c = await run('manifest', '--check', '--mfe', 'remote-angular', '--manifests', d);
-    expect(c.code).toBe(4); expect(c.out).toContain('no reason:        storage::local::rr:cart');
-    expect((await run('doctor', '--mfe', 'remote-angular', '--manifests', join(d, 'remote-angular'))).code).toBe(4);
+    expect(c.code).toBe(4); expect(c.out).toContain('rejected:         storage::local::rr:cart, reason: no justification');
+    const dr = await run('doctor', '--mfe', 'remote-angular', '--manifests', join(d, 'remote-angular'));
+    expect(dr.code).toBe(0); expect(dr.out).toContain('info requests rejected: the build rejects storage::local::rr:cart, reason: no justification');
     writeFileSync(f, readFileSync(f, 'utf8').replace('"storage::local::rr:cart": ""', '"storage::local::rr:cart": "shows the cart count in checkout"'));
     expect((await run('manifest', '--check', '--mfe', 'remote-angular', '--manifests', d)).code).toBe(0);
     expect((await run('doctor', '--mfe', 'remote-angular', '--manifests', join(d, 'remote-angular'))).code).toBe(0);

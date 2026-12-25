@@ -1475,12 +1475,12 @@
               "ok": {
                 "type": "boolean"
               },
-              "unjustified": {
+              "rejected": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Requests that manifest --write added and the team has not given a reason for yet."
+                "description": "Requests rejected with the reason \"no justification\": manifest --write added them and they still have an empty reason."
               }
             },
             "required": [
@@ -1490,7 +1490,7 @@
               "undeclaredReads",
               "undeclaredWrites",
               "unusedApprovals",
-              "unjustified",
+              "rejected",
               "ok"
             ]
           }
@@ -2535,18 +2535,18 @@
             ]
           }
         },
-        "unjustified": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "truncatedSessions": {
           "type": "integer",
           "minimum": 0
         },
         "ok": {
           "type": "boolean"
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -2556,7 +2556,7 @@
         "file",
         "added",
         "skipped",
-        "unjustified",
+        "rejected",
         "truncatedSessions",
         "ok"
       ]
