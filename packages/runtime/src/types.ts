@@ -59,6 +59,22 @@ export interface AttributionEntry {
 /** Where an MFE's source lives (package.json style). `directory` is the MFE's folder inside a monorepo. */
 export interface ManifestRepository { url: string; directory?: string }
 
+/**
+ * A window global the MFE no longer needs, kept for the retention window so a revert can restore it exactly
+ * (`crosshairs permissions archive`). The runtime ignores it: an archived global is not declared.
+ */
+export interface ArchivedGlobal {
+  key: string;
+  access: 'read' | 'write' | 'readwrite';
+  /** Where the entry came from, so restore puts it back as it was. */
+  from: 'reads' | 'writes' | 'requestedPermissions';
+  /** UTC date it was archived, YYYY-MM-DD. */
+  archivedAt: string;
+  /** The host grant's commit reference, when the request carried one; else null. */
+  grantRef: string | null;
+  reason?: string;
+}
+
 export interface CrosshairsManifest {
   mfe: string;
   ownerTeam: string;
@@ -82,7 +98,7 @@ export interface CrosshairsManifest {
   /** 'host' marks the platform host's own manifest (its declarations are the host's own, not requests). */
   role?: 'host' | 'remote';
   /** Window globals this MFE reads and writes, and permissions it requests from the host (never self-approving). */
-  globals?: { reads?: string[]; writes?: string[]; requestedPermissions?: Array<{ key: string; access: 'read' | 'write' | 'readwrite'; reason?: string; repoRef?: string }> };
+  globals?: { reads?: string[]; writes?: string[]; requestedPermissions?: Array<{ key: string; access: 'read' | 'write' | 'readwrite'; reason?: string; repoRef?: string }>; archived?: ArchivedGlobal[] };
   /** Script origins whose global writes are vendor seams (reported as seam metadata, not this MFE's fault). */
   vendorAllowlist?: string[];
   /** Incident class 1: handles that may outlive an unmount, and the teardown grace period. */
@@ -170,6 +186,7 @@ export interface Violation {
     | 'secret-write'
     | 'causal-chain'
     | 'unstamped-remote'
+    | 'dormant-grant'
     | 'retained-handle'
     | 'global-delete'
     | 'esm-singleton-bleed'

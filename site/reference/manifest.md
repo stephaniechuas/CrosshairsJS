@@ -49,6 +49,7 @@ A resource id has a kind and a name, joined by `::`. A pattern may use `*` as a 
 | `globals.reads` | string[] | Window globals that the micro-frontend reads. |
 | `globals.writes` | string[] | Window globals that the micro-frontend writes. |
 | `globals.requestedPermissions` | object[] | Requests for global access: `{ key, access, reason, repoRef }`. `access` is `read`, `write`, or `readwrite`. `manifest --check --write` adds requests with an empty `reason`. While `reason` is empty, the build rejects the request and leaves it out of the shipped manifest. |
+| `globals.archived` | object[] | Globals the micro-frontend no longer needs: `{ key, access, from, archivedAt, grantRef, reason }`. `from` is `reads`, `writes`, or `requestedPermissions`. `archivedAt` is a UTC date, `YYYY-MM-DD`. `grantRef` is the request's `repoRef`, or `null`. `crosshairs permissions archive` writes the entries. The runtime ignores them, so an archived global isn't declared. Up to 100 entries. |
 | `css.scopePrefix` | string | The class prefix of the micro-frontend's own styles, such as `.rr-`. |
 | `css.tokens` | string[] | CSS tokens of the micro-frontend. The runtime stores them, and no 0.5.0 rule reads them. |
 | `lifecycle.teardownGraceMs` | integer | Time after an unmount before late callbacks count as zombie writes. 0 to 60000. |
@@ -78,6 +79,8 @@ The dashboard links each micro-frontend name to its repository. For GitHub, GitL
 ## Window globals need the host's approval
 
 For window globals, a remote's manifest is a request. A remote that lists a global under `approved.write` gets an Info `pending-review` finding until the host approves it. The host approves globals in its own manifest, in the `allow` list of `hostPolicy`, or in a grant pinned to a full 40-character commit SHA. A denial or a revocation always wins.
+
+A grant counts only while the remote's manifest declares the global. A global that the manifest dropped or archived, and that the host still grants, gets an Info `dormant-grant` finding, and the access is still allowed. With `requireDeclaration: true` in `hostPolicy`, the grant stops counting and the access is an undeclared read or write. [Archive a global the MFE no longer needs](/reference/cli#archive-a-global-the-mfe-no-longer-needs) shows the lifecycle.
 
 Storage, cache, and CSS resources need no host approval. The micro-frontend's own manifest approves them.
 

@@ -1426,10 +1426,25 @@ export class Crosshairs {
     // default allowlist, the host's own manifest, or a CI-approved host grant clears the access (no self-authorization).
     if (resource.startsWith('win::') && m.role !== 'host' && !this.isHostMfe(mfe)) {
       if (this.hostPolicy.hostAllows(resource)) return true;
-      return this.hostPolicy.decision(mfe, resource, mode) === 'approved'
-        || (mode === 'read' && this.hostPolicy.decision(mfe, resource, 'write') === 'approved');
+      if (!this.granted(mfe, resource, mode)) return false;
+      // A grant counts only while the manifest declares the global; in shadow mode (the default) it still counts.
+      return this.requested(m, resource, mode) || !this.hostPolicy.requireDeclaration;
     }
     return this.requested(m, resource, mode);
+  }
+
+  private granted(mfe: string, resource: string, mode: 'read' | 'write'): boolean {
+    return this.hostPolicy.decision(mfe, resource, mode) === 'approved'
+      || (mode === 'read' && this.hostPolicy.decision(mfe, resource, 'write') === 'approved');
+  }
+
+  /** Shadow mode: a remote uses a host grant for a window global its manifest doesn't declare (or archived). */
+  private dormant(mfe: string, resource: string, mode: 'read' | 'write'): boolean {
+    if (!resource.startsWith('win::') || this.hostPolicy.requireDeclaration) return false;
+    const m = this.manifestFor(mfe);
+    if (!m || m.role === 'host' || this.isHostMfe(mfe) || this.hostPolicy.hostAllows(resource)) return false;
+    // Declared first: a declared global (the common case) skips the second scan of the host's grants.
+    return !this.requested(m, resource, mode) && this.granted(mfe, resource, mode);
   }
 
   /** What the MFE's manifest asks for (approved.* for storage/cache/CSS/events; globals.* and requestedPermissions for window globals). */
@@ -1477,7 +1492,7 @@ export class Crosshairs {
     const writer = v.rule === 'causal-chain' && v.previousWriter ? v.previousWriter : ev.mfe;
     // Major schema skew: this MFE's ruleset is noop (never blocks, never throws). Secret redaction findings stay on.
     if (writer && this.skewed(writer) && v.rule !== 'secret-write') { this.skewSuppressed++; return full; }
-    this.safe('stage1.annotate', () => this.annotateStage1(full, ev, writer, v0.rule === 'undeclared-read' ? 'read' : 'write'));
+    this.safe('stage1.annotate', () => this.annotateStage1(full, ev, writer, v0.rule === 'undeclared-read' || (v0.rule === 'dormant-grant' && ev.op === 'read') ? 'read' : 'write'));
     full.fingerprint = fingerprint({ rule: v.rule, resource: v.resource, writer, subKey: v.subKey ?? null });
     full.policyMode = this.policy.mode(v.rule, this.env);
     const writerTeam = writer === ev.mfe ? full.ownerTeam : this.mfes.get(writer ?? '')?.ownerTeam ?? this.manifestFor(writer)?.ownerTeam ?? null;
@@ -1558,6 +1573,7 @@ export class Crosshairs {
         ev.zombie = true;
         this.addViolation(ev, { card: 'yellow', rule: 'zombie-write', resource, epoch: a.epoch, activeEpoch: active, before: ev.before, after: ev.after });
       }
+      if (this.dormant(mfe, resource, 'write')) this.addViolation(ev, { card: 'info', rule: 'dormant-grant', resource, before: ev.before, after: ev.after });
       if (!this.declared(mfe, resource, 'write')) {
         // A window global the MFE requested but the host hasn't approved yet is pending review: Info, not Yellow.
         const m = this.manifestFor(mfe);
@@ -1603,6 +1619,7 @@ export class Crosshairs {
       if (this.chainReads.size > 300) this.chainReads.delete(this.chainReads.keys().next().value as number);
     }
     if (a.mfe && !this.declared(a.mfe, resource, 'read')) this.addViolation(ev, { card: 'info', rule: 'undeclared-read', resource });
+    else if (a.mfe && this.dormant(a.mfe, resource, 'read')) this.addViolation(ev, { card: 'info', rule: 'dormant-grant', resource });
     return ev;
   }
 

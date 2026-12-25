@@ -18,6 +18,7 @@ Each rule raises a card when the runtime sees the behavior. The card is Info, Ye
 | `secret-write` | Red | `report` | A credential written to shared storage or a window global. |
 | `causal-chain` | Red | `report` | A crash after a flagged cross-MFE write. Only a `confirmed` one is enforceable. |
 | `unstamped-remote` | Yellow | `warn` | A remote that loaded without build plugin stamps. It goes to the platform team. |
+| `dormant-grant` | Info | `observe` | A remote used its host grant for a window global that its manifest no longer declares. The host's `requireDeclaration` turns the access into an undeclared read or write instead. |
 
 These rules are outside the catalog and always run in `report` mode:
 
