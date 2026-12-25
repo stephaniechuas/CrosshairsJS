@@ -103,7 +103,7 @@ describe('fix-0002 audit: other ways to swap a canary manifest', () => {
     expect(findings(cx, 'storage::local::elsewhere').length).toBeGreaterThan(0);
   });
 
-  it('fix-0002:input an MFE name with @ cannot take over another MFE\'s canary entry, or block a real one', () => {
+  it('fix-0002:input an MFE name with @ cannot take over the canary entry of another MFE, or block a real one', () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     page().registerManifest(cart());
     cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'x@b2', sv: 1 });
@@ -115,7 +115,7 @@ describe('fix-0002 audit: other ways to swap a canary manifest', () => {
     expect(findings(cx, 'storage::local::elsewhere').length).toBeGreaterThan(0);
   });
 
-  it('fix-0002:fallback at the per-build cap a new MFE never evicts a canary\'s manifest', () => {
+  it('fix-0002:fallback at the per-build cap a new MFE never evicts the manifest of a canary', () => {
     const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
     page().registerManifest(cart({ approved: { write: ['*'] } }));
     cx.registerStamp({ mfe: 'cart', ownerTeam: 'team-cart', buildId: 'b2', sv: 1 });
