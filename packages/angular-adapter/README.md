@@ -27,6 +27,8 @@ export async function mount(el: HTMLElement) {
 }
 ```
 
+To keep your own error handler, provide `{ provide: ErrorHandler, useFactory: () => new CrosshairsErrorHandler('remote-angular', new MyErrorHandler()) }` instead of `provideCrosshairs`. Your handler gets every error, with Crosshairs on or off.
+
 Material-style overlays render outside the component tree; call `registerOverlayContainer(el, 'remote-angular')` so writes from them stay attributed.
 
 ## What it gives you

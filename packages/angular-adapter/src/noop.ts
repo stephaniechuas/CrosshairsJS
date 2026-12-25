@@ -1,6 +1,13 @@
 import { ErrorHandler, type Provider } from '@angular/core';
 /** ENABLE_CROSSHAIRS=false entry point: same API, nothing instrumented. */
-export class CrosshairsErrorHandler extends ErrorHandler {}
+export class CrosshairsErrorHandler extends ErrorHandler {
+  // Same constructor as the real handler, so an app's own handler passed as `delegate` still gets every error.
+  constructor(_mfe?: string, private readonly delegate: Pick<ErrorHandler, 'handleError'> | null = null) { super(); }
+  override handleError(error: unknown): void {
+    if (this.delegate) this.delegate.handleError(error);
+    else console.error(error);
+  }
+}
 export const provideCrosshairs = (_o: { mfe: string }): Provider[] => [];
 export const crosshairsMount = (_mfe: string): number | null => null;
 export const crosshairsUnmount = (_mfe: string, _e: number | null): void => {};

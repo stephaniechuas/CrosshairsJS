@@ -85,7 +85,7 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
 | `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
 | `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
-| `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. |
+| `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. Returns `{ drained, previousSessionId, sessionId }`; `drained` is `true` only when every enabled sink took the batch before the wait ran out, and `false` when a sink refused it, the wait ran out, or no sink is set. |
 | `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Returns `false` for a non-function or a ninth hook. |
 | `onMfeRegistered(fn)` | Calls `fn({ mfe, ownerTeam, buildId, role, canary })` each time a manifest takes effect. A repeat or a rejected manifest calls nothing. Registrations already in force are replayed to `fn` when you add it. Returns `false` for a non-function or a ninth hook. The argument type is `MfeRegistration`. |
 | `setJourney(id)` | Changes the `journeyId` for later events. |

@@ -635,7 +635,8 @@ export class Crosshairs {
     try {
       this.lifecycle('logout', null, { note: 'pre-auth-clear drain' });
       const wait = Math.max(0, Math.min(5000, opts.maxWaitMs ?? 1500));
-      drained = await Promise.race([this.flush('logout').then(() => this.transport.settle(wait)), new Promise<boolean>((r) => this.n.setTimeout(() => r(false), wait))]);
+      // drained: every batch reached every enabled sink in time. A refused batch, no sink, or a timeout is false.
+      drained = await Promise.race([this.flush('logout'), new Promise<boolean>((r) => this.n.setTimeout(() => r(false), wait))]);
       this.healthEnd = this.health('end');
       this.logHealthOnce('end', this.healthEnd);
     } catch { drained = false; }

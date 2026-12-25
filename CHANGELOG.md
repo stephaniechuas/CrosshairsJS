@@ -14,6 +14,9 @@
 - Runtime: `onMfeRegistered(fn)`, a second lifecycle hook for plugins. It is called each time a manifest takes effect and replays the registrations already in force to a hook added late. Both hooks only signal: core does the same with or without them. A hook that throws, even a value with no text, is ignored and listed under `plugin.beforeLogout` or `plugin.mfeRegistered` in `instrumentationErrors`. Hook time no longer counts against the latency budget or `hookCalls`, and a killed collector calls no hook.
 - Runtime: when a remote's own manifest replaces the copy the host passed to `boot()`, the host's copy no longer stays behind as a stored build.
 - Runtime: outside dev, a canary build's first manifest stays for the page, as the main build's already did. A second, different manifest for that build is refused, and counted in `stage1.manifestContested` when its team or approvals differ. An MFE name with `@` in it can no longer share a stored entry with another MFE's build, and a new build never pushes a stored one out at the cap.
+- Runtime: `logout()` returns `drained: true` only when every enabled sink took the batch. A refused batch, a wait that ran out, or no sink gives `false`.
+- Runtime: the federation plugin never throws into the federation runtime, even when an object that isn't a running collector sits on the page before the host boots.
+- Angular adapter: with Crosshairs off, the noop `CrosshairsErrorHandler` takes the same `(mfe, delegate)` arguments and passes every error to `delegate`.
 
 ## 0.5.0 (23 Dec 2026)
 
