@@ -882,14 +882,7 @@ export class Crosshairs {
       // Outside dev, a registered (mfe, buildId) is fixed for the page: a later registration can't swap another
       // MFE's contract or team, or opt itself into skew noop.
       const sameBuild = cur && (m.buildId ?? null) === (cur.buildId ?? null);
-      if (cur && sameBuild && this.env !== 'dev') {
-        const contested = cur.ownerTeam !== m.ownerTeam || JSON.stringify(cur.approved ?? null) !== JSON.stringify(m.approved ?? null);
-        this.manifestError(contested
-          ? `${m.mfe}: manifest contested: a different manifest for build ${m.buildId ?? '(none)'} was already registered (team ${cur.ownerTeam}); the first one stays, check who registered it`
-          : `${m.mfe}: manifest for this build is already registered; runtime replacement ignored outside dev`);
-        if (contested) this.manifestContested++;
-        return false;
-      }
+      if (cur && sameBuild && this.env !== 'dev') return this.refuseFixedBuild(m, cur);
       // A new buildId for an MFE that already has a manifest is a canary: accepted only for a build seen on this page,
       // and stored by (mfe, buildId) only. It never replaces the MFE's current manifest, team or buildId.
       if (cur && !sameBuild) {
@@ -897,7 +890,10 @@ export class Crosshairs {
           this.manifestError(`${m.mfe}: buildId ${m.buildId ?? '(none)'} has not been seen on this page; runtime registration ignored`);
           return false;
         }
-        if (!this.manifestsByBuild.has(`${m.mfe}@${m.buildId}`) && this.manifestsByBuild.size >= MAX_REGISTERED_MFES * 2) { this.ledgerDrops.mfes++; return false; }
+        // The same rule as the primary build: outside dev, the first manifest for a canary build stays for the page.
+        const prior = this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`);
+        if (prior && this.env !== 'dev') return this.refuseFixedBuild(m, prior);
+        if (!prior && this.manifestsByBuild.size >= MAX_REGISTERED_MFES * 2) { this.ledgerDrops.mfes++; return false; }
         this.noteSkew(m);
         lruSet(this.manifestsByBuild, `${m.mfe}@${m.buildId}`, m, MAX_REGISTERED_MFES * 2);
         if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
@@ -920,6 +916,16 @@ export class Crosshairs {
     if (this.installed && this.active) for (const w of m.watchGlobals ?? []) this.watchGlobal(w);
     this.noteRegistered(m, false);
     return true;
+  }
+
+  /** Outside dev a registered (mfe, buildId) is fixed for the page: logs why a later, different manifest is refused. */
+  private refuseFixedBuild(m: CrosshairsManifest, prior: CrosshairsManifest): false {
+    const contested = prior.ownerTeam !== m.ownerTeam || JSON.stringify(prior.approved ?? null) !== JSON.stringify(m.approved ?? null);
+    this.manifestError(contested
+      ? `${m.mfe}: manifest contested: a different manifest for build ${m.buildId ?? '(none)'} was already registered (team ${prior.ownerTeam}); the first one stays, check who registered it`
+      : `${m.mfe}: manifest for build ${m.buildId ?? '(none)'} is already registered; runtime replacement ignored outside dev`);
+    if (contested) this.manifestContested++;
+    return false;
   }
 
   /** Adapter/resolver registry: same name + higher (or equal-but-new object) version swaps the adapter in. */
