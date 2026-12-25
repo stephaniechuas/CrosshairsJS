@@ -167,7 +167,7 @@ const SCRIPT = `
     el('td', { class: 'muted' }, t.pendingApproval || 0),
     el('td', {}, ((trend[t.team] || {}).latest || 0) + ' / ' + ((trend[t.team] || {}).notLatest || 0)),
     el('td', { style: 'width:120px' }, el('div', { class: 'bar' + (t.red ? '' : ' bary'), style: 'width:' + Math.round(100 * t.findings / max) + '%' }))))));
-  if (D.report.byTeam.some((t) => t.pendingApproval)) $('leaderboard').append(el('p', { class: 'muted' }, 'Pending approval: window globals a remote requested that the host has not decided yet. They are not counted as findings. List every request with ', code('npx crosshairs permissions list --state pending --host-policy <file>'), '.'));
+  if (D.report.byTeam.some((t) => t.pendingApproval)) $('leaderboard').append(el('p', { class: 'muted' }, 'Pending approval: window globals a remote requested that the host has not decided yet. They are not counted as findings. List them with ', code('npx crosshairs permissions list --state pending --host-policy <file>'), ', and the partly approved ones with ', code('--state partial'), '.'));
   if (!D.ignore) $('ignore').append(el('p', { class: 'muted' }, 'No fleet ignore file: nothing is hidden. Pass --ignore with a file whose scope is fleet.'));
   const pick = ignorePanel($('ignore'), '', D.ignore ? D.ignore.hiddenCount : 0, D.ignore ? D.ignore.hidden : [], D.ignore ? D.ignore.staleEntries : [], D.ignore ? D.ignore.file : 'crosshairs.ignore.json');
   $('findings').append(table(['', 'Card', 'Rule', 'Resource', 'Writer', 'Latest session', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {}, el('td', {}, pick(r.fingerprint, r.card)),

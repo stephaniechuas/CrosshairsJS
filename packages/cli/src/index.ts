@@ -252,7 +252,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
   const hostPolicyFile = async (): Promise<HostPolicy | null | number> => {
     const f = str('host-policy');
     if (!f) return null;
-    try { const p = JSON.parse(await readFile(resolve(f), 'utf8')); if (p && typeof p === 'object' && !Array.isArray(p)) return p as HostPolicy; io.err(`${f} is not a host policy object.`); return EXIT.usage; }
+    try { const p = JSON.parse((await readFile(resolve(f), 'utf8')).replace(/^\uFEFF/, '')); if (p && typeof p === 'object' && !Array.isArray(p)) return p as HostPolicy; io.err(`${f} is not a host policy object.`); return EXIT.usage; }
     catch (e: any) { io.err(e?.code === 'ENOENT' ? `No host policy file at ${f}.` : `${f} is not valid JSON.`); return e?.code === 'ENOENT' ? EXIT.notFound : EXIT.usage; }
   };
   const strictExit = (degraded: boolean) => (flags.has('strict') && degraded ? EXIT.degraded : EXIT.ok);
@@ -357,7 +357,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
           return r.sessions ? EXIT.ok : EXIT.notFound;
         }
         const r = report(store, { all: flags.has('all'), writer: str('writer'), team: str('team'), rule: str('rule') });
-        if (flags.has('ticket')) { const ts = r.rows.filter((x) => x.card !== 'info' || flags.has('all')).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
+        if (flags.has('ticket')) { const ts = r.rows.filter((x) => !x.pendingApproval && (x.card !== 'info' || flags.has('all'))).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
         else print(r, fmtReport(r));
         return strictExit(r.scope.degradedSessions > 0);
       }

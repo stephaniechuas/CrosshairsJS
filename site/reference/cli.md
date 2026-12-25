@@ -55,9 +55,9 @@ These commands read the manifests under `--manifests` and the host policy JSON t
 
 | Command | Output |
 |---|---|
-| `permissions list [--mfe M] [--state S] [--host-policy file]` | Every window global that the remotes request in `globals.reads`, `globals.writes`, or `globals.requestedPermissions`, with its state. `--state pending` lists only the requests that wait for the host. Without `--host-policy`, the state is `unknown`. |
+| `permissions list [--mfe M] [--state S] [--host-policy file]` | Every window global that the remotes request in `globals.reads`, `globals.writes`, `globals.requestedPermissions`, or as a `win::` entry in `approved.read` or `approved.write`, with its state. The counts cover every state for the MFE in `--mfe`, or for all MFEs. `--state pending` lists only the requests that wait for the host. Without `--host-policy`, the state is `unknown`. |
 | `permissions approve <key> --mfe M --host-policy file [--access A] [--ref <repository>@<sha>] [--ticket-ref ID]` | Writes an approved grant for `M`'s request into the host policy file. |
-| `permissions deny <key> --mfe M --host-policy file [--access A] [--ticket-ref ID]` | Writes a denial into the host policy file. Where an approval stood, the grant is `revoked`. |
+| `permissions deny <key> --mfe M --host-policy file [--access A] [--ticket-ref ID]` | Writes a denial into the host policy file. Where the same access was approved, the grant is `revoked`. |
 
 ## Decide permission requests
 
@@ -79,6 +79,8 @@ Each request has one of these states:
 | `no-justification` | The request has an empty reason, so the build rejects it. |
 | `unknown` | No `--host-policy` was given. |
 
+For a pattern request such as `app.*`, the runtime decides each key on its own. When the host has a grant for a key that the pattern covers, the row's note names it.
+
 To approve a request, run:
 
 ```sh
@@ -87,7 +89,7 @@ npx crosshairs permissions approve __CART_TOTAL__ --mfe cart --host-policy src/h
 
 The grant is pinned to the request's `repoRef`. If the request has no `repoRef`, pass `--ref <repository>@<40-character commit SHA>`. The runtime ignores an approval without a full commit SHA. `--access` approves less than the request asks for, never more. The command refuses a global that `M` doesn't request, and a request that the build rejects for want of a reason.
 
-The new grant replaces the earlier grants for the same MFE and key. A denial on a pattern that covers the key still wins, and the command prints a warning. `--ticket-ref` records the ticket of the decision as `ticketRef` on the grant, and `permissions list` shows it. The runtime ignores `ticketRef`.
+The new grant replaces the earlier grants for the same MFE, key, and access. A grant for the other access stays, so denying the write of a key keeps its read approval. A denial on a pattern that covers the key still wins, and the command prints a warning. `--ticket-ref` records the ticket of the decision as `ticketRef` on the grant, and `permissions list` shows it. The runtime ignores `ticketRef`.
 
 Commit the host policy file in the host repo. The runtime reads the new grants on the next page load.
 

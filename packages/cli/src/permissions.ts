@@ -244,8 +244,11 @@ export function fmtPermissions(r: PermissionsResult): string {
 export const REQUEST_STATES = ['pending', 'partial', 'approved', 'host-allowed', 'denied', 'revoked', 'no-justification', 'unknown'] as const;
 export type RequestState = typeof REQUEST_STATES[number];
 
+/** Where a request sits in the manifest: the globals lists, or a `win::` pattern in approved.read or approved.write. */
+export type RequestFrom = From | 'approved.read' | 'approved.write';
+
 export interface RequestRow {
-  mfe: string; ownerTeam: string | null; key: string; access: Access; from: From; reason: string | null; repoRef: string | null;
+  mfe: string; ownerTeam: string | null; key: string; access: Access; from: RequestFrom; reason: string | null; repoRef: string | null;
   state: RequestState;
   /** The ticket on the host's grant for this MFE and key, when the platform team recorded one. */
   ticketRef: string | null;
@@ -266,6 +269,20 @@ export interface RequestsResult {
 
 const SHA = /^[0-9a-f]{40}$/i;
 
+/** Every window-global request in a manifest: the globals lists, plus `win::` entries in approved.read and approved.write (the runtime reads both as requests). */
+function requestsOf(raw: unknown): Array<Omit<DeclaredGlobal, 'from'> & { from: RequestFrom }> {
+  const out: Array<Omit<DeclaredGlobal, 'from'> & { from: RequestFrom }> = [...declaredGlobals(raw)];
+  const ap = isObj(raw) && isObj(raw.approved) ? raw.approved : {};
+  const reasons = isObj(ap.reasons) ? ap.reasons : {};
+  for (const k of ['read', 'write'] as const) {
+    for (const r of Array.isArray(ap[k]) ? ap[k] : []) {
+      if (typeof r !== 'string' || !r.startsWith('win::') || r.length <= 5) continue;
+      out.push({ key: r.slice(5), access: k, from: `approved.${k}`, ...(typeof reasons[r] === 'string' ? { reason: reasons[r] } : {}) });
+    }
+  }
+  return out;
+}
+
 /**
  * Every window global each remote requests (globals.reads, globals.writes, globals.requestedPermissions), with its
  * state under the host policy, using the runtime's HostPolicyRegistry so the precedence can't drift: the allowlist
@@ -284,10 +301,10 @@ export function permissionRequests(files: Array<{ file: string; raw: unknown }>,
     // The host's own globals are its own, not requests.
     if (m.role === 'host' || (m.mfe === 'host' && m.role !== 'remote')) continue;
     // The entries the build drops for want of a reason (P3): in the manifest, missing from what ships.
-    const sig = (g: DeclaredGlobal) => `${g.from}|${g.key}|${g.access}|${g.reason ?? ''}`;
+    const sig = (g: { from: string; key: string; access: string; reason?: string }) => `${g.from}|${g.key}|${g.access}|${g.reason ?? ''}`;
     const kept = new Map<string, number>();
-    for (const g of declaredGlobals(effective(f.raw))) kept.set(sig(g), (kept.get(sig(g)) ?? 0) + 1);
-    for (const g of declaredGlobals(f.raw)) {
+    for (const g of requestsOf(effective(f.raw))) kept.set(sig(g), (kept.get(sig(g)) ?? 0) + 1);
+    for (const g of requestsOf(f.raw)) {
       const res = `win::${g.key}`;
       let state: RequestState; let note: string | null = null;
       const left = kept.get(sig(g)) ?? 0;
@@ -311,16 +328,23 @@ export function permissionRequests(files: Array<{ file: string; raw: unknown }>,
             && !(typeof x.repoRef === 'string' && SHA.test(x.repoRef.split('@').pop() ?? '')));
           if (shaLess) note = 'the host policy approves this without a 40-character commit SHA in repoRef, so the runtime ignores the approval';
         }
+        // A pattern request: the runtime decides per key, so a grant on a narrower key covers that key only.
+        if (g.key.includes('*')) {
+          const narrower = grants.filter((x) => x && x.mfe === m.mfe && typeof x.resource === 'string' && x.resource !== res && matchResource(res, x.resource)).map((x) => `${x.state} ${String(x.resource).slice(5)}`);
+          if (narrower.length) note = [note, `this is a pattern; the host decides some keys it covers on their own (${[...new Set(narrower)].slice(0, 5).join(', ')})`].filter(Boolean).join('; ');
+        }
       }
       const ticket = grants.find((x) => x && x.mfe === m.mfe && x.resource === res && typeof x.ticketRef === 'string')?.ticketRef ?? null;
-      rows.push({ mfe: m.mfe, ownerTeam: m.ownerTeam ?? null, key: g.key, access: g.access, from: g.from, reason: g.reason ?? null, repoRef: g.repoRef ?? null, state, ticketRef: ticket, note, file: rel });
+      rows.push({ mfe: m.mfe, ownerTeam: m.ownerTeam ?? null, key: g.key, access: g.access as Access, from: g.from, reason: g.reason ?? null, repoRef: g.repoRef ?? null, state, ticketRef: ticket, note, file: rel });
     }
   }
   const order = (s: RequestState) => REQUEST_STATES.indexOf(s);
   rows.sort((a, b) => order(a.state) - order(b.state) || a.mfe.localeCompare(b.mfe) || a.key.localeCompare(b.key) || a.from.localeCompare(b.from));
+  // Counts cover every state for the MFE asked for (or all MFEs); rows only the state asked for.
+  const ofMfe = rows.filter((r) => !o.mfe || r.mfe === o.mfe);
   const counts = Object.fromEntries(REQUEST_STATES.map((s) => [s, 0])) as Record<RequestState, number>;
-  for (const r of rows) counts[r.state]++;
-  const shown = rows.filter((r) => (!o.mfe || r.mfe === o.mfe) && (!o.state || r.state === o.state));
+  for (const r of ofMfe) counts[r.state]++;
+  const shown = ofMfe.filter((r) => !o.state || r.state === o.state);
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'permissions-list', hostPolicy: o.policy ? { file: o.policyFile ?? 'host policy', policyVersion: typeof o.policy.policyVersion === 'string' ? o.policy.policyVersion : null } : null,
     filters: { mfe: o.mfe ?? null, state: o.state ?? null }, counts, rows: shown, problems };
 }
@@ -333,7 +357,7 @@ export function fmtPermissionRequests(r: RequestsResult): string {
   if (r.filters.mfe || r.filters.state) L.push(`Showing ${r.rows.length}${r.filters.state ? ` ${label[r.filters.state]}` : ''}${r.filters.mfe ? ` for ${r.filters.mfe}` : ''}.`);
   for (const x of r.rows) {
     L.push('', `  ${label[x.state].padEnd(16)} ${x.mfe} (${x.ownerTeam ?? '?'}) · ${x.key} · ${x.access} · ${x.from}`);
-    L.push(`  ${''.padEnd(16)} reason: ${x.reason?.trim() ? JSON.stringify(x.reason) : x.from === 'requestedPermissions' ? 'none' : '(globals.' + x.from + ' has no reason field)'}${x.repoRef ? ` · repoRef ${x.repoRef}` : ''}${x.ticketRef ? ` · ticket ${x.ticketRef}` : ''} · ${x.file}`);
+    L.push(`  ${''.padEnd(16)} reason: ${x.reason?.trim() ? JSON.stringify(x.reason) : x.from === 'requestedPermissions' ? 'none' : x.from.startsWith('approved.') ? 'none in approved.reasons' : '(globals.' + x.from + ' has no reason field)'}${x.repoRef ? ` · repoRef ${x.repoRef}` : ''}${x.ticketRef ? ` · ticket ${x.ticketRef}` : ''} · ${x.file}`);
     if (x.note) L.push(`  ${''.padEnd(16)} ${x.note}`);
   }
   if (r.problems.length) L.push('', `Skipped ${r.problems.length} file(s): ${r.problems.join('; ')}`);
@@ -372,7 +396,8 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
   const asked = list.filter((r) => r.state !== 'no-justification');
   let text: string; let doc: Record<string, any>;
   try { text = await readFile(o.policyFile, 'utf8'); } catch { throw new PermissionsError(`No host policy file at ${relative(cwd, o.policyFile) || o.policyFile}. Write the JSON the host passes to boot({ hostPolicy }) to a file first, and import it there.`, 'notFound'); }
-  try { doc = JSON.parse(text); } catch { throw new PermissionsError(`${relative(cwd, o.policyFile)} is not valid JSON.`, 'usage'); }
+  const bom = text.startsWith('\uFEFF');
+  try { doc = JSON.parse(bom ? text.slice(1) : text); } catch { throw new PermissionsError(`${relative(cwd, o.policyFile)} is not valid JSON.`, 'usage'); }
   if (!isObj(doc)) throw new PermissionsError(`${relative(cwd, o.policyFile)} is not a host policy object.`, 'usage');
   if (doc.grants !== undefined && !Array.isArray(doc.grants)) throw new PermissionsError(`grants in ${relative(cwd, o.policyFile)} is not a list.`, 'usage');
   const grants: unknown[] = doc.grants ?? [];
@@ -399,13 +424,25 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
   } else {
     if (!asked.length && !list.length && !old.length) throw new PermissionsError(`${o.mfe} doesn't request the global ${o.key} under --manifests, and the host policy has no grant for it. Check the name with crosshairs permissions list --mfe ${o.mfe}.`, 'notFound');
     const access = o.access ?? merge(list) ?? old.find((g) => ['read', 'write', 'readwrite'].includes(g.access))?.access ?? 'readwrite';
-    const wasApproved = old.some((g) => g.state === 'approved');
-    grant = { mfe: o.mfe, resource: res, access, state: wasApproved ? 'revoked' : 'denied', ...(o.ref ? { repoRef: o.ref } : {}), ...(ticket ? { ticketRef: ticket } : {}) };
+    // Set below: revoked where an approval stood for the same access, else denied.
+    grant = { mfe: o.mfe, resource: res, access, state: 'denied', ...(o.ref ? { repoRef: o.ref } : {}), ...(ticket ? { ticketRef: ticket } : {}) };
   }
-  const kept = grants.filter((g) => !same(g));
+  // The new grant replaces only the accesses it decides: an old grant for the other access stays, narrowed.
+  const modesOf = (a: unknown): Array<'read' | 'write'> => (a === 'readwrite' ? ['read', 'write'] : a === 'read' || a === 'write' ? [a] : []);
+  const newModes = modesOf(grant.access);
+  if (action === 'deny') grant.state = old.some((g) => g.state === 'approved' && modesOf(g.access).some((m) => newModes.includes(m))) ? 'revoked' : 'denied';
+  const kept: unknown[] = []; const replaced: HostGrant[] = [];
+  for (const g of grants) {
+    if (!same(g)) { kept.push(g); continue; }
+    const left = modesOf(g.access).filter((m) => !newModes.includes(m));
+    if (left.length === modesOf(g.access).length && left.length) { kept.push(g); continue; }
+    replaced.push(g);
+    if (left.length) kept.push({ ...g, access: left.length === 2 ? 'readwrite' : left[0] });
+  }
   if (kept.length + 1 > MAX_GRANTS) throw new PermissionsError(`The host policy holds ${kept.length} grants, and the runtime reads only the first ${MAX_GRANTS}. Drop grants the remotes no longer declare first (crosshairs doctor --host-policy lists them).`, 'usage');
   doc.grants = [...kept, grant];
-  await saveManifest(o.policyFile, text, doc);
+  await saveManifest(o.policyFile, bom ? text.slice(1) : text, doc);
+  if (bom) await writeFile(o.policyFile, '\uFEFF' + await readFile(o.policyFile, 'utf8'));
   const after = permissionRequests(o.files, { mfe: o.mfe, policy: doc as HostPolicy, cwd }).rows.filter((r) => r.key === o.key && r.state !== 'no-justification');
   const state = after[0]?.state ?? (action === 'approve' ? 'approved' : grant.state as RequestState);
   const warnings: string[] = [];
@@ -419,7 +456,7 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
     const need = merge(asked);
     if (need && need !== grant.access && grant.access !== 'readwrite') warnings.push(`the request asks for ${need}; this approves only ${grant.access}, so the request stays partly approved`);
   } else if (reg.hostAllows(res)) warnings.push(`the host's allow list covers ${o.key}, so any remote may still use it`);
-  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'permissions-decide', action, mfe: o.mfe, key: o.key, file: relative(cwd, o.policyFile) || o.policyFile, grant, replaced: old, state, warnings };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'permissions-decide', action, mfe: o.mfe, key: o.key, file: relative(cwd, o.policyFile) || o.policyFile, grant, replaced, state, warnings };
 }
 
 export function fmtDecide(r: DecideResult): string {

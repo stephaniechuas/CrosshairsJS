@@ -209,6 +209,22 @@ describe('feat-0310 permissions list', () => {
     const after = permissionRequests(await findManifestFiles(d), { policy: POLICY, cwd: d });
     expect(after.rows.some((x) => x.key === '__CART_TOTAL__')).toBe(false);
   });
+  it('feat-0310:input a win:: entry in approved.read or approved.write is a request too, and an empty approved.reasons rejects it', async () => {
+    const d = fleet({ legacy: { mfe: 'legacy', ownerTeam: 'team-legacy', approved: { write: ['win::__LEG_W__', 'ls::legacy'], read: ['win::__LEG_R__'], reasons: { 'win::__LEG_W__': 'old badge', 'win::__LEG_R__': '' } } } });
+    const r = permissionRequests(await findManifestFiles(d), { policy: POLICY, mfe: 'legacy', cwd: d });
+    expect(r.rows.map((x) => [x.key, x.from, x.access, x.state, x.reason])).toEqual([['__LEG_W__', 'approved.write', 'write', 'pending', 'old badge'], ['__LEG_R__', 'approved.read', 'read', 'no-justification', '']]);
+    // Counts follow --mfe.
+    expect(r.counts).toMatchObject({ pending: 1, 'no-justification': 1, approved: 0 });
+    expect((await run(d, 'approve', '__LEG_W__', '--mfe', 'legacy', '--ref', SHA2)).code).toBe(0);
+    expect(stateOf(permissionRequests(await findManifestFiles(d), { policy: policyOf(d) }), 'legacy', '__LEG_W__')).toEqual(['approved']);
+  });
+  it('feat-0310:input a pattern request names the narrower grants the host decides on their own', async () => {
+    const d = fleet({ pat: { mfe: 'pat', ownerTeam: 't', globals: { requestedPermissions: [{ key: 'app.*', access: 'read', reason: 'config' }] } } });
+    const p = { ...POLICY, grants: [...POLICY.grants!, { mfe: 'pat', resource: 'win::app.user', access: 'read' as const, state: 'denied' as const }] };
+    const row = permissionRequests(await findManifestFiles(d), { policy: p, mfe: 'pat' }).rows[0];
+    expect(row.state).toBe('pending');
+    expect(row.note).toContain('denied app.user');
+  });
 });
 
 // ------------------------------------------------------------------ approve and deny (feat-0311)
@@ -283,6 +299,32 @@ describe('feat-0311 permissions approve and deny', () => {
     expect(again.warnings[0]).toMatch(/still denies the write/);
     const part = JSON.parse((await run(d, 'approve', '__USER__', '--mfe', 'cart', '--access', 'read', '--json')).out);
     expect(part.warnings).toEqual(['the request asks for readwrite; this approves only read, so the request stays partly approved']);
+  });
+  it('feat-0311:order a decision on one access keeps the grant for the other access', async () => {
+    const d = fleet();
+    // __USER__ has a read approval. Denying the write keeps it, and the write was never approved, so it is denied.
+    const r = JSON.parse((await run(d, 'deny', '__USER__', '--mfe', 'cart', '--access', 'write', '--json')).out);
+    expect(r.grant).toMatchObject({ state: 'denied', access: 'write' });
+    expect(r.replaced).toEqual([]);
+    const reg = () => { const x = new HostPolicyRegistry(); x.set(policyOf(d)); return x; };
+    expect(reg().decision('cart', 'win::__USER__', 'read')).toBe('approved');
+    expect(reg().decision('cart', 'win::__USER__', 'write')).toBe('denied');
+    // __PROMO__ has a readwrite approval and a write denial. Approving the read narrows the approval's other access away from nothing.
+    const a = JSON.parse((await run(d, 'approve', '__PROMO__', '--mfe', 'cart', '--access', 'read', '--json')).out);
+    expect(a.replaced.map((g: any) => `${g.state} ${g.access}`)).toEqual(['approved readwrite']);
+    expect(policyOf(d).grants!.filter((g) => g.resource === 'win::__PROMO__').map((g) => `${g.state} ${g.access}`)).toEqual(['approved write', 'denied write', 'approved read']);
+    expect(reg().decision('cart', 'win::__PROMO__', 'write')).toBe('denied');
+    // Revoking the read of a readwrite approval leaves the write approval.
+    const v = JSON.parse((await run(d, 'deny', '__CART_COUNT__', '--mfe', 'cart', '--access', 'write', '--json')).out);
+    expect(v.grant.state).toBe('revoked');
+  });
+  it('feat-0311:input a policy file with a byte order mark is read and written back with it', async () => {
+    const d = fleet();
+    writeFileSync(join(d, 'host-policy.json'), '\uFEFF' + JSON.stringify(POLICY, null, 2) + '\n');
+    expect((await run(d, 'approve', '__CART_TOTAL__', '--mfe', 'cart')).code).toBe(0);
+    const text = readFileSync(join(d, 'host-policy.json'), 'utf8');
+    expect(text.startsWith('\uFEFF{\n  "policyVersion"')).toBe(true);
+    expect((await run(d, 'list', '--state', 'approved', '--json')).code).toBe(0);
   });
   it('feat-0311:integration the file keeps its indent, other grants and fields, and the runtime reads the result', async () => {
     const d = fleet();
