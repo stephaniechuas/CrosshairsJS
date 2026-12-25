@@ -113,7 +113,7 @@ Run `npx crosshairs status --json` against a session and read `latest`. These fi
 | `stage1.manifestContested` | Runtime manifests refused because a different manifest, with another team or other approvals, was already registered for that build. Check who registered the second one. |
 | `stage1.hostPolicy.policyVersion` | The host policy version that the session ran under. |
 
-Version 0.5.0 has no command that lists permission requests. To build the backlog, read `globals.requestedPermissions` in each remote's manifest. Then run `npx crosshairs artifacts --json` and look for `governance.approvalState: pending-review`.
+To build the backlog of permission requests, collect each remote's manifest in one folder. Then run `npx crosshairs permissions list --state pending --manifests <folder> --host-policy <your policy JSON>`. Decide each request with `permissions approve` or `permissions deny`, which write the grant into the policy file. [Decide permission requests](/reference/cli#decide-permission-requests) has the steps. On the dashboard, these requests show in the **Pending approval** column, not as findings.
 
 Remotes archive the globals they no longer need, so a grant can outlive its use. Run `npx crosshairs doctor --mfe <id> --host-policy <your policy JSON>` in a remote's repo to list the grants its manifest doesn't declare, then drop them from the host policy. Each remote's `dormant-grant` findings in SIT show the same grants in use. Once no remote has a `dormant-grant` finding, set `requireDeclaration: true` in `hostPolicy` so that a grant counts only while the manifest declares the global.
 

@@ -22,14 +22,14 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 
 | Command | Output |
 |---|---|
-| `report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team. `--all` adds `correlated` Red records and `observe` rules. |
+| `report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team. `--all` adds `correlated` Red records and `observe` rules. A window global that a remote requested and the host hasn't decided yet is counted per team as `pendingApproval`, not as a finding. |
 | `report --scenario <id> [--run R] [--all]` | One test scenario across runs, from sessions the [Playwright fixture](./playwright) tagged: for each finding, in how many runs it appeared, and whether on the first attempt or only on a retry. Sessions with no scenario are left out and counted. Exit 1 when no session has the id, with the nearest ids. |
 | `compliance` | Remotes that are unstamped or stale, missing manifests, and seams that aren't fully active. |
 | `incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incidents, filtered. |
 | `journey <journeyId>` | Everything recorded under one journey, across sessions. |
 | `diff <a.json> <b.json>` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. |
 | `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
-| `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. Micro-frontend names link to the `repository` in each manifest, read from `--manifests` (default `.`) and from the manifests the runtime saw. |
+| `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. The violation leaderboard shows pending requests in their own **Pending approval** column. Micro-frontend names link to the `repository` in each manifest, read from `--manifests` (default `.`) and from the manifests the runtime saw. |
 | `dashboard --ignore file` | Hides the findings in the platform owner's ignore file, which must have `"scope": "fleet"`. The fleet view never reads an MFE's file. |
 | `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
 
@@ -48,6 +48,48 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `permissions archive <key> --mfe M [--base ref]` | Moves the window global `key` from `M`'s `globals.reads`, `globals.writes` or `globals.requestedPermissions` to `globals.archived`, with today's UTC date. If the team already deleted it, the entry comes from the manifest on `--base`. |
 | `permissions restore <key> --mfe M [--host-policy file]` | Puts the newest archived entry for `key` back in the list it came from, at the end. It's refused after the retention window. |
 | `permissions prune --mfe M [--host-policy file]` | Deletes the archived entries that are past the retention window. |
+
+## For the platform team
+
+These commands read the manifests under `--manifests` and the host policy JSON that the host imports into `boot({ hostPolicy })`. Run them in the host repo.
+
+| Command | Output |
+|---|---|
+| `permissions list [--mfe M] [--state S] [--host-policy file]` | Every window global that the remotes request in `globals.reads`, `globals.writes`, or `globals.requestedPermissions`, with its state. `--state pending` lists only the requests that wait for the host. Without `--host-policy`, the state is `unknown`. |
+| `permissions approve <key> --mfe M --host-policy file [--access A] [--ref <repository>@<sha>] [--ticket-ref ID]` | Writes an approved grant for `M`'s request into the host policy file. |
+| `permissions deny <key> --mfe M --host-policy file [--access A] [--ticket-ref ID]` | Writes a denial into the host policy file. Where an approval stood, the grant is `revoked`. |
+
+## Decide permission requests
+
+List the requests that wait for the host:
+
+```sh
+npx crosshairs permissions list --state pending --manifests remotes --host-policy src/host-policy.json
+```
+
+Each request has one of these states:
+
+| State | Meaning |
+|---|---|
+| `pending` | No grant decides the request yet. |
+| `partial` | The host approved part of the access, for example the read of a `readwrite` request. |
+| `approved` | A grant pinned to a commit SHA approves every access the request asks for. |
+| `host-allowed` | The host's `allow` list covers the global. |
+| `denied`, `revoked` | A grant denies or revokes the access. A denial wins over any approval. |
+| `no-justification` | The request has an empty reason, so the build rejects it. |
+| `unknown` | No `--host-policy` was given. |
+
+To approve a request, run:
+
+```sh
+npx crosshairs permissions approve __CART_TOTAL__ --mfe cart --host-policy src/host-policy.json --ticket-ref PLAT-123
+```
+
+The grant is pinned to the request's `repoRef`. If the request has no `repoRef`, pass `--ref <repository>@<40-character commit SHA>`. The runtime ignores an approval without a full commit SHA. `--access` approves less than the request asks for, never more. The command refuses a global that `M` doesn't request, and a request that the build rejects for want of a reason.
+
+The new grant replaces the earlier grants for the same MFE and key. A denial on a pattern that covers the key still wins, and the command prints a warning. `--ticket-ref` records the ticket of the decision as `ticketRef` on the grant, and `permissions list` shows it. The runtime ignores `ticketRef`.
+
+Commit the host policy file in the host repo. The runtime reads the new grants on the next page load.
 
 ## Archive a global the MFE no longer needs
 
@@ -74,7 +116,11 @@ The entry moves to `globals.archived` with the date and the grant's commit refer
 | `--json` | JSON output, `cliSchemaVersion 2`. `explain --json` follows `schemas/explain.schema.json`. Every other command follows `schemas/cli.schema.json`. |
 | `--manifests <dir>` | Where to look for `crosshairs.manifest.json` files. The default is the current folder. |
 | `--base <ref>` | `doctor` and `permissions archive`. The git branch or commit to compare the manifest with. The default is `origin/$GITHUB_BASE_REF` on GitHub Actions, else `origin/HEAD`. Outside a git work tree there is nothing to compare. |
-| `--host-policy <file>` | `doctor`, `permissions` and `manifest --write`. The host's policy as JSON, the object the host passes to `boot({ hostPolicy })`. Its `archiveRetentionDays` sets the retention window. |
+| `--host-policy <file>` | `doctor`, `permissions` and `manifest --write`. The host's policy as JSON, the object the host passes to `boot({ hostPolicy })`. Its `archiveRetentionDays` sets the retention window. `permissions approve` and `deny` write to it. |
+| `--state <state>` | `permissions list` only. Lists only the requests in this state, for example `pending`. |
+| `--access <read\|write\|readwrite>` | `permissions approve` and `deny`. The access to decide. The default is the access the request asks for. |
+| `--ref <repository>@<sha>` | `permissions approve` only. The commit to pin the approval to, when the request has no `repoRef`. |
+| `--ticket-ref <id>` | `permissions approve` and `deny`. The ticket of the decision, written as `ticketRef` on the grant. |
 | `--strict` | Exit with `5` when the evidence is degraded. |
 | `--no-also-affected` | `explain` only. Leaves out readers that haven't failed yet. |
 | `--no-ownership` | `impact` only. Leaves out the edges from a micro-frontend to everything it owns. |
@@ -123,6 +169,7 @@ The entry moves to `globals.archived` with the date and the grant's commit refer
 | `lastSeenBuildId` | The writer's `buildId` in the session where the finding was last seen. |
 | `latestBuildId` | The writer's `buildId` in its newest stored session. |
 | `seenInLatestSession` | Whether the finding is in the writer's newest stored session. |
+| `pendingApproval` | Whether the finding is only a window-global request that the host hasn't decided yet, in the newest session that recorded it. `byTeam` counts these rows as `pendingApproval` and leaves them out of `findings`, `red`, `yellow`, and `info`. A denied or revoked request stays a finding. |
 
 ## Older artifacts
 

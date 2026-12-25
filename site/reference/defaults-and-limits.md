@@ -15,6 +15,7 @@ This page lists the defaults that version 0.5.0 chose where the specification is
 | Manifests | Up to 256 micro-frontends and 512 stored builds per page. At the build cap, a new build's manifest isn't stored and its micro-frontend's main manifest applies; a stored build is never pushed out to make room. |
 | Lifecycle hooks | Up to 8 `onBeforeLogout` hooks and 8 `onMfeRegistered` hooks per collector. A hook that throws is ignored. A logout started from a hook doesn't run the hooks again. A chain of registrations started from `onMfeRegistered` hooks stops after 256 signals, with a manifest error. |
 | Archived globals | An archived window global can be restored for 90 days, or the host policy's `archiveRetentionDays`. `doctor` warns from 15 days before the end and fails after it. Up to 100 entries in `globals.archived`. |
+| Host grants | The runtime reads the first 2,000 grants in `hostPolicy`. `permissions approve` and `deny` refuse to write past that. An approval counts only when its `repoRef` ends in a full 40-character commit SHA. |
 | Dormant grants | Shadow mode: a host grant for a global the manifest doesn't declare still counts, with an Info `dormant-grant` finding, until the host sets `requireDeclaration: true`. |
 | Custom events | The depth limit is 5. A cycle, where the same event type is already on the dispatch stack, gets a card at any depth. |
 
@@ -26,7 +27,7 @@ In dev, the dev middleware is the sink. In SIT and UAT, the platform provides on
 |---|---|---|
 | Runtime | `snapshot()`, `exportArtifacts()`, `registries()`, `setCorrelation()`, and console warnings for rules in `warn` mode | `flush()`, which returns `false` with no sink, and the send at the end of the session |
 | Playwright | `crosshairsGate` on a snapshot from the page | Nothing |
-| CLI | `init`, `doctor` without its runtime check, and `diff` on two snapshot files that you saved | Every command that reads the store: `incident`, `explain`, `coverage`, `tail`, `impact`, `map`, `artifacts`, `status`, `report`, `compliance`, `incidents`, `journey`, `dashboard`, `manifest --check`, and `request` |
+| CLI | `init`, `doctor` without its runtime check, `permissions`, and `diff` on two snapshot files that you saved | Every command that reads the store: `incident`, `explain`, `coverage`, `tail`, `impact`, `map`, `artifacts`, `status`, `report`, `compliance`, `incidents`, `journey`, `dashboard`, `manifest --check`, and `request` |
 
 ## Known limits
 

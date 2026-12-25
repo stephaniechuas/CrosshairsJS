@@ -25,7 +25,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs tail [-n N]` | The last N trail events, with ring truncation and loss. |
 | `npx crosshairs impact <target> [--depth N] [--no-ownership]` | The seam graph around a resource, function or MFE (depth 2 by default, capped at 6). |
 | `npx crosshairs map` | Which MFE reads and writes which resource, and which resources have several writers. |
-| `npx crosshairs report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team, with first and last seen, the writer build it was last seen on, and whether it is in the writer's latest session. |
+| `npx crosshairs report [--all] [--writer M] [--team T] [--rule R] [--ticket]` | Findings across every stored session, one row per fingerprint, grouped by team (requests waiting for the host are counted as pending approval, not as findings), with first and last seen, the writer build it was last seen on, and whether it is in the writer's latest session. |
 | `npx crosshairs report --scenario <id> [--run R] [--all]` | One test scenario across runs, from sessions the Playwright fixture tagged: in how many runs each finding appeared, on the first attempt or only on a retry. |
 | `npx crosshairs compliance` | Adoption: unstamped or stale remotes, missing manifests, surfaces that aren't fully active. |
 | `npx crosshairs incidents [--writer M] [--victim M] [--status S] [--journey J]` | The incident list, filtered. |
@@ -38,6 +38,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs ignore add <fp>... [--mfe M]`, `ignore list` | Note findings in `crosshairs.ignore.json`, and list them. |
 | `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match what the manifest declares: `approved.*`, and `globals.*` for window globals? Requests with an empty reason count as rejected (no justification). Declared globals nothing touched are listed with an archive command. |
 | `npx crosshairs manifest --check --write --mfe M` | Opt-in: adds `M`'s undeclared reads and writes to its manifest with an empty reason each, and prints the diff. The build rejects each one until the team writes its reason. A global archived within the retention window is put back instead. |
+| `npx crosshairs permissions list [--state pending]`, `permissions approve\|deny <key> --mfe M --host-policy file` | For the platform team: every window-global request with its state, and the decision written into the host policy JSON. |
 | `npx crosshairs permissions archive\|restore <key> --mfe M`, `permissions prune --mfe M` | Archive a window global the MFE no longer needs, with the date; put it back within 90 days; delete archived entries after that. |
 | `npx crosshairs init --mfe M --team T [--repository URL]` | Writes a `crosshairs.manifest.json`, with `repository` from `--repository`, `package.json` or the git origin, and prints the build plugin setup. |
 | `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. Info lines say when the same manifest was registered more than once, and which federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. Checks archived globals and their retention window, warns about globals dropped since `--base`, and with `--host-policy` lists dormant host grants. |
@@ -55,6 +56,7 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `lastSeenBuildId` | The writer's `buildId` in the session where it was last seen. |
 | `latestBuildId` | The writer's `buildId` in its newest stored session. |
 | `seenInLatestSession` | Whether it appears in the writer's newest stored session. |
+| `pendingApproval` | Whether it is only a window-global request that the host hasn't decided yet. Counted per team as `pendingApproval`, not as a finding. |
 
 `diff a.json b.json` lists findings that are in `a` and not seen in `b` as `notSeenInB`, which is also not a fix.
 
