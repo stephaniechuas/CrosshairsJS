@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `crosshairs permissions archive <key> --mfe M`: moves a window global the MFE no longer needs into `globals.archived` with today's UTC date and the grant's commit reference. `permissions restore` puts it back within the retention window (90 days, or the host policy's `archiveRetentionDays`), and `permissions prune` deletes entries past it. `manifest --check --write` puts an archived global back instead of requesting it again. Kind `permissions` in `cli.schema.json`; `globals.archived` in the manifest schema.
+- `crosshairs doctor` checks `globals.archived`: it fails on an invalid entry or one past the window, and warns from 15 days before the end. It warns about window globals that the manifest on the base branch (`--base`, else `origin/$GITHUB_BASE_REF` or `origin/HEAD`) declares and this one neither declares nor archives, with the archive command. With `--host-policy file`, an info line lists the host's grants for globals the manifest doesn't declare.
+- `manifest --check` lists declared window globals that no session touched (`unusedGlobals`), with the archive command. They never fail the check. The MFE dashboard shows them in its drift section.
+- Runtime: a host grant for a window global counts only while the remote's manifest declares the global. In shadow mode, the default, the access is still allowed and gets an Info `dormant-grant` finding. `hostPolicy.requireDeclaration: true` stops counting the grant, so the access is an undeclared read or write. Fingerprints of other findings don't change.
 - Zero-config build plugin: `mfe` and `ownerTeam` come from `crosshairs.manifest.json` when left out, `buildId` from the CI commit or `git rev-parse`. One line per build says what it found.
 - A remote's bundle registers its own stamp and manifest before the remote's code runs, and the plugin copies the manifest next to `remoteEntry.js` (`registerManifest`, `emitManifest`, both on).
 - The host lists only its own manifest in `boot()`. A remote manifest passed there still works, with one console warning, and the remote's own copy replaces it when the remote runs.

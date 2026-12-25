@@ -14,6 +14,8 @@ This page lists the defaults that version 0.5.0 chose where the specification is
 | Playwright fixture | The gate fails a test by default (`gate: 'fail'`). Teardown waits up to 5 s per page for a flush and a read. An attachment over 1,000,000 bytes becomes a short note. Up to 10 snapshots handed over before a logout or an unload are kept per test. |
 | Manifests | Up to 256 micro-frontends and 512 stored builds per page. At the build cap, a new build's manifest isn't stored and its micro-frontend's main manifest applies; a stored build is never pushed out to make room. |
 | Lifecycle hooks | Up to 8 `onBeforeLogout` hooks and 8 `onMfeRegistered` hooks per collector. A hook that throws is ignored. A logout started from a hook doesn't run the hooks again. A chain of registrations started from `onMfeRegistered` hooks stops after 256 signals, with a manifest error. |
+| Archived globals | An archived window global can be restored for 90 days, or the host policy's `archiveRetentionDays`. `doctor` warns from 15 days before the end and fails after it. Up to 100 entries in `globals.archived`. |
+| Dormant grants | Shadow mode: a host grant for a global the manifest doesn't declare still counts, with an Info `dormant-grant` finding, until the host sets `requireDeclaration: true`. |
 | Custom events | The depth limit is 5. A cycle, where the same event type is already on the dispatch stack, gets a card at any depth. |
 
 ## Without a sink
