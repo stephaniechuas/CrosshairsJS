@@ -2,8 +2,8 @@ import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises';
 import { join, resolve, dirname, relative, sep } from 'node:path';
 import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type HostPolicy, type ManifestRepository } from '@crosshairsjs/runtime';
 import { findManifestFiles } from './explain.js';
-import { baseManifest, dormantGrants, droppedGlobals, retention, retentionDays } from './permissions.js';
-import { unjustifiedRequests } from './fleet.js';
+import { baseManifest, dormantGrants, droppedGlobals, retention, retentionDays, shq } from './permissions.js';
+import { rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
 
 /** `crosshairs init` and `crosshairs doctor`: onboarding without tribal knowledge. */
@@ -130,11 +130,9 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
     const href = repositoryWebUrl(manifest.repository);
     add('repository declared', !!manifest.repository, manifest.repository ? `${manifest.repository.url}${manifest.repository.directory ? ` (${manifest.repository.directory})` : ''}${href ? '' : ', no browsable link for this URL'}` : 'no repository in crosshairs.manifest.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code', false);
   }
-  // Requests that manifest --write added carry an empty reason until the team writes one: the build fails until then.
-  if (manifest && hasReasons(raw)) {
-    const missing = unjustifiedRequests(raw);
-    add('requests have reasons', !missing.length, missing.length ? `no reason yet for ${missing.join(', ')}: write why the MFE needs each one in crosshairs.manifest.json (approved.reasons, or the reason of its globals.requestedPermissions entry)` : 'every request that manifest --write added has a reason');
-  }
+  // Requests that manifest --write added carry an empty reason until the team writes one: the build rejects them.
+  const rejected = raw ? rejectUnjustified(raw as Record<string, unknown>).rejected : [];
+  if (manifest && rejected.length) checks.push({ check: 'requests rejected', ok: true, required: false, info: true, detail: `the build rejects ${rejected.join(', ')}, reason: no justification. Write why the MFE needs each one in crosshairs.manifest.json (approved.reasons, or the reason of its globals.requestedPermissions entry) to request it` });
   if (manifest) await globalsLifecycle(checks, raw, manifest, file, o);
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
@@ -172,6 +170,8 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
 async function globalsLifecycle(checks: DoctorCheck[], raw: unknown, m: CrosshairsManifest, file: string | null, o: { base?: string; hostPolicy?: HostPolicy | null; now?: Date }): Promise<void> {
   const add = (check: string, ok: boolean, detail: string, required = true, info = false) => checks.push({ check, ok, required, detail, ...(info ? { info } : {}) });
   const days = retentionDays(o.hostPolicy);
+  const set = o.hostPolicy?.archiveRetentionDays;
+  if (set !== undefined && set !== days) add('host retention window', true, `archiveRetentionDays ${JSON.stringify(set)} in the host policy is not a whole number of days from 1 to 3650, so the default of ${days} days applies`, false, true);
   const r = retention(raw, o.now ?? new Date(), days);
   if (r.errors.length) add('archived globals valid', false, `${r.errors.join('; ')}: fix globals.archived in crosshairs.manifest.json`);
   if (r.expired.length) add('archived globals within retention', false, `archived more than ${days} days ago: ${r.expired.map((a) => `${a.key} (${a.archivedAt})`).join(', ')}. Their approvals can't be restored any more: run npx crosshairs permissions prune --mfe ${m.mfe}, and request a global again if the MFE still needs it`);
@@ -181,12 +181,12 @@ async function globalsLifecycle(checks: DoctorCheck[], raw: unknown, m: Crosshai
     if (b && 'note' in b) add('globals dropped since base', true, `skipped: ${b.note}`, false, true);
     else if (b) {
       const gone = droppedGlobals(raw, b.raw);
-      if (gone.length) add('globals dropped since base', false, `${gone.map((g) => `${g.key} (${g.access})`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} declared on ${b.ref} but not here. Archive ${gone.length === 1 ? 'it' : 'each'} so a revert can restore the approval: ${[...new Set(gone.map((g) => g.key))].map((k) => `npx crosshairs permissions archive ${k} --mfe ${m.mfe}`).join('; ')}`, false);
+      if (gone.length) add('globals dropped since base', false, `${gone.map((g) => `${g.key} (${g.access})`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} declared on ${b.ref} but not here. Archive ${gone.length === 1 ? 'it' : 'each'} so a revert can restore the approval: ${[...new Set(gone.map((g) => g.key))].map((k) => `npx crosshairs permissions archive ${shq(k)} --mfe ${m.mfe}`).join('; ')}`, false);
     }
   }
   if (o.hostPolicy) {
     const d = dormantGrants(o.hostPolicy, raw, m.mfe);
-    if (d.length) add('dormant host grants', true, `the host policy grants ${d.map((g) => `${g.key} (${g.access}${g.repoRef ? `, ${g.repoRef}` : ''})`).join(', ')}, which ${m.mfe}'s manifest doesn't declare. The platform team can drop ${d.length === 1 ? 'it' : 'them'} from the host policy`, false, true);
+    if (d.length) add('dormant host grants', true, `the host policy grants ${d.map((g) => `${g.key} (${g.access}${g.repoRef ? `, ${g.repoRef}` : ''})`).join(', ')}, which ${m.mfe}'s manifest doesn't declare. The platform team can drop ${d.length === 1 ? 'it' : 'them'} from the host policy; a host with requireDeclaration on treats these accesses as undeclared`, false, true);
   }
 }
 
@@ -200,9 +200,3 @@ export function fmtDoctor(r: DoctorResult): string {
   return [`Doctor${r.mfe ? ` for ${r.mfe}` : ''}: ${r.ok ? 'OK' : 'problems found'}`, ...r.checks.map((c) => `  ${c.info ? 'info' : c.ok ? 'ok  ' : c.required ? 'FAIL' : 'warn'} ${c.check}: ${c.detail}`)].join('\n');
 }
 
-/** Does the manifest use reasons at all (approved.reasons, or a reason field on a requested permission)? */
-function hasReasons(raw: unknown): boolean {
-  const m = raw as any;
-  const r = m?.approved?.reasons;
-  return (!!r && typeof r === 'object' && Object.keys(r).length > 0) || (Array.isArray(m?.globals?.requestedPermissions) && m.globals.requestedPermissions.some((p: any) => p && typeof p === 'object' && 'reason' in p));
-}

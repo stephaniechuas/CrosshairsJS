@@ -1,4 +1,4 @@
-// feat-0211: manifest --check --write --mfe M (opt-in). feat-0212: requests without a reason fail doctor and manifest --check.
+// feat-0211: manifest --check --write --mfe M (opt-in). feat-0212: the build rejects a request with no reason (reason: no justification).
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,10 @@ import { manifestRequests, validateManifest } from '@crosshairsjs/runtime';
 import { validateArtifact } from '../../dev-middleware/src/index.js';
 import { manifestWrite, fmtManifestWrite, ManifestWriteError } from '../src/manifest-write.js';
 import { findManifestFiles } from '../src/explain.js';
-import { manifestCheck, unjustifiedRequests } from '../src/fleet.js';
+import { manifestCheck, rejectUnjustified } from '../src/fleet.js';
+import { fmtManifestCheck } from '../src/format.js';
+import { rejectUnjustified as buildReject, builtManifest, resolveIdentity } from '../../build-plugin/src/identity.js';
+import { printIdentity } from '../../build-plugin/src/identity.js';
 import { doctor } from '../src/onboarding.js';
 import { main } from '../src/index.js';
 import type { Store } from '../src/store.js';
@@ -45,7 +48,8 @@ describe('feat-0211 manifest --check --write', () => {
     expect(m.approved.read.concat(m.approved.write).some((x: string) => x.startsWith('win::'))).toBe(false);
     expect(fmtManifestWrite(r)).toContain('+ approved.write: storage::local::cart:total, approved.reasons ""');
     expect(fmtManifestWrite(r)).toContain('+ globals.requestedPermissions: __CART_COUNT__ (readwrite), reason ""');
-    expect(r.ok).toBe(false); // reasons still empty
+    expect(r).toMatchObject({ rejected: ['storage::local::cart:total', 'storage::local::promo', 'win::__CART_COUNT__', 'win::__THEME__'], ok: true });
+    expect(fmtManifestWrite(r)).toContain('The build rejects each one, with the reason "no justification"');
   });
 
   it('feat-0211:fallback a truncated trail warns the evidence is partial; nothing undeclared leaves the file byte-identical', async () => {
@@ -55,7 +59,7 @@ describe('feat-0211 manifest --check --write', () => {
     expect(fmtManifestWrite(r)).toContain('Partial evidence: the trail dropped older events in 1 session(s)');
     const d2 = folder(CART); const before = file(d2);
     const r2 = await write(d2, store([ev('cart', 'write', 'storage::local::cart:items')]));
-    expect(r2).toMatchObject({ added: [], skipped: [], unjustified: [], ok: true });
+    expect(r2).toMatchObject({ added: [], skipped: [], rejected: [], ok: true });
     expect(fmtManifestWrite(r2)).toContain('No changes');
     expect(file(d2)).toBe(before);
   });
@@ -89,20 +93,25 @@ describe('feat-0211 manifest --check --write', () => {
     const d = folder(tabbed);
     await write(d, store(trail));
     const once = file(d);
+    // A second run before the reasons are written adds nothing: the rejected entries are already there.
+    expect((await write(d, store(trail))).added).toEqual([]);
+    expect(file(d)).toBe(once);
     expect(Object.keys(JSON.parse(once))).toEqual(['mfe', 'ownerTeam', 'repository', 'approved', 'globals']);
     expect(once.startsWith('{\n\t"mfe"')).toBe(true);
     expect(JSON.parse(once).globals.requestedPermissions[0]).toEqual({ key: '__OLD__', access: 'read', reason: 'legacy' });
     const filled = once.replaceAll('""', '"shows the running total"');
     writeFileSync(join(d, 'm0', 'crosshairs.manifest.json'), filled);
     const r = await write(d, store(trail));
-    expect(r).toMatchObject({ added: [], unjustified: [], ok: true });
+    expect(r).toMatchObject({ added: [], rejected: [], ok: true });
     expect(file(d)).toBe(filled);
   });
 
   it('feat-0211:order a read that becomes a write gets an empty reason again, and CRLF line endings are kept', async () => {
     const d = folder(JSON.stringify({ ...CART, approved: { ...CART.approved, read: ['storage::local::theme'], reasons: { 'storage::local::theme': 'shows the theme' } } }, null, 2).replace(/\n/g, '\r\n') + '\r\n');
     const r = await write(d, store([ev('cart', 'write', 'storage::local::theme')]));
-    expect(r).toMatchObject({ added: [{ resource: 'storage::local::theme', entry: 'approved.write' }], unjustified: ['storage::local::theme'], ok: false });
+    expect(r).toMatchObject({ added: [{ resource: 'storage::local::theme', entry: 'approved.write' }], rejected: ['storage::local::theme'], cleared: ['storage::local::theme'] });
+    expect(fmtManifestWrite(r)).toContain('Reason emptied, because the key now covers a new access too');
+    expect(validateArtifact('cli', r)).toEqual({ ok: true, errors: [] });
     expect(JSON.parse(file(d)).approved.reasons).toEqual({ 'storage::local::theme': '' });
     expect(file(d).split('\n').every((l, i, a) => i === a.length - 1 || l.endsWith('\r'))).toBe(true);
   });
@@ -122,55 +131,68 @@ describe('feat-0211 manifest --check --write', () => {
     expect((await write(d2, store([ev('cart', 'write', 'storage::local::shared:prefs')]))).added.map((a) => a.resource)).toEqual(['storage::local::shared:prefs']);
     // What --write adds is exactly what --check asked for: the check passes once the reasons are in.
     const m = JSON.parse(file(d2)); m.approved.reasons['storage::local::shared:prefs'] = 'currency picker';
-    expect(manifestCheck(store([ev('cart', 'write', 'storage::local::shared:prefs')]), [m]).manifests[0]).toMatchObject({ undeclaredWrites: [], unjustified: [], ok: true });
+    expect(manifestCheck(store([ev('cart', 'write', 'storage::local::shared:prefs')]), [m]).manifests[0]).toMatchObject({ undeclaredWrites: [], rejected: [], ok: true });
   });
 });
 
-describe('feat-0212 a request without a reason fails the pipeline', () => {
-  const withEmpty = { ...CART, approved: { ...CART.approved, write: [...CART.approved.write, 'storage::local::cart:total'], reasons: { 'storage::local::cart:total': '' } }, globals: { requestedPermissions: [{ key: '__THEME__', access: 'read', reason: '' }] } };
+describe('feat-0212 the build rejects a request with no reason', () => {
+  const withEmpty = { ...CART, approved: { ...CART.approved, write: [...CART.approved.write, 'storage::local::cart:total'], reasons: { 'storage::local::cart:total': '' } }, globals: { requestedPermissions: [{ key: '__THEME__', access: 'read', reason: '' }, { key: '__OK__', access: 'read', reason: 'dark mode' }] } };
+  const id = (m: Record<string, unknown>) => { const d = folder(m); return resolveIdentity({ root: join(d, 'm0') }); };
 
-  it('feat-0212:happy manifest --check and doctor fail with each request that has no reason, and pass once the team writes them', async () => {
+  it('feat-0212:happy the shipped manifest leaves out each request with no reason and the build says so; --check lists them as rejected; doctor never fails', async () => {
+    const i = id(withEmpty);
+    const shipped = builtManifest(i)!;
+    expect(shipped.approved).toEqual({ read: ['storage::local::shared:*'], write: ['storage::local::cart:items'], reasons: {} });
+    expect((shipped.globals as any).requestedPermissions).toEqual([{ key: '__OK__', access: 'read', reason: 'dark mode' }]);
+    const lines: string[] = []; printIdentity(i, 'root-happy', (l) => lines.push(l));
+    expect(lines).toContain('[crosshairs] rejected 2 request(s), reason: no justification: storage::local::cart:total, win::__THEME__. Write why in crosshairs.manifest.json to request them.');
     const s = store([ev('cart', 'write', 'storage::local::cart:total'), ev('cart', 'read', 'win::__THEME__')]);
     const c = manifestCheck(s, [withEmpty as any]).manifests[0];
-    expect(c).toMatchObject({ undeclaredReads: [], undeclaredWrites: [], unjustified: ['storage::local::cart:total', 'win::__THEME__'], ok: false });
-    const d = folder(withEmpty);
-    const bad = await doctor({ manifestsDir: join(d, 'm0'), runtimeVersion: '0.5.0' });
-    expect(bad.ok).toBe(false);
-    expect(bad.checks.find((x) => x.check === 'requests have reasons')).toMatchObject({ ok: false, required: true, detail: expect.stringContaining('storage::local::cart:total, win::__THEME__') });
-    const good = JSON.parse(JSON.stringify(withEmpty)); good.approved.reasons['storage::local::cart:total'] = 'order summary'; good.globals.requestedPermissions[0].reason = 'dark mode';
-    expect(manifestCheck(s, [good]).manifests[0].ok).toBe(true);
-    const ok = await doctor({ manifestsDir: join(folder(good), 'm0'), runtimeVersion: '0.5.0' });
-    expect(ok.checks.find((x) => x.check === 'requests have reasons')).toMatchObject({ ok: true });
-    expect(ok.ok).toBe(true);
+    expect(c).toMatchObject({ undeclaredWrites: ['storage::local::cart:total'], undeclaredReads: ['win::__THEME__'], rejected: ['storage::local::cart:total', 'win::__THEME__'], ok: false });
+    // The text shows a rejected entry once, as rejected, not as an entry to add.
+    expect(fmtManifestCheck(manifestCheck(s, [withEmpty as any]))).not.toContain('undeclared write: storage::local::cart:total');
+    const dr = await doctor({ manifestsDir: join(folder(withEmpty), 'm0'), runtimeVersion: '0.5.0' });
+    expect(dr.ok).toBe(true);
+    expect(dr.checks.find((x) => x.check === 'requests rejected')).toMatchObject({ ok: true, info: true, detail: expect.stringContaining('storage::local::cart:total, win::__THEME__, reason: no justification') });
   });
 
-  it('feat-0212:fallback a hand-written manifest with no reason fields is not affected', async () => {
-    expect(unjustifiedRequests(CART)).toEqual([]);
-    const r = await doctor({ manifestsDir: join(folder(CART), 'm0'), runtimeVersion: '0.5.0' });
-    expect(r.checks.some((x) => x.check === 'requests have reasons')).toBe(false);
+  it('feat-0212:fallback a hand-written manifest with no reason fields ships as before, with no rejected line', async () => {
+    const i = id(CART);
+    expect(builtManifest(i)).toEqual({ ...CART, buildId: i.buildId });
+    const lines: string[] = []; printIdentity(i, 'root-fallback', (l) => lines.push(l));
+    expect(lines.some((l) => l.includes('rejected'))).toBe(false);
+    expect(rejectUnjustified(CART).rejected).toEqual([]);
+    expect((await doctor({ manifestsDir: join(folder(CART), 'm0'), runtimeVersion: '0.5.0' })).checks.some((x) => x.check === 'requests rejected')).toBe(false);
   });
 
   it('feat-0212:input whitespace or a non-string counts as no reason; a reason for an entry no longer listed and malformed fields are ignored', () => {
-    expect(unjustifiedRequests({ approved: { write: ['a', 'b'], reasons: { a: '   ', b: 3, gone: '' } } })).toEqual(['a', 'b']);
-    expect(unjustifiedRequests({ globals: { requestedPermissions: [null, 'x', { key: '__A__', access: 'read', reason: null }, { access: 'read', reason: '' }] } })).toEqual(['win::__A__']);
-    for (const junk of [null, 'x', [], { approved: { reasons: ['a'] } }, { approved: 'x', globals: { requestedPermissions: 'x' } }]) expect(() => unjustifiedRequests(junk)).not.toThrow();
+    for (const f of [rejectUnjustified, buildReject]) {
+      expect(f({ approved: { write: ['a', 'b'], reasons: { a: '   ', b: 3, gone: '' } } }).rejected).toEqual(['a', 'b']);
+      expect(f({ globals: { requestedPermissions: [null, 'x', { key: '__A__', access: 'read', reason: null }, { access: 'read', reason: '' }] } }).rejected).toEqual(['win::__A__']);
+      for (const junk of [null, 'x', [], { approved: { reasons: ['a'] } }, { approved: 'x', globals: { requestedPermissions: 'x' } }]) expect(() => f(junk as any)).not.toThrow();
+    }
   });
 
-  it('feat-0212:order --write then --check fails, the team writes the reasons, then both pass (exit codes through the CLI)', async () => {
+  it('feat-0212:order --write, the build rejects the new requests, the team writes the reasons, then the build keeps them and --check passes', async () => {
     const d = folder(CART);
     const s = store(trail);
-    expect((await write(d, s)).ok).toBe(false);
-    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0].ok).toBe(false);
-    writeFileSync(join(d, 'm0', 'crosshairs.manifest.json'), file(d).replaceAll('""', '"needed by the cart badge"'));
-    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0]).toMatchObject({ unjustified: [], ok: true });
     expect((await write(d, s)).ok).toBe(true);
+    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0]).toMatchObject({ ok: false, rejected: expect.arrayContaining(['storage::local::cart:total']) });
+    expect((builtManifest(resolveIdentity({ root: join(d, 'm0') }))!.approved as any).write).toEqual(['storage::local::cart:items']);
+    writeFileSync(join(d, 'm0', 'crosshairs.manifest.json'), file(d).replaceAll('""', '"needed by the cart badge"'));
+    expect(manifestCheck(s, [JSON.parse(file(d))]).manifests[0]).toMatchObject({ rejected: [], ok: true });
+    expect((builtManifest(resolveIdentity({ root: join(d, 'm0') }))!.approved as any).write).toEqual(['storage::local::cart:items', 'storage::local::cart:total']);
   });
 
-  it('feat-0212:integration the runtime reads a manifest with reasons exactly as before, and the manifest schema accepts them', () => {
+  it('feat-0212:integration the build plugin and the CLI reject the same requests; the runtime reads the shipped manifest as not requesting them; the schema accepts reasons', () => {
+    const cases = [withEmpty, CART, { ...CART, approved: { read: ['x'], write: ['x'], reasons: { x: ' ' } } }, { ...CART, globals: { requestedPermissions: [{ key: '__A__', access: 'write', reason: '' }, { key: '__A__', access: 'read' }] } }];
+    for (const m of cases) expect(buildReject(m)).toEqual(rejectUnjustified(m));
     const errs: string[] = [];
-    const v = validateManifest(withEmpty, (e) => errs.push(e))!;
+    const v = validateManifest(builtManifest(id(withEmpty))!, (e) => errs.push(e))!;
     expect(errs).toEqual([]);
-    expect(manifestRequests(v, 'storage::local::cart:total', 'write')).toBe(true);
+    expect(manifestRequests(v, 'storage::local::cart:total', 'write')).toBe(false);
+    expect(manifestRequests(v, 'win::__THEME__', 'read')).toBe(false);
+    expect(manifestRequests(v, 'win::__OK__', 'read')).toBe(true);
     expect(validateArtifact('manifest', withEmpty)).toEqual({ ok: true, errors: [] });
     expect(validateArtifact('manifest', { ...CART, approved: { reasons: { a: 5 } } }).ok).toBe(false);
   });

@@ -64,10 +64,16 @@ Not written (decide these by hand):
   storage::local::shared:prefs (write): shell declares this write; agree on one writer, or list it in multiWriter
 
 No reason yet for 3 request(s): storage::local::search:recent, storage::local::shared:locale, win::__THEME__.
-Write why the MFE needs each one, review the diff and commit. doctor and manifest --check fail until every reason is filled in.
+The build rejects each one, with the reason "no justification", until you write why the MFE needs it. Review the diff and commit.
 ```
 
-Each new entry gets an empty reason. Write why your micro-frontend needs it in `approved.reasons`, or in the `reason` of its `globals.requestedPermissions` entry. Until every reason is filled in, `doctor` and `manifest --check` exit with `4`, so the pipeline fails.
+Each new entry gets an empty reason. Write why your micro-frontend needs it in `approved.reasons`, or in the `reason` of its `globals.requestedPermissions` entry. Until you do, the build rejects the request with the reason `no justification`. It leaves the request out of the shipped manifest and prints one line, for example:
+
+```text
+[crosshairs] rejected 1 request(s), reason: no justification: win::__THEME__. Write why in crosshairs.manifest.json to request them.
+```
+
+The build still succeeds. A rejected request is not requested, so the access shows up as undeclared, `manifest --check` lists it under `rejected`, and `doctor` adds an info line.
 
 `--write` only adds. It never removes an entry, never edits the host's manifest, and never writes a pattern with `*`. A window global goes to `globals.requestedPermissions`, because the host still decides. `--write` leaves these out and lists them for you to decide:
 

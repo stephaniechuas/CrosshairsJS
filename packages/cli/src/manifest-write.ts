@@ -1,14 +1,14 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { manifestRequests, matchResource, validateManifest, CLI_SCHEMA_VERSION, type CrosshairsManifest } from '@crosshairsjs/runtime';
-import { manifestCheck, report, unjustifiedRequests } from './fleet.js';
+import { manifestCheck, report, rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
-import { archivedGlobals, putBack, DEFAULT_RETENTION_DAYS } from './permissions.js';
+import { ageDays, archivedGlobals, putBack, saveManifest, DEFAULT_RETENTION_DAYS } from './permissions.js';
 
 /**
  * `manifest --check --write --mfe M` (opt-in): adds the reads and writes that M's own code did and its manifest
- * doesn't declare, each with an empty reason for the team to fill in. `doctor` and `manifest --check` fail until
- * every reason is filled in, so an auto-filled request can't pass a pipeline without the team's word on it.
+ * doesn't declare, each with an empty reason for the team to fill in. The build rejects a request with an empty
+ * reason (reason: no justification), so an auto-filled request never takes effect without the team's word on it.
  * It never removes an entry, never puts a window global into approved (globals go to requestedPermissions, which
  * the host still decides), never edits a host manifest and never writes a wildcard.
  */
@@ -16,9 +16,12 @@ export interface ManifestWriteResult {
   cliSchemaVersion: typeof CLI_SCHEMA_VERSION; kind: 'manifest-write'; mfe: string; file: string;
   added: Array<{ resource: string; entry: 'approved.read' | 'approved.write' | 'globals.requestedPermissions'; access: 'read' | 'write' | 'readwrite' }>;
   skipped: Array<{ resource: string; access: 'read' | 'write'; reason: string }>;
+  /** Requests in the manifest with an empty reason: the build rejects them, with the reason "no justification", until the team writes one. */
+  rejected: string[];
   /** Archived globals put back as they were (within the retention window), in place of a new request. */
   restored: Array<{ resource: string; access: 'read' | 'write' | 'readwrite'; archivedAt: string }>;
-  unjustified: string[];
+  /** Keys whose reason --write emptied, because the key now also covers a new access (a read that became a write). */
+  cleared: string[];
   /** Sessions whose trail dropped older events: what was observed is a lower bound. */
   truncatedSessions: number;
   ok: boolean;
@@ -60,6 +63,10 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     }
     return null;
   };
+  // Already in the manifest, rejected for want of a reason: nothing to add, the team writes the reason.
+  const pending = (r: string, mode: 'read' | 'write') => manifestRequests(doc as CrosshairsManifest, r, mode);
+  check.undeclaredWrites = check.undeclaredWrites.filter((r) => !pending(r, 'write'));
+  check.undeclaredReads = check.undeclaredReads.filter((r) => !pending(r, 'read'));
   const writes = check.undeclaredWrites.filter((r) => { const w = why(r, 'write'); if (w) skipped.push({ resource: r, access: 'write', reason: w }); return !w; });
   const reads = check.undeclaredReads.filter((r) => { const w = why(r, 'read'); if (w) skipped.push({ resource: r, access: 'read', reason: w }); return !w; });
 
@@ -75,22 +82,28 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     }
   }
   // Reasons go after read and write, so a new approved block reads in that order. Every entry added here gets an
-  // empty reason, even one that had a reason for a read: a new write needs the team's word on the write.
-  for (const r of added.map((a) => a.resource).sort()) reasons()[r] = '';
+  // empty reason, even one that had a reason for a read: a new write needs the team's word on the write, and until
+  // then the build rejects the key in both lists.
+  const cleared: string[] = [];
+  for (const r of added.map((a) => a.resource).sort()) {
+    const old = reasons()[r];
+    if (typeof old === 'string' && old.trim()) cleared.push(r);
+    reasons()[r] = '';
+  }
   // Window globals: a request in globals.requestedPermissions, never an approval. A global the team archived within
-  // the retention window is restored exactly instead (its approval comes back with it); past the window it's a new request.
+  // the retention window is put back as it was instead (its approval comes back with it); past the window it's a new request.
   const globals = [...new Set([...writes, ...reads].filter((r) => r.startsWith('win::')))].sort();
   const restored: ManifestWriteResult['restored'] = [];
-  const now = Math.floor((opts.now ?? new Date()).getTime() / 86_400_000);
-  const fresh = archivedGlobals(doc).entries.filter((a) => now - Math.floor(Date.parse(`${a.archivedAt}T00:00:00Z`) / 86_400_000) <= (opts.days ?? DEFAULT_RETENTION_DAYS));
+  const now = opts.now ?? new Date();
+  const fresh = archivedGlobals(doc).entries.filter((a) => ageDays(a, now) <= (opts.days ?? DEFAULT_RETENTION_DAYS));
   for (const r of globals) {
     const access = writes.includes(r) ? (reads.includes(r) ? 'readwrite' : 'write') : 'read';
     const back = fresh.filter((a) => a.key === r.slice(5));
     if (back.length) {
       for (const a of back) { putBack(doc, a); restored.push({ resource: r, access: a.access, archivedAt: a.archivedAt }); }
-      doc.globals.archived = doc.globals.archived.filter((x: any) => !(x && x.key === r.slice(5) && back.some((a) => a.archivedAt === x.archivedAt && a.from === x.from)));
+      doc.globals.archived = doc.globals.archived.filter((x: any) => !(x && x.key === r.slice(5)));
       if (!doc.globals.archived.length) delete doc.globals.archived;
-      if (manifestRequests(doc as CrosshairsManifest, r, writes.includes(r) ? 'write' : 'read') && (!reads.includes(r) || manifestRequests(doc as CrosshairsManifest, r, 'read'))) continue;
+      if ((!writes.includes(r) || manifestRequests(doc as CrosshairsManifest, r, 'write')) && (!reads.includes(r) || manifestRequests(doc as CrosshairsManifest, r, 'read'))) continue;
     }
     doc.globals ??= {}; doc.globals.requestedPermissions ??= [];
     if (doc.globals.requestedPermissions.length >= MAX_PERMS) { skipped.push({ resource: r, access: writes.includes(r) ? 'write' : 'read', reason: `globals.requestedPermissions is full (${MAX_PERMS} entries)` }); continue; }
@@ -98,15 +111,11 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     added.push({ resource: r, entry: 'globals.requestedPermissions', access });
   }
 
-  if (added.length || restored.length) {
-    const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-    const eol = text.includes('\r\n') ? '\r\n' : '\n';
-    await writeFile(file, (JSON.stringify(doc, null, indent) + (text.endsWith('\n') ? '\n' : '')).replace(/\n/g, eol));
-  }
-  const unjustified = unjustifiedRequests(doc);
+  if (added.length || restored.length) await saveManifest(file, text, doc);
+  const { rejected } = rejectUnjustified(doc);
   const truncatedSessions = store.sessions.filter((l) => !!(l.snap as any).trailTruncated).length;
   skipped.sort((a, b) => a.resource.localeCompare(b.resource) || a.access.localeCompare(b.access));
-  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, restored, unjustified, truncatedSessions, ok: !skipped.length && !unjustified.length };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, rejected, restored, cleared, truncatedSessions, ok: !skipped.length };
 }
 
 export function fmtManifestWrite(r: ManifestWriteResult): string {
@@ -116,8 +125,9 @@ export function fmtManifestWrite(r: ManifestWriteResult): string {
   else {
     L.push('', ...r.added.map((a) => (a.entry === 'globals.requestedPermissions' ? `+ ${a.entry}: ${a.resource.slice(5)} (${a.access}), reason ""` : `+ ${a.entry}: ${a.resource}, approved.reasons ""`)));
   }
+  if (r.cleared.length) L.push('', 'Reason emptied, because the key now covers a new access too (the build rejects the key in both lists until you write a new reason):', ...r.cleared.map((c) => `  ${c}`));
   if (r.skipped.length) L.push('', 'Not written (decide these by hand):', ...r.skipped.map((s) => `  ${s.resource} (${s.access}): ${s.reason}`));
   if (r.truncatedSessions) L.push('', `Partial evidence: the trail dropped older events in ${r.truncatedSessions} session(s), so some accesses may be missing. Run the tests again to see the rest.`);
-  if (r.unjustified.length) L.push('', `No reason yet for ${r.unjustified.length} request(s): ${r.unjustified.join(', ')}.`, 'Write why the MFE needs each one, review the diff and commit. doctor and manifest --check fail until every reason is filled in.');
+  if (r.rejected.length) L.push('', `No reason yet for ${r.rejected.length} request(s): ${r.rejected.join(', ')}.`, 'The build rejects each one, with the reason "no justification", until you write why the MFE needs it. Review the diff and commit.');
   return L.join('\n');
 }

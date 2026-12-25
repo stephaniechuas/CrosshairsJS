@@ -172,6 +172,7 @@ MFE teams
                                   Opt-in: add M's undeclared reads/writes to its manifest with an empty reason each,
                                   and print the diff; exit 4 until the team writes every reason.
                                   An archived global is restored instead of requested again
+                                  (--host-policy file sets the retention window)
   permissions archive <key> --mfe M [--base ref]
                                   Move a window global M no longer needs into globals.archived, dated
   permissions restore <key> --mfe M [--host-policy file]
@@ -457,7 +458,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (!store.sessions.length) { io.err(`No artifacts in ${dir} to check against.`); return EXIT.notFound; }
         if (flags.has('write')) {
           try {
-            const w = await manifestWrite(store, await findManifestFiles(resolve(str('manifests') ?? '.')), str('mfe')!);
+            const hp = await hostPolicyFile();
+            if (typeof hp === 'number') return hp;
+            const w = await manifestWrite(store, await findManifestFiles(resolve(str('manifests') ?? '.')), str('mfe')!, process.cwd(), { days: retentionDays(hp) });
             print(w, fmtManifestWrite(w));
             return w.ok ? EXIT.ok : EXIT.checkFailed;
           } catch (e) {

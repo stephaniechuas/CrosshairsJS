@@ -1478,12 +1478,12 @@
               "ok": {
                 "type": "boolean"
               },
-              "unjustified": {
+              "rejected": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Requests that manifest --write added and the team has not given a reason for yet."
+                "description": "Requests rejected with the reason \"no justification\": manifest --write added them and they still have an empty reason."
               },
               "unusedGlobals": {
                 "type": "array",
@@ -1501,7 +1501,7 @@
               "undeclaredWrites",
               "unusedApprovals",
               "unusedGlobals",
-              "unjustified",
+              "rejected",
               "ok"
             ]
           }
@@ -2553,12 +2553,6 @@
             ]
           }
         },
-        "unjustified": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "truncatedSessions": {
           "type": "integer",
           "minimum": 0
@@ -2566,9 +2560,21 @@
         "ok": {
           "type": "boolean"
         },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cleared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "restored": {
           "type": "array",
-          "description": "Archived globals put back exactly (within the retention window) in place of a new request.",
+          "description": "Archived globals put back as they were (within the retention window) in place of a new request.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -2603,7 +2609,8 @@
         "added",
         "skipped",
         "restored",
-        "unjustified",
+        "rejected",
+        "cleared",
         "truncatedSessions",
         "ok"
       ]

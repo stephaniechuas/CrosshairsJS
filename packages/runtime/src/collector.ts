@@ -1443,7 +1443,8 @@ export class Crosshairs {
     if (!resource.startsWith('win::') || this.hostPolicy.requireDeclaration) return false;
     const m = this.manifestFor(mfe);
     if (!m || m.role === 'host' || this.isHostMfe(mfe) || this.hostPolicy.hostAllows(resource)) return false;
-    return this.granted(mfe, resource, mode) && !this.requested(m, resource, mode);
+    // Declared first: a declared global (the common case) skips the second scan of the host's grants.
+    return !this.requested(m, resource, mode) && this.granted(mfe, resource, mode);
   }
 
   /** What the MFE's manifest asks for (approved.* for storage/cache/CSS/events; globals.* and requestedPermissions for window globals). */

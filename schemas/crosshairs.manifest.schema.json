@@ -64,7 +64,7 @@
         },
         "reasons": {
           "type": "object",
-          "description": "Why the MFE needs each approved.read or approved.write entry, keyed by the entry. crosshairs manifest --write adds an empty reason for each entry it writes; doctor and manifest --check fail until the team fills it in.",
+          "description": "Why the micro-frontend needs each approved.read or approved.write entry, keyed by the entry. crosshairs manifest --write adds an empty reason for each entry it writes. The build plugin rejects an entry whose reason is empty (reason: no justification) and leaves it out of the shipped manifest.",
           "maxProperties": 1000,
           "additionalProperties": {
             "type": "string",
@@ -168,7 +168,7 @@
               "reason": {
                 "type": "string",
                 "maxLength": 500,
-                "description": "Why the MFE needs this global. crosshairs manifest --write adds an empty reason; doctor and manifest --check fail until the team fills it in."
+                "description": "Why the micro-frontend needs this global. crosshairs manifest --write adds an empty reason. The build plugin rejects a request whose reason is empty (reason: no justification) and leaves it out of the shipped manifest."
               },
               "repoRef": {
                 "type": "string",

@@ -74,7 +74,7 @@ A finding on every first attempt is real. One that shows only on retries is like
 
 ## Update the manifest from the tests
 
-The sessions your tests store also show what each micro-frontend read and wrote. `crosshairs manifest --check --write --mfe <id>` adds the undeclared ones to that micro-frontend's manifest, each with an empty reason for the team to fill in. See [add what the tests saw to your manifest](../guide/check-remote-health#add-what-the-tests-saw-to-your-manifest).
+The sessions your tests store also show what each micro-frontend read and wrote. `crosshairs manifest --check --write --mfe <id>` adds the undeclared ones to that micro-frontend's manifest, each with an empty reason for the team to fill in. The build rejects a request until its reason is written. See [add what the tests saw to your manifest](../guide/check-remote-health#add-what-the-tests-saw-to-your-manifest).
 
 ## What it doesn't do
 

@@ -2,6 +2,7 @@ import type { HealthReport } from '@crosshairsjs/runtime';
 import type { ReportResult, ComplianceResult, CoverageResult, JourneyResult, IncidentsResult, DiffResult, MapResult, TailResult, StatusResult, ManifestCheckResult, ReportRow, ScenarioResult } from './fleet.js';
 import type { Scope } from './store.js';
 import { describeResource, type ExplainResult } from './explain.js';
+import { shq } from './permissions.js';
 
 const short = (sym: string | null) => (sym ? sym.slice(sym.indexOf('#') + 1) : null);
 const loc = (f: { file: string | null; line: number | null; symbol: string | null }) => (f.file ? `${f.file}${f.line != null ? `:${f.line}` : ''}${f.symbol ? ` (${short(f.symbol)})` : ''}` : f.symbol ? short(f.symbol)! : '(no function on the stack)');
@@ -135,11 +136,12 @@ export function fmtManifestCheck(r: ManifestCheckResult): string {
   const L = [`Manifest check · ${r.ok ? 'OK' : 'MISMATCH'} · ${scopeLine(r.scope)}`];
   for (const m of r.manifests) {
     L.push('', `${m.mfe} (${m.ownerTeam}): ${m.ok ? 'matches' : 'does not match'} · observed ${m.observed.reads} read(s), ${m.observed.writes} write(s)`);
-    for (const x of m.undeclaredWrites) L.push(`  undeclared write: ${x}  -> add to approved.write or stop writing ${describeResource(x)}`);
-    for (const x of m.undeclaredReads) L.push(`  undeclared read:  ${x}  -> add to approved.read`);
-    for (const x of m.unjustified) L.push(`  no reason:        ${x}  -> ${x.startsWith('win::') ? 'fill in the reason of its globals.requestedPermissions entry' : 'fill in its approved.reasons entry'}`);
+    const waiting = new Set(m.rejected);
+    for (const x of m.undeclaredWrites.filter((r) => !waiting.has(r))) L.push(`  undeclared write: ${x}  -> add to approved.write or stop writing ${describeResource(x)}`);
+    for (const x of m.undeclaredReads.filter((r) => !waiting.has(r))) L.push(`  undeclared read:  ${x}  -> add to approved.read`);
+    for (const x of m.rejected) L.push(`  rejected:         ${x}, reason: no justification  -> write why in ${x.startsWith('win::') ? 'the reason of its globals.requestedPermissions entry' : 'its approved.reasons entry'}`);
     for (const x of m.unusedApprovals) L.push(`  not observed:     ${x} (approved but unused in these artifacts)`);
-    for (const x of m.unusedGlobals ?? []) L.push(`  not observed:     win::${x} (declared global unused in these artifacts; if ${m.mfe} no longer needs it: npx crosshairs permissions archive ${x} --mfe ${m.mfe})`);
+    for (const x of m.unusedGlobals ?? []) L.push(`  not observed:     win::${x} (declared global unused in these artifacts; if ${m.mfe} no longer needs it: npx crosshairs permissions archive ${shq(x)} --mfe ${m.mfe})`);
   }
   if (!r.manifests.length) L.push('No manifests found (use --manifests <dir> or --mfe).');
   return L.join('\n');

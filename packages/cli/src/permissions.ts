@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, relative } from 'node:path';
 import { promisify } from 'node:util';
-import { matchResource, validateManifest, CLI_SCHEMA_VERSION, type ArchivedGlobal, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
+import { rejectUnjustified } from './fleet.js';
+import { manifestRequests, validateManifest, CLI_SCHEMA_VERSION, type ArchivedGlobal, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
 
 /**
  * Idea 6a: the lifecycle of an MFE's window globals after the host approved them. The MFE owns its manifest, so
@@ -15,6 +16,11 @@ export const DEFAULT_RETENTION_DAYS = 90;
 export const RETENTION_WARN_DAYS = 15;
 const DAY = 86_400_000;
 const FROMS = ['reads', 'writes', 'requestedPermissions'] as const;
+const MAX_ARCHIVED = 100;
+/** A key as one shell word in a printed command (a global can be named $nuxt, a pattern holds a *). */
+export const shq = (k: string): string => (/^[A-Za-z0-9_.@/-]+$/.test(k) ? k : `'${k.replace(/'/g, `'\\''`)}'`);
+/** The manifest as the build ships it: requests with no justification are rejected (P3), so they aren't declared. */
+const effective = (raw: unknown): unknown => (isObj(raw) ? rejectUnjustified(raw).manifest : raw);
 type From = typeof FROMS[number];
 type Access = ArchivedGlobal['access'];
 
@@ -59,7 +65,7 @@ function dayOf(s: unknown): number | null {
   return Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== s ? null : Math.floor(t / DAY);
 }
 const today = (now: Date) => now.toISOString().slice(0, 10);
-const ageDays = (a: ArchivedGlobal, now: Date) => Math.floor(now.getTime() / DAY) - (dayOf(a.archivedAt) ?? 0);
+export const ageDays = (a: ArchivedGlobal, now: Date) => Math.floor(now.getTime() / DAY) - (dayOf(a.archivedAt) ?? 0);
 const endOf = (a: ArchivedGlobal, days: number) => new Date(((dayOf(a.archivedAt) ?? 0) + days) * DAY).toISOString().slice(0, 10);
 
 export interface RetentionResult { expired: Array<ArchivedGlobal & { age: number }>; expiring: Array<ArchivedGlobal & { age: number; until: string }>; errors: string[] }
@@ -70,6 +76,8 @@ export function retention(raw: unknown, now: Date, days = DEFAULT_RETENTION_DAYS
   const out: RetentionResult = { expired: [], expiring: [], errors };
   for (const a of entries) {
     const age = ageDays(a, now);
+    // A date ahead of today (beyond a day of clock skew) would stretch the window.
+    if (age < -1) { out.errors.push(`globals.archived entry ${a.key} has archivedAt ${a.archivedAt}, which is in the future`); continue; }
     if (age > days) out.expired.push({ ...a, age });
     else if (age >= days - RETENTION_WARN_DAYS) out.expiring.push({ ...a, age, until: endOf(a, days) });
   }
@@ -110,16 +118,17 @@ export function droppedGlobals(raw: unknown, base: unknown): DeclaredGlobal[] {
   const now = new Set(declaredGlobals(raw).map((g) => g.key));
   const archived = new Set(archivedGlobals(raw).entries.map((a) => a.key));
   const seen = new Set<string>();
-  return declaredGlobals(base).filter((g) => !now.has(g.key) && !archived.has(g.key) && !seen.has(`${g.from}|${g.key}`) && seen.add(`${g.from}|${g.key}`));
+  return declaredGlobals(effective(base)).filter((g) => !now.has(g.key) && !archived.has(g.key) && !seen.has(`${g.from}|${g.key}`) && seen.add(`${g.from}|${g.key}`));
 }
 
 /** Host grants for this MFE's window globals that its manifest doesn't declare: dormant until the platform drops them. */
 export function dormantGrants(policy: HostPolicy, raw: unknown, mfe: string): Array<{ key: string; access: Access; repoRef: string | null }> {
-  const m = validateManifest(raw, () => undefined);
-  const keys = m ? declaredGlobals(m).map((g) => g.key) : [];
+  const m = validateManifest(effective(raw), () => undefined);
+  // Same reading as the runtime: each granted access counts only while the manifest declares that access.
+  const declares = (res: string, access: Access) => !!m && (access === 'read' ? manifestRequests(m, res, 'read') : access === 'write' ? manifestRequests(m, res, 'write') : manifestRequests(m, res, 'read') && manifestRequests(m, res, 'write'));
   return (Array.isArray(policy.grants) ? policy.grants : [])
     .filter((g) => g && g.mfe === mfe && g.state === 'approved' && typeof g.resource === 'string' && g.resource.startsWith('win::'))
-    .filter((g) => !keys.some((k) => matchResource(g.resource.slice(5), k) || matchResource(k, g.resource.slice(5))))
+    .filter((g) => !declares(g.resource, g.access))
     .map((g) => ({ key: g.resource.slice(5), access: g.access, repoRef: g.repoRef ?? null }))
     .sort((a, b) => a.key.localeCompare(b.key));
 }
@@ -165,8 +174,8 @@ function dropArchived(doc: Record<string, any>, keep: (a: unknown) => boolean): 
 
 /**
  * `permissions archive <key>`: moves the global from the manifest (or, when the team already deleted it by hand,
- * from the base branch's manifest) into globals.archived with today's UTC date. `restore <key>`: moves it back
- * exactly, within the retention window. `prune`: deletes archived entries past the window.
+ * from the base branch's manifest) into globals.archived with today's UTC date. `restore <key>`: puts the entry back
+ * as it was (at the end of its list), within the retention window. `prune`: deletes archived entries past the window.
  */
 export async function permissions(action: PermissionsResult['action'], o: { files: Array<{ file: string; raw: CrosshairsManifest }>; mfe: string; key?: string; base?: string; now?: Date; days?: number; cwd?: string }): Promise<PermissionsResult> {
   const cwd = o.cwd ?? process.cwd(); const now = o.now ?? new Date(); const days = o.days ?? DEFAULT_RETENTION_DAYS;
@@ -192,6 +201,7 @@ export async function permissions(action: PermissionsResult['action'], o: { file
     }
     doc.globals ??= {};
     doc.globals.archived ??= [];
+    if (doc.globals.archived.length + rows.length > MAX_ARCHIVED) throw new PermissionsError(`globals.archived is full (${MAX_ARCHIVED} entries). Run crosshairs permissions prune --mfe ${o.mfe}, or delete entries the MFE won't restore.`, 'usage');
     for (const g of rows) {
       const a: ArchivedGlobal = { key, access: g.access, from: g.from, archivedAt: today(now), grantRef: g.repoRef ?? null, ...(g.reason !== undefined ? { reason: g.reason } : {}) };
       doc.globals.archived.push(a); changed.push(a);
@@ -200,9 +210,11 @@ export async function permissions(action: PermissionsResult['action'], o: { file
     const rows = arch.entries.filter((a) => a.key === key);
     if (!rows.length) throw new PermissionsError(`${key} is not in ${o.mfe}'s globals.archived.`, 'usage');
     if (declaredGlobals(doc).some((g) => g.key === key)) throw new PermissionsError(`${key} is already declared in ${o.mfe}'s manifest; delete its globals.archived entry by hand if it's left over.`, 'usage');
-    const old = rows.find((a) => ageDays(a, now) > days);
+    // An older entry for the same key and list (archived, restored, archived again) gives way to the newest.
+    const newest = [...new Map([...rows].sort((a, b) => a.archivedAt.localeCompare(b.archivedAt)).map((a) => [a.from, a])).values()];
+    const old = newest.find((a) => ageDays(a, now) > days);
     if (old) throw new PermissionsError(`${key} was archived on ${old.archivedAt}, more than ${days} days ago, so its approval can't be restored. Run crosshairs permissions prune --mfe ${o.mfe}, then request it again (manifest --check --write, or a globals.requestedPermissions entry with a reason).`, 'usage');
-    for (const a of rows) { putBack(doc, a); changed.push(a); }
+    for (const a of newest) { putBack(doc, a); changed.push(a); }
     dropArchived(doc, (x) => !(isObj(x) && x.key === key));
   } else {
     const old = arch.entries.filter((a) => ageDays(a, now) > days);

@@ -251,3 +251,42 @@ describe('feat-0308 --host-policy lists dormant host grants', () => {
     expect(read(d).globals.archived[0].grantRef).toBe(SHA);
   });
 });
+
+describe('6a audit fixes', () => {
+  it('feat-0308:input a grant counts per access: a readwrite grant for a global the manifest only reads is dormant; a request with no reason is not declared', async () => {
+    const m = { mfe: 'cart', ownerTeam: 't', globals: { reads: ['__X__'], requestedPermissions: [{ key: '__Y__', access: 'write', reason: '' }] } };
+    const policy = { grants: [{ mfe: 'cart', resource: 'win::__X__', access: 'readwrite', state: 'approved', repoRef: SHA }, { mfe: 'cart', resource: 'win::__X__', access: 'read', state: 'approved', repoRef: SHA }, { mfe: 'cart', resource: 'win::__Y__', access: 'write', state: 'approved', repoRef: SHA }] };
+    const r = await doctor({ manifestsDir: dir(m), runtimeVersion: '0.5.0', hostPolicy: policy as any });
+    expect(check(r, 'dormant host grants')!.detail).toMatch(/^the host policy grants __X__ \(readwrite, [^)]+\), __Y__ \(write/);
+  });
+  it('feat-0216:input a global whose name the shell would read ($nuxt, a pattern) is quoted in the printed command; the host\u2019s own globals are never listed', () => {
+    const s = store([]);
+    const text = fmtManifestCheck(manifestCheck(s, [{ mfe: 'cart', ownerTeam: 't', globals: { reads: ['$nuxt', '__app_*'] } } as any], 'cart'));
+    expect(text).toContain("permissions archive '$nuxt' --mfe cart");
+    expect(text).toContain("permissions archive '__app_*' --mfe cart");
+    expect(manifestCheck(s, [{ mfe: 'host', ownerTeam: 'p', role: 'host', globals: { writes: ['__CFG__'] } } as any]).manifests[0].unusedGlobals).toEqual([]);
+  });
+  it('feat-0215:input an archivedAt in the future fails doctor; a host retention that isn\u2019t a whole number of days gets an info line and the default', async () => {
+    const r = await doctor({ manifestsDir: dir({ ...CART, globals: { ...CART.globals, archived: [{ key: 'F', access: 'read', from: 'reads', archivedAt: '2027-06-01', grantRef: null }] } }), runtimeVersion: '0.5.0', now: day('2026-12-25') });
+    expect(check(r, 'archived globals valid')!.detail).toContain('2027-06-01, which is in the future');
+    const h = await doctor({ manifestsDir: dir(), runtimeVersion: '0.5.0', hostPolicy: { archiveRetentionDays: '30' } as any });
+    expect(check(h, 'host retention window')).toMatchObject({ ok: true, info: true });
+  });
+  it('feat-0214:order archived, restored and archived again: restore goes by the newest entry; archive stops at 100 entries', async () => {
+    const d = dir({ ...CART, globals: { ...CART.globals, archived: [{ key: '__THEME__', access: 'read', from: 'reads', archivedAt: '2026-01-01', grantRef: null }] } });
+    await perm(d, 'archive', '__THEME__');
+    expect(read(d).globals.archived).toHaveLength(2);
+    await perm(d, 'restore', '__THEME__');
+    expect(read(d).globals.reads).toEqual(['__THEME__']);
+    expect(read(d).globals).not.toHaveProperty('archived');
+    const full = dir({ ...CART, globals: { ...CART.globals, archived: Array.from({ length: 100 }, (_, i) => ({ key: `k${i}`, access: 'read', from: 'reads', archivedAt: '2026-12-01', grantRef: null })) } });
+    await expect(perm(full, 'archive', '__THEME__')).rejects.toThrow(/globals.archived is full \(100 entries\)/);
+  });
+  it('feat-0215:fallback manifest --write takes the host\u2019s retention window from --host-policy', async () => {
+    const m = { ...CART, globals: { ...CART.globals, archived: [{ key: '__OLD__', access: 'write', from: 'writes', archivedAt: '2026-11-01', grantRef: null }] } };
+    const d = dir(m);
+    const late = await manifestWrite(store([ev('write', '__OLD__')]), await findManifestFiles(d), 'cart', d, { now: day('2026-12-25'), days: 30 });
+    expect(late.restored).toEqual([]);
+    expect(late.added.map((a) => a.resource)).toEqual(['win::__OLD__']);
+  });
+});

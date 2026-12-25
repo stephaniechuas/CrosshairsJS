@@ -459,8 +459,8 @@ export interface ManifestCheckResult {
     undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[];
     /** Window globals the manifest declares that no session touched: archive them if the MFE no longer needs them. */
     unusedGlobals: string[];
-    /** Requests that `manifest --write` added and the team has not given a reason for yet. */
-    unjustified: string[]; ok: boolean;
+    /** Requests rejected with the reason "no justification": --write added them and the team has written no reason yet. */
+    rejected: string[]; ok: boolean;
   }>;
   ok: boolean;
 }
@@ -478,7 +478,8 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
   for (const raw of manifests) {
     if (only && raw.mfe !== only) continue;
     // Read the manifest as the runtime does: validated, with malformed entries dropped (an invalid one stays raw).
-    const mf = validateManifest(raw, () => undefined) ?? raw;
+    const { manifest: effective, rejected } = rejectUnjustified(raw as unknown as Record<string, unknown>);
+    const mf = validateManifest(effective, () => undefined) ?? raw;
     const r = [...(reads.get(mf.mfe) ?? [])].sort(); const w = [...(writes.get(mf.mfe) ?? [])].sort();
     // Same reading as the runtime: approved.*, plus globals.* and requestedPermissions for window globals.
     const writeOk = mf.approved?.write ?? [];
@@ -486,33 +487,48 @@ export function manifestCheck(store: Store, manifests: CrosshairsManifest[], onl
     const undeclaredWrites = w.filter((x) => !manifestRequests(mf, x, 'write'));
     const all = [...r, ...w];
     const unusedApprovals = [...new Set([...(mf.approved?.read ?? []), ...writeOk])].filter((p) => !all.some((x) => matchResource(p, x))).sort();
-    // Not seen isn't gone: a hint, never a failure.
+    // Not seen isn't gone: a hint, never a failure. The host's own globals are its own, not requests to archive.
     const seenGlobals = all.filter((x) => x.startsWith('win::')).map((x) => x.slice(5));
-    const unusedGlobals = [...new Set(declaredGlobals(mf).map((g) => g.key))].filter((k) => !seenGlobals.some((x) => matchResource(k, x))).sort();
-    const unjustified = unjustifiedRequests(raw);
-    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unusedGlobals, unjustified, ok: !undeclaredReads.length && !undeclaredWrites.length && !unjustified.length });
+    const unusedGlobals = mf.role === 'host' ? [] : [...new Set(declaredGlobals(mf).map((g) => g.key))].filter((k) => !seenGlobals.some((x) => matchResource(k, x))).sort();
+    out.push({ mfe: mf.mfe, ownerTeam: mf.ownerTeam, observed: { reads: r.length, writes: w.length }, undeclaredReads, undeclaredWrites, unusedApprovals, unusedGlobals, rejected, ok: !undeclaredReads.length && !undeclaredWrites.length });
   }
   return { cliSchemaVersion: V, kind: 'manifest-check', scope: scopeOf(store), manifests: out, ok: out.every((m) => m.ok) };
 }
 
 /**
- * Requests that `manifest --write` added with an empty reason, which the team still has to fill in: an empty
- * `approved.reasons` value for an entry still in approved.read or approved.write, and an empty `reason` on a
- * globals.requestedPermissions entry. An entry with no reason field at all was written by hand and is not listed.
+ * Requests with an empty reason (what `manifest --check --write` adds until the team writes why) are rejected, with
+ * the reason "no justification": an approved.read or approved.write entry whose approved.reasons value is blank, and a
+ * globals.requestedPermissions entry whose reason is blank. The build plugin leaves them out of the shipped manifest
+ * (packages/build-plugin/src/identity.ts, same rule), so `manifest --check` reads the manifest without them too.
+ * An entry with no reason field was written by hand and is kept.
  */
-export function unjustifiedRequests(raw: unknown): string[] {
-  const m = raw as { approved?: { read?: unknown; write?: unknown; reasons?: unknown }; globals?: { requestedPermissions?: unknown } } | null;
-  if (!m || typeof m !== 'object') return [];
-  const out = new Set<string>();
+export function rejectUnjustified(m: Record<string, unknown>): { manifest: Record<string, unknown>; rejected: string[] } {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) return { manifest: m, rejected: [] };
   const blank = (v: unknown) => typeof v !== 'string' || !v.trim();
-  const reasons = m.approved?.reasons;
-  if (reasons && typeof reasons === 'object' && !Array.isArray(reasons)) {
-    const listed = new Set([m.approved?.read, m.approved?.write].flatMap((x) => (Array.isArray(x) ? x : [])));
-    for (const [k, v] of Object.entries(reasons)) if (listed.has(k) && blank(v)) out.add(k);
+  const rejected = new Set<string>();
+  const out: Record<string, any> = { ...m };
+  const ap = m.approved as Record<string, unknown> | undefined;
+  const reasons = ap && typeof ap === 'object' && ap.reasons && typeof ap.reasons === 'object' && !Array.isArray(ap.reasons) ? ap.reasons as Record<string, unknown> : null;
+  if (ap && typeof ap === 'object' && reasons) {
+    const listed = new Set([ap.read, ap.write].flatMap((x) => (Array.isArray(x) ? x : [])));
+    const bad = new Set(Object.entries(reasons).filter(([k, v]) => listed.has(k) && blank(v)).map(([k]) => k));
+    if (bad.size) {
+      out.approved = { ...ap };
+      for (const k of ['read', 'write']) if (Array.isArray(ap[k])) out.approved[k] = (ap[k] as unknown[]).filter((x) => !bad.has(x as string));
+      out.approved.reasons = Object.fromEntries(Object.entries(reasons).filter(([k]) => !bad.has(k)));
+      for (const k of bad) rejected.add(k);
+    }
   }
-  const perms = m.globals?.requestedPermissions;
-  if (Array.isArray(perms)) for (const p of perms) if (p && typeof p === 'object' && 'reason' in p && typeof (p as any).key === 'string' && blank((p as any).reason)) out.add(`win::${(p as any).key}`);
-  return [...out].sort();
+  const g = m.globals as Record<string, unknown> | undefined;
+  if (g && typeof g === 'object' && Array.isArray(g.requestedPermissions)) {
+    const isBad = (p: any) => !!p && typeof p === 'object' && 'reason' in p && typeof p.key === 'string' && blank(p.reason);
+    const perms = g.requestedPermissions as unknown[];
+    if (perms.some(isBad)) {
+      for (const p of perms) if (isBad(p)) rejected.add(`win::${(p as any).key}`);
+      out.globals = { ...g, requestedPermissions: perms.filter((p) => !isBad(p)) };
+    }
+  }
+  return { manifest: out, rejected: [...rejected].sort() };
 }
 
 export { describeResource };
