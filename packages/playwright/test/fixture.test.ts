@@ -354,3 +354,25 @@ describe('feat-0409 journey from scenario', () => {
     expect(read!.snapshot.envelope.journeyId).toBe(t.scenarioId);
   });
 });
+
+describe('feat-0410 crosshairs.ignoreFile: the fixture gate reads the same ignore file as check --mfe', () => {
+  const { mkdtempSync, writeFileSync } = require('node:fs') as typeof import('node:fs');
+  const { join } = require('node:path') as typeof import('node:path');
+  const { tmpdir } = require('node:os') as typeof import('node:os');
+  const file = (body: unknown) => { const f = join(mkdtempSync(join(tmpdir(), 'cx-pw-ignore-')), 'crosshairs.ignore.json'); writeFileSync(f, typeof body === 'string' ? body : JSON.stringify(body)); return f; };
+  it('feat-0410:integration an active entry lets a passing test through, and the annotation counts it as ignored', async () => {
+    const cx = session();
+    const fp = crosshairsGate(cx.snapshot()).findings[0].fingerprint!;
+    const i = testInfo();
+    const r = await crosshairsTeardown([page()], 0, tags(), resolveOptions({ ignoreFile: file({ ignoreVersion: 1, scope: 'fleet', entries: [{ fingerprint: fp, level: 'yellow' }] }) }), i);
+    expect(r).toMatchObject({ threw: false, failures: [] });
+    expect(notes(i, 'crosshairs')[0]).toContain(`1 ignored (${fp})`); // counted, never silently missing
+  });
+  it('feat-0410:fallback,input a missing or invalid ignore file fails the gate instead of hiding findings', async () => {
+    session();
+    await expect(crosshairsTeardown([page()], 0, tags(), resolveOptions({ ignoreFile: '/nope/crosshairs.ignore.json' }), testInfo())).rejects.toThrow(/crosshairs.ignoreFile \/nope\/crosshairs.ignore.json: not found/);
+    await expect(crosshairsTeardown([page()], 0, tags(), resolveOptions({ ignoreFile: file('{"ignoreVersion":1,"scope":"fleet","entries":[{"fingerprint":"fp-1","level":"red"}]}') }), testInfo())).rejects.toThrow(/invalid ignore file/);
+    await expect(crosshairsTeardown([page()], 0, tags(), resolveOptions({ mfe: 'checkout', ignoreFile: file({ ignoreVersion: 1, scope: 'cart', entries: [] }) }), testInfo())).rejects.toThrow(/the ignore file is for cart, not checkout/);
+    await expect(crosshairsTeardown([page()], 0, tags(), resolveOptions({ ignoreFile: file({ ignoreVersion: 1, scope: 'checkout', entries: [] }) }), testInfo())).rejects.toThrow(/the ignore file is for checkout, not the whole fleet/);
+  });
+});

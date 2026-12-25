@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crosshairsjs.dev/schemas/crosshairs.ignore.schema.json",
+  "title": "crosshairs.ignore.json: findings a team has noted (one fingerprint per entry)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ignoreVersion",
+    "scope",
+    "entries"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "ignoreVersion": {
+      "const": 1
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9@/._-]{1,80}$",
+      "description": "The MFE id this file is for, or \"fleet\" for the platform owner's file."
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fingerprint",
+          "level"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "pattern": "^fp-[0-9a-f]{12}$"
+          },
+          "level": {
+            "enum": [
+              "red",
+              "yellow",
+              "amber",
+              "info"
+            ],
+            "description": "The level it was ignored at. It shows again if the finding escalates past this."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "expires": {
+            "type": "string",
+            "format": "date",
+            "description": "Shows again after the end of this day, UTC."
+          },
+          "added": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "if": {
+          "properties": {
+            "level": {
+              "const": "red"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "pattern": "\\S"
+            }
+          }
+        }
+      },
+      "description": "One entry per fingerprint (the CLI and the gate refuse a fingerprint listed twice)."
+    }
+  }
+}

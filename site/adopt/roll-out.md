@@ -77,7 +77,7 @@ The runtime ignores unknown rules and unknown modes. The [rules reference](/refe
 
 Send each micro-frontend team these steps:
 
-1. Run `npx crosshairs init --mfe <name> --team <team>` and commit `crosshairs.manifest.json`.
+1. Run `npx crosshairs init --mfe <name> --team <team>` and commit `crosshairs.manifest.json`. Check that it has the micro-frontend's `repository`.
 2. Add the build plugin with `ENABLE_CROSSHAIRS=true` in the dev, SIT, and UAT builds.
 3. Ship `crosshairs.manifest.json` next to `remoteEntry.js`.
 4. Add `npx crosshairs doctor --dist <build output>` to CI, as [Gate a build in CI](/guide/gate-a-build-in-ci) shows.
@@ -98,7 +98,7 @@ For a page to share, build the dashboard:
 npx crosshairs dashboard --out crosshairs-dashboard.html
 ```
 
-The dashboard is one static HTML file. It shows a findings leaderboard by team, the contested resources, adoption, collector health per session, and the incidents.
+The dashboard is one static HTML file. To hide findings the platform team has already noted, keep a `crosshairs.ignore.json` with `"scope": "fleet"` in the platform repo and pass it with `--ignore`. Each MFE team gets its own page with `dashboard --mfe <id>`; see [Check your remote's health](/guide/check-remote-health). It shows a findings leaderboard by team, the contested resources, adoption, collector health per session, and the incidents.
 
 ## Watch the fleet's health
 

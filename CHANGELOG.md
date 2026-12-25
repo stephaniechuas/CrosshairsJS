@@ -17,6 +17,14 @@
 - Runtime: `logout()` returns `drained: true` only when every enabled sink took the batch. A refused or dropped batch, a kill, a wait that ran out, or no sink gives `false`.
 - Runtime: the federation plugin never throws into the federation runtime, even when an object that isn't a running collector sits on the page before the host boots.
 - Angular adapter: with Crosshairs off, the noop `CrosshairsErrorHandler` takes the same `(mfe, delegate)` arguments and passes every error to `delegate`, and the noop entry now exports `createAngularAdapter` too.
+- `crosshairs check --mfe M` and `dashboard --mfe M`: one view for an MFE team. Yours to fix (your own findings and manifest drift), cross-team red (another team's finding that broke you, or their card on a value you read) and amber (a heads-up), needs triage, approvals and health. Only Yours to fix sets exit 4.
+- `crosshairs.ignore.json`, with `crosshairs ignore add` and `ignore list`: one fingerprint per entry, the level it was ignored at, an optional expiry date, and a reason for red. Ignored items are counted, and show again when they expire or escalate. The dashboards copy an `ignore add` command from **Ignore selected**; `schemas/crosshairs.ignore.schema.json`.
+- `crosshairsGate({ ignore })` and the Playwright fixture's `ignoreFile` read the same file. The gate returns the findings it allowed as `ignored`, and the fixture's annotation counts them. An MFE's gate reads only that MFE's file; a gate with no `mfe`, like the fleet dashboard's `--ignore`, reads only the platform owner's file (scope `fleet`).
+- `doctor --dist` adds an info line when the bundle's Module Federation name differs from its MFE id, naming the MFE it maps to.
+- A value flag such as `--mfe` no longer takes the next `--flag` as its value, and a value flag with no value exits 2.
+- Manifest `repository`: where each micro-frontend's code lives, as a URL, `owner/repo` shorthand or `{ url, directory }` for a monorepo. Credentials, queries and fragments are removed. The runtime keeps it in the contracts registry.
+- `crosshairs dashboard` links every micro-frontend name to its repository and shows a Repository column on the adoption board. It reads manifests from `--manifests` and from the session snapshots.
+- `crosshairs init` fills `repository` from `--repository`, `package.json` or the git `origin` remote; `crosshairs doctor` warns when it is missing.
 
 ## 0.5.0 (23 Dec 2026)
 

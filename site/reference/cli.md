@@ -29,15 +29,20 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `journey <journeyId>` | Everything recorded under one journey, across sessions. |
 | `diff <a.json> <b.json>` | New writers, new findings, findings not seen in `b`, new remotes, and build changes. |
 | `status [--session <id>]` | The collector health report at session start and latest, and the registries. |
-| `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. |
+| `dashboard [--out file.html]` | A static, read-only HTML dashboard from the same data as `report`, `compliance`, and `incidents`. Micro-frontend names link to the `repository` in each manifest, read from `--manifests` (default `.`) and from the manifests the runtime saw. |
+| `dashboard --ignore file` | Hides the findings in the platform owner's ignore file, which must have `"scope": "fleet"`. The fleet view never reads an MFE's file. |
 | `artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]` | The redacted per-finding artifacts, ordered by fingerprint. `--limit` is 50 by default and 512 at most. |
 
 ## For micro-frontend teams
 
 | Command | Output |
 |---|---|
-| `init --mfe M --team T [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. |
-| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. An info line says when the runtime saw the same manifest registered more than once. |
+| `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
+| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. |
+| `check --mfe M [--ignore file] [--no-ignore] [--strict]` | What `M` has to fix (its own findings and manifest drift), cross-team red and amber, findings that need triage, approvals and health. Exit 4 only for `M`'s own yellow or red findings or drift. Reads `./crosshairs.ignore.json` unless `--ignore` names another file. |
+| `dashboard --mfe M [--out file.html] [--ignore file]` | The same as a static page, `dashboard-M.html`, with check boxes and **Ignore selected**, which copies an `ignore add` command. |
+| `ignore add <fp>... [--mfe M] [--reason text] [--expires YYYY-MM-DD] [--ignore file]` | Adds or renews entries in the ignore file (scope `M`, or `fleet` without `--mfe`). Each fingerprint must be an item the artifacts show. A red item needs `--reason`. |
+| `ignore list [--mfe M] [--ignore file]` | Each entry, and whether it is `active`, `expired`, `escalated` or `not-seen`. |
 | `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. |
 
 ## Hosted SIT and UAT
@@ -63,11 +68,33 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Code | Meaning |
 |---|---|
 | `0` | Done. |
-| `1` | No artifact found, or `impact` matched nothing. |
-| `2` | A usage error, or a missing confirmation such as `reset --yes`. |
+| `1` | No artifact found, `impact` matched nothing, or no session loaded the MFE given to `check --mfe`. |
+| `2` | A usage error (including an unknown `--mfe`, a value flag with no value, or an invalid ignore file), or a missing confirmation such as `reset --yes`. |
 | `3` | `explain` found an incident whose `causalityStatus` is `unknown`. |
-| `4` | A check failed: `manifest --check` or `doctor`. |
+| `4` | A check failed: `manifest --check`, `doctor`, or `check --mfe` (only the MFE's own yellow or red findings and manifest drift). |
 | `5` | The evidence is degraded and `--strict` was passed. |
+
+## Ignore file
+
+`crosshairs.ignore.json` lists findings a team has already noted. `check --mfe` and `dashboard --mfe` read `./crosshairs.ignore.json` unless `--ignore` names another file; the fleet dashboard reads only a file passed with `--ignore`. Schema: `schemas/crosshairs.ignore.schema.json`.
+
+```json
+{
+  "ignoreVersion": 1,
+  "scope": "remote-search",
+  "entries": [
+    { "fingerprint": "fp-e72c0f7bc229", "level": "yellow", "reason": "CART-12", "expires": "2027-01-31", "added": "2026-12-25" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `scope` | The MFE the file is for, or `fleet` for the platform owner's file. `check --mfe M` and `crosshairsGate({ mfe: M })` read only `M`'s file; the fleet dashboard and a gate with no `mfe` read only `fleet`. |
+| `fingerprint` | One finding in one place, the same key as `report --ticket`'s dedupe key. A different rule, or the same problem on another value, is a new fingerprint. |
+| `level` | `red`, `yellow`, `amber` or `info`: the level the item was ignored at. It shows again if its finding becomes worse. |
+| `reason` | Why. Needed for `red`. |
+| `expires` | Optional. The item shows again after the end of this day, in UTC. Renewing an expired entry needs a new date. |
 
 ## Report fields
 
