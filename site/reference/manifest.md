@@ -78,7 +78,7 @@ The dashboard links each micro-frontend name to its repository. For GitHub, GitL
 
 ## Window globals need the host's approval
 
-For window globals, a remote's manifest is a request. A remote that lists a global under `approved.write` gets an Info `pending-review` finding until the host approves it. The host approves globals in its own manifest, in the `allow` list of `hostPolicy`, or in a grant pinned to a full 40-character commit SHA. A denial or a revocation always wins.
+For window globals, a remote's manifest is a request. A remote that lists a global under `approved.write` gets an Info `pending-review` finding until the host approves it. The dashboard counts it under **Pending approval**, not as a finding. The host approves globals in its own manifest, in the `allow` list of `hostPolicy`, or in a grant pinned to a full 40-character commit SHA. `crosshairs permissions approve` writes such a grant. A denial or a revocation always wins.
 
 A grant counts only while the remote's manifest declares the global. A global that the manifest dropped or archived, and that the host still grants, gets an Info `dormant-grant` finding, and the access is still allowed. With `requireDeclaration: true` in `hostPolicy`, the grant stops counting and the access is an undeclared read or write. [Archive a global the MFE no longer needs](/reference/cli#archive-a-global-the-mfe-no-longer-needs) shows the lifecycle.
 
