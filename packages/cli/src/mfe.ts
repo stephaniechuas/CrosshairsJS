@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, rename } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { CLI_SCHEMA_VERSION, RUNTIME_VERSION, parseIgnore, ignoreState, isDate, expiresAt, IgnoreFileError, IGNORE_SCHEMA_URL, FLEET_SCOPE, type IgnoreFile, type IgnoreEntry, type IgnoreState, type CrosshairsManifest, type Violation } from '@crosshairsjs/runtime';
 import { report, manifestCheck, type ReportRow } from './fleet.js';
@@ -208,12 +208,19 @@ export async function ignoreAdd(file: string, scope: string, adds: Array<{ finge
   const byFp = new Map(cur.entries.map((e) => [e.fingerprint, e]));
   const added: IgnoreEntry[] = []; const renewed: string[] = [];
   for (const a of adds) {
-    if (byFp.has(a.fingerprint)) renewed.push(a.fingerprint);
-    const e: IgnoreEntry = { fingerprint: a.fingerprint, level: a.level, ...(o.reason ? { reason: o.reason } : {}), ...(o.expires ? { expires: o.expires } : {}), added: today };
+    // A renewal keeps the reason and expiry it had, unless new ones are given.
+    const old = byFp.get(a.fingerprint);
+    if (old) renewed.push(a.fingerprint);
+    if (old?.expires && !o.expires && expiresAt(old.expires) < now) throw new IgnoreFileError([`${a.fingerprint} expired on ${old.expires}; renew it with a new --expires date`]);
+    const reason = o.reason ?? old?.reason; const expires = o.expires ?? old?.expires;
+    const e: IgnoreEntry = { fingerprint: a.fingerprint, level: a.level, ...(reason ? { reason } : {}), ...(expires ? { expires } : {}), added: today };
     byFp.set(a.fingerprint, e); added.push(e);
   }
   const next = parseIgnore({ ...cur, entries: [...byFp.values()].sort((x, y) => x.fingerprint.localeCompare(y.fingerprint)) });
-  await writeFile(file, JSON.stringify(next, null, 2) + '\n');
+  // Written whole, then renamed over the file, so a reader never sees half a file.
+  const tmp = `${file}.${process.pid}.${now}.tmp`;
+  await writeFile(tmp, JSON.stringify(next, null, 2) + '\n');
+  await rename(tmp, file);
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ignore-add', file, scope, added, renewed, entries: next.entries.length };
 }
 

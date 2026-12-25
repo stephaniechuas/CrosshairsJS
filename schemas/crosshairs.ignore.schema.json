@@ -71,11 +71,12 @@
           ],
           "properties": {
             "reason": {
-              "minLength": 1
+              "pattern": "\\S"
             }
           }
         }
-      }
+      },
+      "description": "One entry per fingerprint (the CLI and the gate refuse a fingerprint listed twice)."
     }
   }
 }

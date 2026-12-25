@@ -111,6 +111,7 @@ const IGNORE_JS = `
 // "Ignore selected": the page is static and read-only, so it builds the command that writes the ignore file.
 const sq = (s) => "'" + String(s).replace(/'/g, "'\\\\''") + "'";
 function ignorePanel(host, scopeArgs, count, hidden, stale, file) {
+  scopeArgs = scopeArgs + (D.cliArgs || '');
   const picked = new Map();
   const reason = el('input', { type: 'text', 'aria-label': 'Reason', placeholder: 'Reason (needed for a red item)', size: '40' });
   const expires = el('input', { type: 'date', 'aria-label': 'Expires' });
@@ -122,7 +123,7 @@ function ignorePanel(host, scopeArgs, count, hidden, stale, file) {
     if (!picked.size) { msg.textContent = 'Select one or more items first.'; return; }
     const red = [...picked.values()].some((l) => l === 'red');
     if (red && !reason.value.trim()) { msg.textContent = 'A red item needs a reason.'; out.value = ''; return; }
-    out.value = 'npx crosshairs ignore add ' + [...picked.keys()].join(' ') + scopeArgs + (reason.value.trim() ? ' --reason ' + sq(reason.value.trim()) : '') + (expires.value ? ' --expires ' + expires.value : '');
+    out.value = 'npx crosshairs ignore add ' + [...picked.keys()].join(' ') + scopeArgs + (reason.value.trim() ? ' --reason=' + sq(reason.value.trim()) : '') + (expires.value ? ' --expires ' + expires.value : '');
     out.select();
     const done = () => { msg.textContent = 'Copied. Run it in the repo, then commit ' + file + '.'; };
     const fallback = () => { msg.textContent = 'Copy the command above (Ctrl or Cmd+C).'; };
@@ -204,9 +205,14 @@ $('health').append(table(['Session', 'Journey', 'Env', 'Unknown attribution', 'D
   render();
 })();`;
 
-export function renderDashboard(data: DashboardData): string {
+/** The folders and file the page was built from, so the copied `ignore add` command reads and writes the same ones. */
+export interface CliArgs { dir?: string; manifests?: string; ignore?: string | null }
+const shq = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+export const cliArgString = (c: CliArgs) => (c.dir ? ` --dir ${shq(c.dir)}` : '') + (c.manifests ? ` --manifests ${shq(c.manifests)}` : '') + (c.ignore ? ` --ignore ${shq(c.ignore)}` : '');
+
+export function renderDashboard(data: DashboardData, cli: CliArgs = {}): string {
   // JSON inside <script type="application/json">: escape < so artifact text can never close the tag.
-  const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  const json = JSON.stringify({ ...data, cliArgs: cliArgString(cli) }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
@@ -231,7 +237,7 @@ const MFE_SCRIPT = `
 const V = D;
 $('banner').textContent = [V.ok ? 'Nothing of yours is open' : V.failing.length + ' of yours to fix', V.scope.sessions.length + ' session(s)', V.scope.degradedSessions ? 'evidence degraded in ' + V.scope.degradedSessions + ' session(s)' : 'evidence complete', V.scope.problems.length ? V.scope.problems.length + ' artifact(s) skipped as invalid' : '', 'generated ' + V.generatedAt].filter(Boolean).join(' · ');
 if (V.ok && !V.scope.degradedSessions && !V.scope.problems.length) $('banner').classList.add('ok');
-const scopeArgs = ' --mfe ' + V.mfe;
+const scopeArgs = ' --mfe ' + sq(V.mfe);
 const pick = ignorePanel($('ignore'), scopeArgs, V.ignore.hiddenCount, V.ignore.hidden, V.ignore.staleEntries, V.ignore.file || 'crosshairs.ignore.json');
 const note = (i) => i.ignore ? el('span', { class: 'tag' }, 'ignore ' + i.ignore.state) : '';
 const rows = (list, other) => list.length ? table(['', 'Level', 'Rule', 'Resource', ...(other ? ['Other MFE', 'Why', 'Dedupe key'] : ['Seen', 'Fix location', 'Drill down'])], list.map((i) => el('tr', {},
@@ -251,8 +257,8 @@ $('approvals').append(V.approvals.length ? table(['Global', 'Approval state', 'H
 $('health').append(table(['Sessions seen', 'Remounts', 'Sessions with duplicate copies', 'Policy version'], [el('tr', {}, el('td', {}, V.health.sessionsSeen), el('td', {}, V.health.remounts), el('td', { class: V.health.duplicateCopies ? 'yellow' : '' }, V.health.duplicateCopies), el('td', {}, V.policyVersion || 'none'))]));`;
 
 /** The MFE owner's page: the same data as `check --mfe --json`, embedded and rendered with textContent only. */
-export function renderMfeDashboard(view: MfeViewResult): string {
-  const data = { ...view, repositories: view.repository ? { [view.mfe]: view.repository } : {} };
+export function renderMfeDashboard(view: MfeViewResult, cli: CliArgs = {}): string {
+  const data = { ...view, repositories: view.repository ? { [view.mfe]: view.repository } : {}, cliArgs: cliArgString(cli) };
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const name = view.mfe.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   return `<!doctype html>

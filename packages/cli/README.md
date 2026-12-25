@@ -33,6 +33,9 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs diff <a.json> <b.json>` | New writers, new and no-longer-seen violations, new remotes and build changes between two snapshots (for checking a fix). |
 | `npx crosshairs status` | The collector health report (session start and latest) and the registries. |
 | `npx crosshairs dashboard [--out file.html]` | A static, read-only fleet dashboard built from the same data as `report`, `compliance` and `incidents`. MFE names link to the `repository` in each manifest. |
+| `npx crosshairs check --mfe M` | What one MFE has to fix, cross-team red and amber, drift, approvals and health. Exit 4 only for the MFE's own findings or drift. |
+| `npx crosshairs dashboard --mfe M` | The same as a static page, with **Ignore selected**. |
+| `npx crosshairs ignore add <fp>... [--mfe M]`, `ignore list` | Note findings in `crosshairs.ignore.json`, and list them. |
 | `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match what the manifest declares: `approved.*`, and `globals.*` for window globals? |
 | `npx crosshairs init --mfe M --team T [--repository URL]` | Writes a `crosshairs.manifest.json`, with `repository` from `--repository`, `package.json` or the git origin, and prints the build plugin setup. |
 | `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. An info line says when the same manifest was registered more than once. Warns when the manifest has no `repository`. |

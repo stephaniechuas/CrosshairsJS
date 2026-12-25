@@ -57,13 +57,15 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
 
   const failures: string[] = [];
   let findings = 0;
+  const ignoredFp = new Set<string>();
   let gateOptions = o.gateOptions;
   if (o.gate !== 'off' && info.status !== 'skipped' && o.ignoreFile) {
     // A missing or invalid ignore file fails the gate: it must never hide findings by accident.
     // The gate still runs without it, so every finding shows.
     try {
       const ignore = parseIgnore(JSON.parse(readFileSync(o.ignoreFile, 'utf8')));
-      if (ignore.scope !== FLEET_SCOPE && gateOptions.mfe && ignore.scope !== gateOptions.mfe) failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: the ignore file is for ${ignore.scope}, not ${gateOptions.mfe}`);
+      const want = gateOptions.mfe ?? FLEET_SCOPE;
+      if (ignore.scope !== want) failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: the ignore file is for ${ignore.scope}, not ${gateOptions.mfe ?? 'the whole fleet (scope "fleet")'}`);
       else gateOptions = { ...gateOptions, ignore };
     } catch (e: any) { failures.push(`crosshairs.ignoreFile ${o.ignoreFile}: ${e?.code === 'ENOENT' ? 'not found' : String(e?.message ?? e).split('\n')[0].slice(0, 200)}`); }
   }
@@ -72,6 +74,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
     withRuntime.forEach((r, i) => {
       let g: ReturnType<typeof crosshairsGate>;
       try { g = crosshairsGate(r.read!.snapshot, gateOptions); } catch (e: any) { note('crosshairs-warning', `could not gate ${r.url}: ${String(e?.message ?? e).slice(0, 80)}`); return; }
+      for (const x of g.ignored) ignoredFp.add(x.fingerprint);
       const at = /^(before logout|earlier page)/.test(r.url) ? ` (${r.url})` : withRuntime.length > 1 ? ` (page ${i + 1}: ${r.url})` : '';
       g.failures.forEach((f) => {
         const fp = g.findings.find((x) => f.includes(`(${x.fingerprint ?? 'no fingerprint'})`))?.fingerprint;
@@ -89,7 +92,7 @@ export async function crosshairsTeardown(pages: PageLike[], closedEarly: number,
   // A logout rotates the session and clears its findings in the page; they went to the sink before the rotation.
   const rotated = withRuntime.filter((r) => r.read!.snapshot.trail?.some((e: any) => e.op === 'session-start' && /logout/.test(String(e.note ?? ''))));
   if (rotated.length && !tags.beforeLogout.length) note('crosshairs-warning', `a logout during the test started a new session in ${rotated.length} page(s): findings from before it were sent to the sink but are not gated here`);
-  note('crosshairs', `run ${tags.runId} · scenario ${tags.scenarioId} · attempt ${tags.attempt} · ${withRuntime.length} page(s) · ${findings} finding(s) · gate ${o.gate}`);
+  note('crosshairs', `run ${tags.runId} · scenario ${tags.scenarioId} · attempt ${tags.attempt} · ${withRuntime.length} page(s) · ${findings} finding(s)${ignoredFp.size ? ` · ${ignoredFp.size} ignored (${[...ignoredFp].join(', ')})` : ''} · gate ${o.gate}`);
 
   // The test body's own result, not whether it matched test.fail(): a body that passes under test.fail() is still gated.
   const testFailed = info.status === 'failed' || info.status === 'timedOut' || info.status === 'interrupted';

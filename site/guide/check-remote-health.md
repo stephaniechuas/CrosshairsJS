@@ -23,7 +23,7 @@ npx crosshairs ignore add fp-e72c0f7bc229 --mfe remote-search --reason "CART-12,
 npx crosshairs ignore list --mfe remote-search
 ```
 
-A red item needs a reason. An ignored item shows again after its expiry date, or when its finding gets worse. The page and `check` always show how many items are hidden; `--no-ignore` shows them all. Manifest drift can't be ignored. [Gate a build in CI](/guide/gate-a-build-in-ci) reads the same file.
+A red item needs a reason. An ignored item shows again after its expiry date (the end of that day, in UTC), or when its finding gets worse. The page and `check` always show how many items are hidden; `--no-ignore` shows them all. Manifest drift can't be ignored. [Gate a build in CI](/guide/gate-a-build-in-ci) reads the same file.
 
 ## See your own findings
 

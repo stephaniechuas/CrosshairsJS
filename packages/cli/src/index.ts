@@ -1,5 +1,6 @@
 import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
@@ -180,6 +181,9 @@ Options: --dir <path> (default ./.crosshairs)  --json (cliSchemaVersion ${CLI_SC
          --strict (exit 5 when the evidence is degraded)  --no-also-affected
 Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causality unknown · 4 check failed · 5 degraded (--strict)`;
 
+/** File name for an MFE's page: its id with unsafe characters replaced, plus a short hash when anything was replaced. */
+const pageName = (m: string) => { const safe = m.replace(/[^A-Za-z0-9._-]/g, '_'); return safe === m ? m : `${safe}-${createHash('sha1').update(m).digest('hex').slice(0, 6)}`; };
+
 const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
@@ -199,6 +203,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       if (typeof val === 'string') multi.set(k, [...(multi.get(k) ?? []), val]);
     } else pos.push(a);
   }
+  // A value flag given with no value (`--mfe=`, `--ignore --json`) is a usage error, never a silent default.
+  const empty = VALUE_FLAGS.filter((k) => flags.has(k) && !(typeof flags.get(k) === 'string' && (flags.get(k) as string).trim()));
+  if (empty.length) { io.err(`--${empty[0]} needs a value`); return EXIT.usage; }
   const str = (k: string) => (typeof flags.get(k) === 'string' ? (flags.get(k) as string) : undefined);
   const dir = resolve(str('dir') ?? '.crosshairs');
   const json = flags.has('json');
@@ -229,7 +236,12 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       file = resolve(str('ignore') ?? IGNORE_FILE);
       ignore = await loadIgnore(file);
       if (!ignore && str('ignore')) { io.err(`No ignore file at ${file}.`); return EXIT.notFound; }
-      if (ignore && ignore.scope !== m) { io.err(`${file} is for ${ignore.scope}, not ${m}. Pass --ignore with ${m}'s file, or --no-ignore.`); return EXIT.usage; }
+      if (ignore && ignore.scope !== m) {
+        // An explicit file for another scope is a mistake; the default file belongs to someone else, so it is left out.
+        if (str('ignore')) { io.err(`${file} is for ${ignore.scope}, not ${m}. Pass --ignore with ${m}'s file, or --no-ignore.`); return EXIT.usage; }
+        io.err(`Note: ${file} is for ${ignore.scope}, not ${m}, so nothing is hidden. Pass --ignore with ${m}'s file.`);
+        ignore = null;
+      }
       if (!ignore) file = null;
     }
     return mfeView(store, manifests, m, { ignore, ignoreFile: file });
@@ -354,11 +366,11 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       case 'dashboard': {
         const store = await loadStore(dir);
         const manifests = await findManifests(resolve(str('manifests') ?? '.'));
-        if (str('mfe') || flags.get('mfe') === undefined && flags.has('mfe')) {
+        if (flags.has('mfe')) {
           const v = await mfeFor(store, manifests);
           if (typeof v === 'number') return v;
-          const out = resolve(str('out') ?? join(dir, `dashboard-${v.mfe.replace(/[^A-Za-z0-9._-]/g, '_')}.html`));
-          await writeFile(out, renderMfeDashboard(v));
+          const out = resolve(str('out') ?? join(dir, `dashboard-${pageName(v.mfe)}.html`));
+          await writeFile(out, renderMfeDashboard(v, { dir, manifests: resolve(str('manifests') ?? '.'), ignore: v.ignore.file }));
           print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${v.mfe}: ${v.failing.length} of yours to fix, ${v.crossTeam.length} cross-team, ${v.ignore.hiddenCount} ignored).`);
           return EXIT.ok;
         }
@@ -371,7 +383,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         }
         const out = resolve(str('out') ?? join(dir, 'dashboard.html'));
         const data = dashboardData(store, out.startsWith(dir) ? '' : `${dir}/`, manifests, { ignore, ignoreFile: str('ignore') });
-        await writeFile(out, renderDashboard(data));
+        await writeFile(out, renderDashboard(data, { dir, manifests: resolve(str('manifests') ?? '.'), ignore: str('ignore') ? resolve(str('ignore')!) : null }));
         print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'dashboard-written', file: out, sessions: store.sessions.length, incidents: store.incidents.length }, `Wrote ${out} (${store.sessions.length} session(s), ${store.incidents.length} incident(s)).`);
         return EXIT.ok;
       }
@@ -388,7 +400,6 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       case 'ignore': {
         const sub = arg;
         if (sub !== 'add' && sub !== 'list') { io.err('usage: crosshairs ignore add <fp>... [--mfe M] [--reason "..."] [--expires YYYY-MM-DD] | ignore list [--mfe M]'); return EXIT.usage; }
-        if (flags.has('mfe') && !str('mfe')) { io.err('--mfe needs an MFE id'); return EXIT.usage; }
         const scope = str('mfe') ?? FLEET_SCOPE;
         const file = resolve(str('ignore') ?? IGNORE_FILE);
         const store = await loadStore(dir);
@@ -409,7 +420,6 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (!fps.length) { io.err('usage: crosshairs ignore add <fp>... (fingerprints from check --mfe or the dashboard)'); return EXIT.usage; }
         const bad = checkExpires(str('expires'));
         if (bad) { io.err(bad); return EXIT.usage; }
-        if (flags.has('reason') && !str('reason')?.trim()) { io.err('--reason needs text'); return EXIT.usage; }
         const missing = fps.filter((f) => !levels.has(f));
         if (missing.length) { io.err(`Not in these artifacts${scope === FLEET_SCOPE ? '' : ` for ${scope}`}: ${missing.join(', ')}. Manifest drift can't be ignored; fix the manifest.`); return EXIT.notFound; }
         const reds = fps.filter((f) => levels.get(f) === 'red');

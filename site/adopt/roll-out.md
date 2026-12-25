@@ -98,7 +98,7 @@ For a page to share, build the dashboard:
 npx crosshairs dashboard --out crosshairs-dashboard.html
 ```
 
-The dashboard is one static HTML file. It shows a findings leaderboard by team, the contested resources, adoption, collector health per session, and the incidents.
+The dashboard is one static HTML file. To hide findings the platform team has already noted, keep a `crosshairs.ignore.json` with `"scope": "fleet"` in the platform repo and pass it with `--ignore`. Each MFE team gets its own page with `dashboard --mfe <id>`; see [Check your remote's health](/guide/check-remote-health). It shows a findings leaderboard by team, the contested resources, adoption, collector health per session, and the incidents.
 
 ## Watch the fleet's health
 

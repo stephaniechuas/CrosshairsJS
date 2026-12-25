@@ -68,11 +68,33 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Code | Meaning |
 |---|---|
 | `0` | Done. |
-| `1` | No artifact found, or `impact` matched nothing. |
-| `2` | A usage error, or a missing confirmation such as `reset --yes`. |
+| `1` | No artifact found, `impact` matched nothing, or no session loaded the MFE given to `check --mfe`. |
+| `2` | A usage error (including an unknown `--mfe`, a value flag with no value, or an invalid ignore file), or a missing confirmation such as `reset --yes`. |
 | `3` | `explain` found an incident whose `causalityStatus` is `unknown`. |
-| `4` | A check failed: `manifest --check` or `doctor`. |
+| `4` | A check failed: `manifest --check`, `doctor`, or `check --mfe` (only the MFE's own yellow or red findings and manifest drift). |
 | `5` | The evidence is degraded and `--strict` was passed. |
+
+## Ignore file
+
+`crosshairs.ignore.json` lists findings a team has already noted. `check --mfe` and `dashboard --mfe` read `./crosshairs.ignore.json` unless `--ignore` names another file; the fleet dashboard reads only a file passed with `--ignore`. Schema: `schemas/crosshairs.ignore.schema.json`.
+
+```json
+{
+  "ignoreVersion": 1,
+  "scope": "remote-search",
+  "entries": [
+    { "fingerprint": "fp-e72c0f7bc229", "level": "yellow", "reason": "CART-12", "expires": "2027-01-31", "added": "2026-12-25" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `scope` | The MFE the file is for, or `fleet` for the platform owner's file. `check --mfe M` and `crosshairsGate({ mfe: M })` read only `M`'s file; the fleet dashboard and a gate with no `mfe` read only `fleet`. |
+| `fingerprint` | One finding in one place, the same key as `report --ticket`'s dedupe key. A different rule, or the same problem on another value, is a new fingerprint. |
+| `level` | `red`, `yellow`, `amber` or `info`: the level the item was ignored at. It shows again if its finding becomes worse. |
+| `reason` | Why. Needed for `red`. |
+| `expires` | Optional. The item shows again after the end of this day, in UTC. Renewing an expired entry needs a new date. |
 
 ## Report fields
 

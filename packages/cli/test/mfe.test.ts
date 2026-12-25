@@ -19,7 +19,8 @@ let server: Server; let base = ''; let dir = ''; let mdir = ''; let work = '';
 
 async function session(journeyId: string, crash: boolean) {
   sessionStorage.clear(); localStorage.clear();
-  const cx = boot({ env: 'sit', activate: true, autoFlush: true, console: false, sinkUrl: base, manifests, journeyId })!;
+  const cx = boot({ env: 'sit', activate: true, autoFlush: true, console: false, sinkUrl: base, journeyId })!;
+  for (const mf of manifests) cx.registerManifest(mf as any); // as each remote does when it runs
   cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: { code: 'SGD', symbol: 'S$' } })), m('remote-angular', 'initPrefs'))();
   cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: 'USD' })), m('remote-react', 'Cart.savePrefs', { enclosingComponent: 'Cart' }))();
   cx.wrapFn(() => localStorage.setItem('rr:token', 'x'), m('remote-react', 'login'))();
@@ -147,6 +148,10 @@ describe('feat-0207 check --mfe for CI', () => {
     expect((await run('check', '--mfe', 'remote-react', '--ignore', 'x.json', '--no-ignore')).code).toBe(2);
     expect((await run('check')).code).toBe(2);
     expect((await run('check', '--mfe')).code).toBe(2);
+    expect((await run('check', '--mfe=')).code).toBe(2);
+    const e = await run('check', '--mfe', 'remote-react', '--ignore', '--json');
+    expect([e.code, e.err]).toEqual([2, '--ignore needs a value\n']);
+    expect((await run('dashboard', '--mfe=')).code).toBe(2); // never the fleet page by mistake
   });
   it('feat-0207:order exit 4 comes only from the MFE’s own findings and drift, never from cross-team red', async () => {
     const m2 = mkdtempSync(join(tmpdir(), 'cx-mfe-m2-'));
@@ -205,7 +210,8 @@ describe('feat-0208 dashboard --mfe', () => {
     const j = (await run('check', '--mfe', 'remote-react', '--json')).json();
     const html = readFileSync((await run('dashboard', '--mfe', 'remote-react', '--json')).json().file, 'utf8');
     const data = JSON.parse(/<script type="application\/json" id="crosshairs-data">([^]*?)<\/script>/.exec(html)![1]);
-    const { generatedAt: _a, repositories: _r, ...rest } = data; const { generatedAt: _b, ...want } = j;
+    const { generatedAt: _a, repositories: _r, cliArgs, ...rest } = data;
+    expect(cliArgs).toBe(` --dir '${dir}' --manifests '${mdir}'`); const { generatedAt: _b, ...want } = j;
     expect(rest).toEqual(want);
     expect(html).toContain(`content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"`);
   });
@@ -230,6 +236,15 @@ describe('feat-0209 crosshairs.ignore.json, ignore add and ignore list', () => {
     const c = (await run('check', '--mfe', 'remote-react', '--json')).json();
     expect(c.ignore).toEqual({ file: null, applied: false, hiddenCount: 0, hidden: [], staleEntries: [] });
     expect((await run('ignore', 'list', '--mfe', 'remote-react', '--ignore', join(work, 'none.json'))).code).toBe(1);
+    // The default file in the working folder that belongs to someone else hides nothing, and check still runs.
+    const cwd = process.cwd(); const here = mkdtempSync(join(tmpdir(), 'cx-mfe-cwd2-'));
+    writeFileSync(join(here, 'crosshairs.ignore.json'), JSON.stringify({ ignoreVersion: 1, scope: 'fleet', entries: [{ fingerprint: fps.reactYellow, level: 'yellow' }] }));
+    process.chdir(here);
+    try {
+      const r = await run('check', '--mfe', 'remote-react', '--json');
+      expect([r.code, r.json().ignore.applied, r.json().yours.length]).toEqual([4, false, 3]);
+      expect(r.err).toContain('is for fleet, not remote-react, so nothing is hidden');
+    } finally { process.chdir(cwd); }
   });
   it('feat-0209:input a bad file, a red item without a reason, an unknown fingerprint or a past date is refused', async () => {
     const bad = ign('bad.json', { ignoreVersion: 1, scope: 'remote-react', entries: [{ fingerprint: fps.reactYellow, level: 'yellow', note: 'x' }, { fingerprint: 'abc', level: 'red' }] });
@@ -257,9 +272,14 @@ describe('feat-0209 crosshairs.ignore.json, ignore add and ignore list', () => {
     expect(c.ignore).toMatchObject({ hiddenCount: 0, staleEntries: ['fp-0123456789ab'] });
     const l = (await run('ignore', 'list', '--mfe', 'remote-react', '--ignore', f, '--json')).json();
     expect(l.entries.map((e: any) => e.state)).toEqual(['expired', 'escalated', 'not-seen']);
-    const r = await run('ignore', 'add', fps.reactYellow, '--mfe', 'remote-react', '--ignore', f, '--reason', 'renewed', '--json');
+    // Renewing an expired entry needs a new date; a renewal keeps the reason and date it had unless new ones are given.
+    const stale = await run('ignore', 'add', fps.reactYellow, '--mfe', 'remote-react', '--ignore', f, '--reason', 'renewed');
+    expect([stale.code, stale.err]).toEqual([2, expect.stringContaining(`${fps.reactYellow} expired on 2020-01-01; renew it with a new --expires date`)]);
+    const r = await run('ignore', 'add', fps.reactYellow, '--mfe', 'remote-react', '--ignore', f, '--reason', 'renewed', '--expires', '2099-06-30', '--json');
     expect(r.json()).toMatchObject({ renewed: [fps.reactYellow], entries: 3 });
     expect((await run('check', '--mfe', 'remote-react', '--ignore', f, '--json')).json().ignore.hiddenCount).toBe(1);
+    expect((await run('ignore', 'add', fps.reactYellow, '--mfe', 'remote-react', '--ignore', f)).code).toBe(0);
+    expect(JSON.parse(readFileSync(f, 'utf8')).entries.find((e: any) => e.fingerprint === fps.reactYellow)).toMatchObject({ reason: 'renewed', expires: '2099-06-30' });
   });
   it('feat-0209:integration the file the CLI writes passes schemas/crosshairs.ignore.schema.json', async () => {
     const { createRequire } = await import('node:module');
@@ -283,18 +303,21 @@ describe('feat-0210 "Ignore selected" copies a ready command', () => {
     await new Promise((r) => setTimeout(r, 0));
     const cmd = (doc.querySelector('textarea') as HTMLTextAreaElement).value;
     expect(copied).toEqual([cmd]);
-    expect(cmd).toBe(`npx crosshairs ignore add ${fps.reactYellow} ${fps.headsUp} --mfe remote-react --reason 'it'\\''s tracked'`);
+    expect(cmd).toBe(`npx crosshairs ignore add ${fps.reactYellow} ${fps.headsUp} --mfe 'remote-react' --dir '${dir}' --manifests '${mdir}' --reason='it'\\''s tracked'`);
     expect(doc.querySelector('#ignore [role="status"]')!.textContent).toBe('Copied. Run it in the repo, then commit crosshairs.ignore.json.');
     // What a shell would pass for that command line.
     const f = join(work, 'from-page.json');
-    expect((await run('ignore', 'add', fps.reactYellow, fps.headsUp, '--mfe', 'remote-react', '--reason', "it's tracked", '--ignore', f)).code).toBe(0);
-    expect(JSON.parse(readFileSync(f, 'utf8')).entries.map((e: any) => [e.level, e.reason])).toEqual([['yellow', "it's tracked"], ['amber', "it's tracked"]].sort(() => (fps.reactYellow < fps.headsUp ? 0 : -1)));
+    expect((await run('ignore', 'add', fps.reactYellow, fps.headsUp, '--mfe', 'remote-react', "--reason=it's tracked", '--ignore', f)).code).toBe(0);
+    const want = [[fps.reactYellow, 'yellow'], [fps.headsUp, 'amber']].sort(([a], [b]) => a.localeCompare(b)).map(([fp, l]) => [fp, l, "it's tracked"]);
+    expect(JSON.parse(readFileSync(f, 'utf8')).entries.map((e: any) => [e.fingerprint, e.level, e.reason])).toEqual(want);
+    // A reason that starts with -- still reaches the CLI, because the page writes --reason=.
+    expect((await run('ignore', 'add', fps.reactYellow, '--mfe', 'remote-react', "--reason=--see CART-12", '--ignore', f)).code).toBe(0);
   });
   it('feat-0210:fallback with no clipboard the command stays selected in the box to copy by hand', async () => {
     const { doc } = await open();
     tick(doc, fps.reactYellow);
     (doc.querySelector('#ignore button') as HTMLButtonElement).click();
-    expect((doc.querySelector('textarea') as HTMLTextAreaElement).value).toBe(`npx crosshairs ignore add ${fps.reactYellow} --mfe remote-react`);
+    expect((doc.querySelector('textarea') as HTMLTextAreaElement).value).toBe(`npx crosshairs ignore add ${fps.reactYellow} --mfe 'remote-react' --dir '${dir}' --manifests '${mdir}'`);
     expect(doc.querySelector('#ignore [role="status"]')!.textContent).toBe('Copy the command above (Ctrl or Cmd+C).');
   });
   it('feat-0210:input a red item needs a reason before any command is made', async () => {
@@ -327,7 +350,9 @@ describe('feat-0410 the gate reads the same ignore file', () => {
     const f = ign('one-list.json', body);
     const s = await snap();
     expect(crosshairsGate(s, { mfe: 'remote-react' }).findings.map((x) => x.fingerprint)).toContain(fps.reactSecret);
-    expect(crosshairsGate(s, { mfe: 'remote-react', ignore: JSON.parse(readFileSync(f, 'utf8')) }).findings.map((x) => x.fingerprint)).not.toContain(fps.reactSecret);
+    const g = crosshairsGate(s, { mfe: 'remote-react', ignore: JSON.parse(readFileSync(f, 'utf8')) });
+    expect(g.findings.map((x) => x.fingerprint)).not.toContain(fps.reactSecret);
+    expect(g.ignored).toEqual([{ fingerprint: fps.reactSecret, card: 'red', resource: 'storage::local::rr:token', reason: 'test token only', expires: null }]); // never silently missing
     expect((await run('check', '--mfe', 'remote-react', '--ignore', f, '--json')).json().ignore.hidden.map((h: any) => h.fingerprint)).toEqual([fps.reactSecret]);
   });
   it('feat-0410:fallback without an ignore file the gate behaves as before', async () => {
@@ -338,7 +363,11 @@ describe('feat-0410 the gate reads the same ignore file', () => {
     const s = await snap();
     expect(() => crosshairsGate(s, { ignore: { ignoreVersion: 2, scope: 'x', entries: [] } })).toThrow(/invalid ignore file: ignoreVersion must be 1/);
     expect(() => crosshairsGate(s, { mfe: 'remote-react', ignore: { ignoreVersion: 1, scope: 'remote-angular', entries: [] } })).toThrow('the ignore file is for remote-angular, not remote-react');
-    expect(crosshairsGate(s, { mfe: 'remote-react', ignore: { ignoreVersion: 1, scope: 'fleet', entries: [] } }).ok).toBe(false);
+    expect(() => crosshairsGate(s, { mfe: 'remote-react', ignore: { ignoreVersion: 1, scope: 'fleet', entries: [] } })).toThrow('the ignore file is for fleet, not remote-react');
+    // A gate over every MFE reads only the platform's file: an MFE's file could otherwise hide other teams' findings.
+    const mfeFile = { ignoreVersion: 1, scope: 'remote-angular', entries: [{ fingerprint: fps.reactSecret, level: 'red', reason: 'r' }] };
+    expect(() => crosshairsGate(s, { ignore: mfeFile })).toThrow('the ignore file is for remote-angular, not the whole fleet');
+    expect(crosshairsGate(s, { ignore: { ...mfeFile, scope: 'fleet' } }).ignored.map((x) => x.fingerprint)).toEqual([fps.reactSecret]);
   });
   it('feat-0410:order an expired or outgrown entry stops allowing the finding', async () => {
     const s = await snap();
@@ -366,7 +395,7 @@ describe('feat-0306 the fleet view with the platform owner’s ignore file', () 
     expect(doc.querySelector('#ignore summary')!.textContent).toBe('1 ignored');
     expect(doc.querySelectorAll('#findings input[type="checkbox"]').length).toBe(d.report.rows.length);
   });
-  it('feat-0306:fallback an MFE’s ignore file is never read by the fleet view, even in the working folder', async () => {
+  it('feat-0306:fallback the fleet view reads no ignore file it was not given, even one in the working folder', async () => {
     const cwd = process.cwd();
     const here = mkdtempSync(join(tmpdir(), 'cx-mfe-cwd-'));
     writeFileSync(join(here, 'crosshairs.ignore.json'), JSON.stringify({ ignoreVersion: 1, scope: 'fleet', entries: [{ fingerprint: fps.reactYellow, level: 'yellow' }] }));
@@ -378,7 +407,7 @@ describe('feat-0306 the fleet view with the platform owner’s ignore file', () 
     const c = doc.querySelector('#findings input[type="checkbox"]') as HTMLInputElement; c.checked = true; c.dispatchEvent(new doc.defaultView!.Event('change'));
     (doc.querySelector('#ignore input[aria-label="Reason"]') as HTMLInputElement).value = 'platform-wide, PLAT-9';
     (doc.querySelector('#ignore button') as HTMLButtonElement).click();
-    expect((doc.querySelector('#ignore textarea') as HTMLTextAreaElement).value).toMatch(/^npx crosshairs ignore add fp-[0-9a-f]{12} --reason 'platform-wide, PLAT-9'$/);
+    expect((doc.querySelector('#ignore textarea') as HTMLTextAreaElement).value).toMatch(/^npx crosshairs ignore add fp-[0-9a-f]{12} --dir '[^']+' --manifests '[^']+' --reason='platform-wide, PLAT-9'$/);
   });
   it('feat-0306:input a file scoped to one MFE, or a missing file, is refused', async () => {
     const r = await run('dashboard', '--ignore', ign('mfe-scoped.json', { ignoreVersion: 1, scope: 'remote-react', entries: [] }));
