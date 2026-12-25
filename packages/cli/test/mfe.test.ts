@@ -303,7 +303,7 @@ describe('feat-0210 "Ignore selected" copies a ready command', () => {
     await new Promise((r) => setTimeout(r, 0));
     const cmd = (doc.querySelector('textarea') as HTMLTextAreaElement).value;
     expect(copied).toEqual([cmd]);
-    expect(cmd).toBe(`npx crosshairs ignore add ${fps.reactYellow} ${fps.headsUp} --mfe 'remote-react' --dir '${dir}' --manifests '${mdir}' --reason='it'\\''s tracked'`);
+    expect(cmd).toBe(`npx crosshairs ignore add ${fps.reactYellow} ${fps.headsUp} --mfe remote-react --dir '${dir}' --manifests '${mdir}' --reason='it'\\''s tracked'`);
     expect(doc.querySelector('#ignore [role="status"]')!.textContent).toBe('Copied. Run it in the repo, then commit crosshairs.ignore.json.');
     // What a shell would pass for that command line.
     const f = join(work, 'from-page.json');
@@ -317,7 +317,7 @@ describe('feat-0210 "Ignore selected" copies a ready command', () => {
     const { doc } = await open();
     tick(doc, fps.reactYellow);
     (doc.querySelector('#ignore button') as HTMLButtonElement).click();
-    expect((doc.querySelector('textarea') as HTMLTextAreaElement).value).toBe(`npx crosshairs ignore add ${fps.reactYellow} --mfe 'remote-react' --dir '${dir}' --manifests '${mdir}'`);
+    expect((doc.querySelector('textarea') as HTMLTextAreaElement).value).toBe(`npx crosshairs ignore add ${fps.reactYellow} --mfe remote-react --dir '${dir}' --manifests '${mdir}'`);
     expect(doc.querySelector('#ignore [role="status"]')!.textContent).toBe('Copy the command above (Ctrl or Cmd+C).');
   });
   it('feat-0210:input a red item needs a reason before any command is made', async () => {

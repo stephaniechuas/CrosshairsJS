@@ -237,7 +237,7 @@ const MFE_SCRIPT = `
 const V = D;
 $('banner').textContent = [V.ok ? 'Nothing of yours is open' : V.failing.length + ' of yours to fix', V.scope.sessions.length + ' session(s)', V.scope.degradedSessions ? 'evidence degraded in ' + V.scope.degradedSessions + ' session(s)' : 'evidence complete', V.scope.problems.length ? V.scope.problems.length + ' artifact(s) skipped as invalid' : '', 'generated ' + V.generatedAt].filter(Boolean).join(' · ');
 if (V.ok && !V.scope.degradedSessions && !V.scope.problems.length) $('banner').classList.add('ok');
-const scopeArgs = ' --mfe ' + sq(V.mfe);
+const scopeArgs = ' --mfe ' + V.mfe;
 const pick = ignorePanel($('ignore'), scopeArgs, V.ignore.hiddenCount, V.ignore.hidden, V.ignore.staleEntries, V.ignore.file || 'crosshairs.ignore.json');
 const note = (i) => i.ignore ? el('span', { class: 'tag' }, 'ignore ' + i.ignore.state) : '';
 const rows = (list, other) => list.length ? table(['', 'Level', 'Rule', 'Resource', ...(other ? ['Other MFE', 'Why', 'Dedupe key'] : ['Seen', 'Fix location', 'Drill down'])], list.map((i) => el('tr', {},
