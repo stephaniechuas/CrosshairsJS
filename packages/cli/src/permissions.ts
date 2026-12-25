@@ -473,7 +473,7 @@ export async function decide(action: 'approve' | 'deny', o: { files: Array<{ fil
     }
     const need = merge(asked);
     // An approved write covers the read, so only a read approval of a write request leaves it partly approved.
-    if (need && need !== grant.access && grant.access === 'read') warnings.push(`the request asks for ${need}; this approves only ${grant.access}, so the request stays partly approved`);
+    if (need && need !== grant.access && state === 'partial') warnings.push(`the request asks for ${need}; this approves only ${grant.access}, so the request stays partly approved`);
   } else if (reg.hostAllows(res)) warnings.push(`the host's allow list covers ${o.key}, so any remote may still use it`);
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'permissions-decide', action, mfe: o.mfe, key: o.key, file: relative(cwd, o.policyFile) || o.policyFile, grant, replaced, state, warnings };
 }
