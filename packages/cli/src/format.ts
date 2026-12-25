@@ -16,13 +16,14 @@ export function scopeLine(s: Scope): string {
 }
 
 export function fmtReport(r: ReportResult): string {
-  const L = [`Violation report · ${r.rows.length} finding(s) by fingerprint`, scopeLine(r.scope)];
+  const pending = r.rows.filter((x) => x.pendingApproval).length;
+  const L = [`Violation report · ${r.rows.length - pending} finding(s) by fingerprint${pending ? `, ${pending} pending approval` : ''}`, scopeLine(r.scope)];
   if (!r.rows.length) { L.push('', 'No findings in report mode.'); if (r.omittedByMode) L.push(`(${r.omittedByMode} observe-mode record(s) hidden; --all shows them)`); return L.join('\n'); }
   L.push('', 'By team');
-  for (const t of r.byTeam) L.push(`  ${t.team.padEnd(18)} ${String(t.findings).padStart(3)} finding(s)  red ${t.red} · yellow ${t.yellow} · info ${t.info}  (${t.mfes.join(', ') || '-'})`);
+  for (const t of r.byTeam) L.push(`  ${t.team.padEnd(18)} ${String(t.findings).padStart(3)} finding(s)  red ${t.red} · yellow ${t.yellow} · info ${t.info}${t.pendingApproval ? ` · pending approval ${t.pendingApproval}` : ''}  (${t.mfes.join(', ') || '-'})`);
   L.push('', 'Findings');
   for (const x of r.rows.slice(0, 50)) {
-    L.push(`  ${x.card.toUpperCase().padEnd(6)} ${x.rule.padEnd(20)} ${x.resource}${x.subKey && x.subKey !== '$' ? ` [${x.subKey}]` : ''}`);
+    L.push(`  ${(x.pendingApproval ? 'PENDING' : x.card.toUpperCase()).padEnd(6)} ${x.rule.padEnd(20)} ${x.resource}${x.subKey && x.subKey !== '$' ? ` [${x.subKey}]` : ''}`);
     L.push(`         ${x.fingerprint} · ${x.seenInLatestSession ? 'in latest session' : 'not in latest session'} · ${x.mfe ?? 'unattributed'} (${x.escalationOwner ?? x.ownerTeam ?? '?'}) · ${x.occurrences}x in ${x.sessions} session(s)${x.incidents.length ? ` · incidents ${x.incidents.join(', ')}` : ''}`);
     L.push(`         fix at ${loc(x.fixLocation)} · confidence ${x.fixLocation.confidence}`);
   }

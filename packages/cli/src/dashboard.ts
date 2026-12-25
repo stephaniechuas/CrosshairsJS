@@ -160,16 +160,18 @@ const SCRIPT = `
 })();
 // Leaderboard by team, with trend.
 (() => {
-  const trend = {}; for (const r of D.report.rows) { const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { latest: 0, notLatest: 0 }; trend[t][r.seenInLatestSession ? 'latest' : 'notLatest']++; }
+  const trend = {}; for (const r of D.report.rows) { if (r.pendingApproval) continue; const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { latest: 0, notLatest: 0 }; trend[t][r.seenInLatestSession ? 'latest' : 'notLatest']++; }
   const max = Math.max(1, ...D.report.byTeam.map((t) => t.findings));
-  $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'In latest session / not', ''], D.report.byTeam.map((t) => el('tr', {},
+  $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'Pending approval', 'In latest session / not', ''], D.report.byTeam.map((t) => el('tr', {},
     el('td', {}, t.team), el('td', {}, mfes(t.mfes)), el('td', {}, t.findings), el('td', { class: 'red' }, t.red), el('td', { class: 'yellow' }, t.yellow), el('td', { class: 'info' }, t.info),
+    el('td', { class: 'muted' }, t.pendingApproval || 0),
     el('td', {}, ((trend[t.team] || {}).latest || 0) + ' / ' + ((trend[t.team] || {}).notLatest || 0)),
     el('td', { style: 'width:120px' }, el('div', { class: 'bar' + (t.red ? '' : ' bary'), style: 'width:' + Math.round(100 * t.findings / max) + '%' }))))));
+  if (D.report.byTeam.some((t) => t.pendingApproval)) $('leaderboard').append(el('p', { class: 'muted' }, 'Pending approval: window globals a remote requested that the host has not decided yet. They are not counted as findings. List every request with ', code('npx crosshairs permissions list --state pending --host-policy <file>'), '.'));
   if (!D.ignore) $('ignore').append(el('p', { class: 'muted' }, 'No fleet ignore file: nothing is hidden. Pass --ignore with a file whose scope is fleet.'));
   const pick = ignorePanel($('ignore'), '', D.ignore ? D.ignore.hiddenCount : 0, D.ignore ? D.ignore.hidden : [], D.ignore ? D.ignore.staleEntries : [], D.ignore ? D.ignore.file : 'crosshairs.ignore.json');
   $('findings').append(table(['', 'Card', 'Rule', 'Resource', 'Writer', 'Latest session', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {}, el('td', {}, pick(r.fingerprint, r.card)),
-    el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, mfe(r.mfe), ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
+    r.pendingApproval ? el('td', { class: 'muted' }, 'PENDING APPROVAL') : el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, mfe(r.mfe), ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
     el('td', {}, el('span', { class: 'tag' }, r.seenInLatestSession ? 'present' : 'not present')), el('td', {}, r.occurrences + 'x in ' + r.sessions + ' session(s)'),
     el('td', {}, r.fixLocation.file ? code(r.fixLocation.file + (r.fixLocation.line != null ? ':' + r.fixLocation.line : '')) : el('span', { class: 'muted' }, r.fixLocation.symbol || 'no function on the stack')),
     el('td', {}, code(r.fingerprint), ' ', r.incidents[0] ? code('npx crosshairs explain ' + r.incidents[0]) : code('npx crosshairs report --ticket'))))));

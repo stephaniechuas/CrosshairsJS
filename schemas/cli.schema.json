@@ -62,6 +62,12 @@
     },
     {
       "$ref": "#/$defs/permissions"
+    },
+    {
+      "$ref": "#/$defs/permissionsList"
+    },
+    {
+      "$ref": "#/$defs/permissionsDecide"
     }
   ],
   "$defs": {
@@ -381,6 +387,10 @@
             "null"
           ]
         },
+        "pendingApproval": {
+          "type": "boolean",
+          "description": "A window global the MFE requested that the host hasn't decided yet (approvalState pending-review in the newest session). Counted under pendingApproval in byTeam, not as a finding."
+        },
         "evidence": {
           "type": "array",
           "items": {
@@ -433,6 +443,7 @@
         "confirmedIncidents",
         "fixLocation",
         "previousWriter",
+        "pendingApproval",
         "evidence"
       ]
     },
@@ -478,6 +489,10 @@
               },
               "info": {
                 "type": "integer"
+              },
+              "pendingApproval": {
+                "type": "integer",
+                "description": "Findings that are only a request waiting for the host. Not in findings, red, yellow or info."
               }
             },
             "required": [
@@ -486,7 +501,8 @@
               "findings",
               "red",
               "yellow",
-              "info"
+              "info",
+              "pendingApproval"
             ]
           }
         },
@@ -2692,6 +2708,324 @@
         "mfe",
         "file",
         "changed"
+      ]
+    },
+    "permissionsList": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "permissions list: every window global the remotes request, with its state under the host policy.",
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "permissions-list"
+        },
+        "hostPolicy": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "file": {
+                  "type": "string"
+                },
+                "policyVersion": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "file",
+                "policyVersion"
+              ]
+            }
+          ]
+        },
+        "filters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mfe": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "enum": [
+                    "pending",
+                    "partial",
+                    "approved",
+                    "host-allowed",
+                    "denied",
+                    "revoked",
+                    "no-justification",
+                    "unknown"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "mfe",
+            "state"
+          ]
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pending": {
+              "type": "integer"
+            },
+            "partial": {
+              "type": "integer"
+            },
+            "approved": {
+              "type": "integer"
+            },
+            "host-allowed": {
+              "type": "integer"
+            },
+            "denied": {
+              "type": "integer"
+            },
+            "revoked": {
+              "type": "integer"
+            },
+            "no-justification": {
+              "type": "integer"
+            },
+            "unknown": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "pending",
+            "partial",
+            "approved",
+            "host-allowed",
+            "denied",
+            "revoked",
+            "no-justification",
+            "unknown"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "ownerTeam": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "key": {
+                "type": "string"
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "readwrite"
+                ]
+              },
+              "from": {
+                "enum": [
+                  "reads",
+                  "writes",
+                  "requestedPermissions"
+                ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "repoRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "state": {
+                "enum": [
+                  "pending",
+                  "partial",
+                  "approved",
+                  "host-allowed",
+                  "denied",
+                  "revoked",
+                  "no-justification",
+                  "unknown"
+                ]
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "ticketRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "mfe",
+              "ownerTeam",
+              "key",
+              "access",
+              "from",
+              "reason",
+              "repoRef",
+              "state",
+              "ticketRef",
+              "note",
+              "file"
+            ]
+          }
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "hostPolicy",
+        "filters",
+        "counts",
+        "rows",
+        "problems"
+      ]
+    },
+    "permissionsDecide": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "permissions approve or deny: the grant written to the host policy file.",
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "permissions-decide"
+        },
+        "action": {
+          "enum": [
+            "approve",
+            "deny"
+          ]
+        },
+        "mfe": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "grant": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mfe": {
+              "type": "string"
+            },
+            "resource": {
+              "type": "string"
+            },
+            "access": {
+              "enum": [
+                "read",
+                "write",
+                "readwrite"
+              ]
+            },
+            "state": {
+              "enum": [
+                "approved",
+                "denied",
+                "revoked"
+              ]
+            },
+            "repoRef": {
+              "type": "string"
+            },
+            "ticketRef": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "mfe",
+            "resource",
+            "access",
+            "state"
+          ]
+        },
+        "replaced": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "state": {
+          "enum": [
+            "pending",
+            "partial",
+            "approved",
+            "host-allowed",
+            "denied",
+            "revoked",
+            "no-justification",
+            "unknown"
+          ]
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "action",
+        "mfe",
+        "key",
+        "file",
+        "grant",
+        "replaced",
+        "state",
+        "warnings"
       ]
     }
   }
