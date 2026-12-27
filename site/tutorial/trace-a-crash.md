@@ -59,8 +59,8 @@ sequenceDiagram
 
 ## Ask the CLI who caused it
 
-1. Open a second terminal in the `CrosshairsJS` folder.
-2. Run `explain` on the latest incident:
+1. Look at the terminal that runs the sandbox server. The dev middleware has already printed the first lines of `explain` there: the `causalityStatus`, who did it, and who broke.
+2. For the whole answer, open a second terminal in the `CrosshairsJS` folder and run `explain` on the latest incident:
 
 	```sh
 	cd examples/mf-sandbox

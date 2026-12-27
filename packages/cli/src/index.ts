@@ -1,4 +1,4 @@
-import { readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
@@ -124,6 +124,12 @@ function fmtIncident(inc: Incident): string {
   return L.join('\n');
 }
 
+/** Saved by `prefix-baseline` and read by a bare `diff`. Covered by the .crosshairs/ gitignore; never read by report or dashboard. */
+export const BASELINE = 'prefix-baseline.json';
+/** How to get a fresh latest.json from the running app: the CLI can't take a snapshot from the browser itself. */
+const FLUSH_HINT = 'In the running app, open the browser console and run:  await window.__CROSSHAIRS__.flush()\n(The tab also flushes when you hide or close it.)';
+const provenance = (s: Snapshot) => `session ${s.envelope?.sessionId ?? '?'}, journey ${s.envelope?.journeyId ?? '?'}, seq ${s.seq}`;
+
 const HELP = `crosshairs <command>   (CrosshairsJS ${RUNTIME_VERSION}; offline, no network unless a command says so)
 
 Per incident
@@ -142,7 +148,10 @@ Fleet (persisted sessions under --dir)
   incidents [--writer M] [--victim M] [--status S] [--journey J]
                                   Incident list; --writer M = incidents where M was the writer
   journey <journeyId>             Everything recorded under one journeyId, across sessions
-  diff <a.json> <b.json>          Snapshot diff: new writers, violations new in b or not seen in b, new remotes
+  prefix-baseline [--force]       Save latest.json as prefix-baseline.json, before you fix something
+  diff [<baseline.json>] [<b.json>]
+                                  Snapshot diff: new writers, violations new in b or not seen in b, new remotes.
+                                  No files: prefix-baseline.json against latest.json. One file: that file against latest.json
   status [--session <id>]         Collector health report (start and latest) and registries
   dashboard [--out file.html]     Static read-only fleet dashboard (same data as report/compliance/incidents)
 MFE teams
@@ -155,7 +164,7 @@ Workflow helpers
                                   Copy the artifacts a sink serves into --dir for offline queries.
                                   CROSSHAIRS_TOKEN, if set, is sent as "Authorization: Bearer <token>"
                                   --header @file reads one header per line. Headers need https (or localhost)
-  reset [--yes]                   Delete the artifacts in --dir
+  reset [--yes]                   Delete the artifacts in --dir (keeps prefix-baseline.json)
   artifacts [--mfe M] [--since-epoch N] [--route-epoch N] [--fingerprint F] [--limit N]
                                   Stage 1 incident artifacts (artifact.schema.json), redacted and ordered by fingerprint
 
@@ -291,12 +300,62 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         print(r, fmtJourney(r));
         return r.sessions.length || r.incidents.length ? EXIT.ok : EXIT.notFound;
       }
+      case 'prefix-baseline': {
+        const target = join(dir, BASELINE);
+        const existing = await stat(target).then(() => true, () => false);
+        if (existing && !flags.has('force')) {
+          const old = await loadArtifact<Snapshot>(target, 'latest').catch(() => null);
+          io.err(`${BASELINE} already exists${old ? ` (${provenance(old.value)})` : ''}. Run diff to check your fix, or re-run with --force to replace it.`);
+          return EXIT.usage;
+        }
+        // Copy first, then validate the copy and move it into place: what is checked is exactly what is kept,
+        // even if the dev middleware rewrites latest.json meanwhile. A byte copy also means an older schema still migrates.
+        const tmp = `${target}.${process.pid}.tmp`;
+        try { await copyFile(join(dir, 'latest.json'), tmp); }
+        catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir}. Reproduce the problem with Crosshairs on, then flush.\n${FLUSH_HINT}\nThen run prefix-baseline again.`); return EXIT.notFound; }
+        let l: Awaited<ReturnType<typeof loadArtifact<Snapshot>>> = null;
+        try {
+          l = await loadArtifact<Snapshot>(tmp, 'latest').catch(() => null);
+          if (!l) { io.err(`latest.json in ${dir} is not a valid snapshot, so no baseline was saved.`); return EXIT.notFound; }
+          await rename(tmp, target);
+        } finally { await rm(tmp, { force: true }); }
+        const builds = Object.entries(l.value.mfes ?? {}).map(([m, x]) => ({ mfe: m, buildId: x?.buildId ?? null })).sort((a, b) => a.mfe.localeCompare(b.mfe));
+        print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'prefix-baseline', file: target, replaced: existing, envelope: l.value.envelope, builds },
+          [`Saved ${BASELINE} (${provenance(l.value)})${existing ? ', replacing the old one' : ''}.`, ...builds.map((b) => `  ${b.mfe} build ${b.buildId ?? '?'}`), '', 'Now fix it, reproduce the journey, then run: npx crosshairs diff'].join('\n'));
+        return EXIT.ok;
+      }
       case 'diff': {
-        if (!arg || !arg2) { io.err('usage: crosshairs diff <a.json> <b.json>  (snapshot files, e.g. before and after a fix)'); return EXIT.usage; }
-        const a = await loadArtifact<Snapshot>(resolve(arg), 'latest'); const b = await loadArtifact<Snapshot>(resolve(arg2), 'latest');
-        if (!a || !b) { io.err('both arguments must be valid latest.json snapshots'); return EXIT.usage; }
-        const r = diff(a.value, b.value);
-        print(r, fmtDiff(r));
+        if (pos.length > 3) { io.err('usage: crosshairs diff [<baseline.json>] [<b.json>]'); return EXIT.usage; }
+        if (arg && arg2) { // two files: unchanged
+          const a = await loadArtifact<Snapshot>(resolve(arg), 'latest'); const b = await loadArtifact<Snapshot>(resolve(arg2), 'latest');
+          if (!a || !b) { io.err('both arguments must be valid latest.json snapshots'); return EXIT.usage; }
+          const r = diff(a.value, b.value);
+          print(r, fmtDiff(r));
+          return EXIT.ok;
+        }
+        // Zero or one file: the baseline is checked before anything else is read.
+        const baseFile = arg ? resolve(arg) : join(dir, BASELINE);
+        if (!(await stat(baseFile).then((x) => x.isFile(), () => false))) {
+          if (arg) { io.err(`${arg} not found (or not a file).`); return EXIT.usage; }
+          io.err([`No ${BASELINE} in ${dir}, so there is nothing to compare against.`, 'Either pass a baseline you already have:  npx crosshairs diff <baseline.json>',
+            `or stash your changes (or check out the commit before the fix), reproduce, run  npx crosshairs prefix-baseline,  then come back and run diff again.`].join('\n'));
+          return EXIT.notFound;
+        }
+        const a = await loadArtifact<Snapshot>(baseFile, 'latest').catch(() => null);
+        // Exit 2 for a file you named, 1 for a stored artifact that is missing or invalid, as everywhere else.
+        if (!a) { io.err(`${arg ?? BASELINE} is not a valid snapshot.`); return arg ? EXIT.usage : EXIT.notFound; }
+        let b: LoadedSnapshot;
+        try { b = await needLatest(); }
+        catch (e: any) { if (e?.code !== 'ENOENT') throw e; io.err(`No latest.json in ${dir} to compare with the baseline. Repeat the steps in the app after the fix, then flush.\n${FLUSH_HINT}\nThen run diff again.`); return EXIT.notFound; }
+        const ea = a.value.envelope; const eb = b.snap.envelope;
+        if (ea && eb && ea.sessionId === eb.sessionId && ea.instance?.instanceId === eb.instance?.instanceId && a.value.seq === b.snap.seq) {
+          io.err(`latest.json is the same snapshot as the baseline (${provenance(b.snap)}). Repeat the steps in the app after the fix, then flush.\n${FLUSH_HINT}\nThen run diff again.`);
+          return EXIT.notFound;
+        }
+        if (!ea || !eb) io.err('Warning: a snapshot has no envelope, so I cannot tell which session it came from.');
+        else if (ea.journeyId !== eb.journeyId) io.err(`Warning: different journeys (${ea.journeyId} -> ${eb.journeyId}). The diff may show changes the fix didn't cause.`);
+        const r = { ...diff(a.value, b.snap), baseline: { file: arg ? resolve(arg) : join(dir, BASELINE), current: join(dir, 'latest.json') } };
+        print(r, [`Baseline ${arg ?? BASELINE}: ${provenance(a.value)}`, `Current  latest.json: ${provenance(b.snap)}`, fmtDiff(r)].join('\n'));
         return EXIT.ok;
       }
       case 'status': {
@@ -350,10 +409,11 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (!flags.has('yes')) { io.err(`This deletes the JSON artifacts in ${dir}. Re-run with --yes.`); return EXIT.usage; }
         let n = 0;
         try { await stat(dir); } catch { io.out('Nothing to reset.'); return EXIT.ok; }
-        for (const f of await readdir(dir)) if (f.endsWith('.json') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
+        let kept = false;
+        for (const f of await readdir(dir)) if (f === BASELINE) kept = true; else if (f.endsWith('.json') || f.endsWith('.tmp') || f === 'dashboard.html') { await rm(join(dir, f)); n++; }
         try { for (const f of await readdir(join(dir, 'incidents'))) if (f.endsWith('.json')) { await rm(join(dir, 'incidents', f)); n++; } } catch { /* none */ }
         try { for (const s of await readdir(join(dir, 'sessions'))) for (const f of await readdir(join(dir, 'sessions', s))) if (f.endsWith('.json') || f.endsWith('.jsonl')) { await rm(join(dir, 'sessions', s, f)); n++; } } catch { /* none */ }
-        io.out(json ? JSON.stringify({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'reset', removed: n }) : `Removed ${n} artifact(s) from ${dir}.`);
+        io.out(json ? JSON.stringify({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'reset', removed: n, ...(kept ? { kept: [BASELINE] } : {}) }) : `Removed ${n} artifact(s) from ${dir}.${kept ? ` Kept ${BASELINE}; delete it yourself or replace it with prefix-baseline --force.` : ''}`);
         return EXIT.ok;
       }
       case undefined: case 'help':
