@@ -72,6 +72,9 @@ importers:
         specifier: 0.14.10
         version: 0.14.10
     devDependencies:
+      '@crosshairsjs/playwright':
+        specifier: workspace:*
+        version: link:../../packages/playwright
       '@module-federation/rsbuild-plugin':
         specifier: 2.9.7
         version: 2.9.7(@rsbuild/core@1.7.6)(@rspack/core@1.7.12(@swc/helpers@0.5.24))(typescript@5.9.3)(webpack@5.114.1)
@@ -140,6 +143,16 @@ importers:
       ajv:
         specifier: 8.20.0
         version: 8.20.0
+
+  packages/playwright:
+    dependencies:
+      '@crosshairsjs/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
 
   packages/react-adapter:
     dependencies:

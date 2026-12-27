@@ -86,6 +86,7 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
 | `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
 | `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. |
+| `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Up to 8 hooks; one that throws is ignored. Can be queued before boot. |
 | `setJourney(id)` | Changes the `journeyId` for later events. |
 | `setCorrelation(map)` | Changes the correlation keys for later events. |
 | `exportArtifacts(filter)` | The redacted per-finding artifacts. The filter takes `mfeId`, `fingerprint`, `sinceEpoch`, `routeEpoch`, and `limit`. |

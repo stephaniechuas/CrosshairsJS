@@ -8,6 +8,9 @@
 - `crosshairsFederationPlugin()` names each remote from the federation name its bundle declares, so `mfeNames` is optional. On an Rsbuild host the plugin is added for you (`federationPlugin`), and `rsbuild dev` serves the dev sink (`devSink`).
 - `manifest --check` counts `globals.reads`, `globals.writes` and `globals.requestedPermissions` for window globals, and validates each manifest first, as the runtime does.
 - Registering the same manifest again returns `true` and changes nothing. The runtime counts the repeats in `registries.contracts.repeated`, and `doctor` shows them as an info line.
+- New opt-in package `@crosshairsjs/playwright`: a Playwright fixture that turns Crosshairs on in every page of a test, tags each session with `runId`, `scenarioId`, `attempt` and `project`, gates the test after it runs (`gate: 'fail' | 'report' | 'off'`), keeps the sessions a logout or an unload ends, and attaches the snapshot, artifacts and incident when a test fails.
+- `crosshairs report --scenario <id> [--run R]`: one test scenario across runs, with first-attempt and retry-only counts per finding. Kind `scenario` in `cli.schema.json`.
+- Runtime: `onBeforeLogout(fn)`, a hook that runs inside `logout()` right before the session ends.
 
 ## 0.5.0 (23 Dec 2026)
 

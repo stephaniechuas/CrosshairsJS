@@ -1,5 +1,5 @@
 import type { HealthReport } from '@crosshairsjs/runtime';
-import type { ReportResult, ComplianceResult, CoverageResult, JourneyResult, IncidentsResult, DiffResult, MapResult, TailResult, StatusResult, ManifestCheckResult, ReportRow } from './fleet.js';
+import type { ReportResult, ComplianceResult, CoverageResult, JourneyResult, IncidentsResult, DiffResult, MapResult, TailResult, StatusResult, ManifestCheckResult, ReportRow, ScenarioResult } from './fleet.js';
 import type { Scope } from './store.js';
 import { describeResource, type ExplainResult } from './explain.js';
 
@@ -54,6 +54,19 @@ export function fmtJourney(r: JourneyResult): string {
   for (const i of r.incidents) L.push(`  ${i.incidentId} ${i.causalityStatus.padEnd(10)} ${i.error}`);
   if (r.findings.length) { L.push('', 'Findings'); for (const f of r.findings) L.push(`  ${f.card.toUpperCase().padEnd(6)} ${f.rule.padEnd(20)} ${f.resource} · ${f.mfe ?? '?'} · ${f.fingerprint}`); }
   if (!r.sessions.length) L.push('  No session with this journeyId.');
+  return L.join('\n');
+}
+
+export function fmtScenario(r: ScenarioResult): string {
+  if (!r.sessions) return `No session with scenario ${r.scenarioId}${r.runId ? ` in run ${r.runId}` : ''}.${r.nearest.length ? ` Did you mean: ${r.nearest.join(', ')}?` : ''}${r.untaggedSessions ? ` ${r.untaggedSessions} session(s) have no scenario id.` : ''}`;
+  const n = r.runs.length;
+  const L = [`Scenario ${r.scenarioId}${r.runId ? ` · run ${r.runId}` : ''} · ${n} run(s) · ${r.sessions} session(s)${r.untaggedSessions ? ` · ${r.untaggedSessions} untagged session(s) left out` : ''}`];
+  if (!r.rows.length) L.push('  No findings in any run.');
+  for (const f of r.rows) {
+    const retry = f.retryOnlyRuns ? `, ${f.retryOnlyRuns} only on retry` : '';
+    const old = f.seenOnLatestBuild ? '' : ` · not on the newest build (seen on ${f.builds.join(', ')})`;
+    L.push(`  ${`${f.runs} of ${n}`.padEnd(8)} ${f.card.toUpperCase().padEnd(6)} ${f.rule.padEnd(20)} ${f.resource} · ${f.mfe ?? '?'} · ${f.fingerprint} (first attempt in ${f.firstAttemptRuns}${retry})${old}`);
+  }
   return L.join('\n');
 }
 

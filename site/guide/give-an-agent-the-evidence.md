@@ -23,7 +23,7 @@ flowchart TB
 
 ## Read the artifacts from the page
 
-In the Playwright test or script that the agent runs, call `exportArtifacts` on the page after the steps that reproduce the problem:
+With the [Playwright fixture](/reference/playwright), a failing test already has `crosshairs-artifacts.json`, `crosshairs-snapshot.json` and `crosshairs-incident.json` attached to it in the report. Without it, in the Playwright test or script that the agent runs, call `exportArtifacts` on the page after the steps that reproduce the problem:
 
 ```ts
 const result = await page.evaluate(() =>

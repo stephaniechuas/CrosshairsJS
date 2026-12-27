@@ -100,6 +100,7 @@ export default withMermaid(defineConfig({
 				{ text: 'Finding artifacts', link: '/reference/artifacts' },
 				{ text: 'CLI', link: '/reference/cli' },
 				{ text: 'Dev middleware', link: '/reference/dev-middleware' },
+				{ text: 'Playwright fixture', link: '/reference/playwright' },
 				{ text: 'Defaults and limits', link: '/reference/defaults-and-limits' },
 			] },
 		],

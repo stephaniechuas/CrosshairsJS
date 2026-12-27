@@ -110,7 +110,7 @@ In SIT, the runtime keeps keys and types only, with no values. For a tab that ne
 
 ## Tag sessions with a run and a scenario
 
-To filter findings by test run and scenario, set the `runId` and `scenarioId` correlation keys. In a Playwright test, set them after the page loads:
+To filter findings by test run and scenario, set the `runId` and `scenarioId` correlation keys. The [Playwright fixture](../reference/playwright) sets them for every test before the page loads, and `crosshairs report --scenario <id>` then shows one scenario across runs. Without the fixture, set them after the page loads:
 
 ```ts
 await page.evaluate(({ runId, scenarioId }) => {
