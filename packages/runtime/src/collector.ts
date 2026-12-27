@@ -12,7 +12,7 @@
  *  - Redaction before storage: every preview passes the token-aware matcher and the bounded serializer before it
  *    enters the ring buffer; snapshots, incidents and bridge envelopes are re-redacted on the way out.
  */
-import { FN_META, HOST_KEY, INSTALLED, id, matchResource, scrubKey } from './ids.js';
+import { FN_META, HOST_KEY, INSTALLED, id, manifestRequests, matchResource, scrubKey } from './ids.js';
 import { RingBuffer, percentile } from './ring.js';
 import {
   previewValue, shapePreview, isSensitiveKey, redactArtifact, sanitize, boundedStringify, truncate, scrubString, REDACTED,
@@ -26,7 +26,7 @@ import { Transport, type SinkConfig } from './transport.js';
 import { Detector } from './detect.js';
 import { DEFAULT_THRESHOLDS, evaluateDegradation, logHealth, type HealthReport, type HealthThresholds, type SeamState, type UnknownCause } from './health.js';
 import { cleanCorrelation, instanceInfo, randomId, restoreSession, validJourneyId, writeSession, type Envelope } from './envelope.js';
-import { HostPolicyRegistry, buildArtifact, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
+import { HostPolicyRegistry, buildArtifact, canonicalJson, exportArtifacts, normalizeUrl, stripSelectorValues, MANIFEST_SCHEMA_MAJOR, type ExportFilter, type ExportResult, type HostPolicy, type RootKind } from './artifact.js';
 import { sha1Hex } from './sha1.js';
 import { ACCEPTED_BRIDGE_WIRE_VERSIONS, ACCEPTED_STAMP_VERSIONS, ARTIFACT_SCHEMA_VERSION, BRIDGE_PROTOCOL, HEALTH_SCHEMA_VERSION, REGISTRY_VERSION, RUNTIME_VERSION, STAMP_FORMAT_VERSION, compareVersions } from './version.js';
 import type {
@@ -241,6 +241,8 @@ export class Crosshairs {
   /** Major schema skew, keyed by `mfe@buildId` (or `mfe` for a manifest with no buildId). */
   private skewMfes = new Map<string, string>();
   private manifestContested = 0;
+  /** Identical re-registrations per MFE: harmless, shown by `crosshairs doctor` as an info line. */
+  private manifestRepeats = new Map<string, number>();
   /** Stage 1 version skew: a major other than 1 degrades that build's ruleset to noop (logged, never thrown). */
   private noteSkew(m: CrosshairsManifest): void {
     const key = m.buildId ? `${m.mfe}@${m.buildId}` : m.mfe;
@@ -738,8 +740,28 @@ export class Crosshairs {
   }
 
   private registerManifestUnsafe(input: CrosshairsManifest): boolean {
-    const m = validateManifest(input, (e) => { if (this.manifestErrors.length < 30) this.manifestErrors.push(e); });
-    if (!m) return false;
+    // Validation warnings are held until we know this isn't a repeat, so a repeat logs nothing.
+    const warnings: string[] = [];
+    const m = validateManifest(input, (e) => warnings.push(e));
+    const flushWarnings = () => { for (const e of warnings) if (this.manifestErrors.length < 30) this.manifestErrors.push(e); };
+    if (!m) { flushWarnings(); return false; }
+    // The same manifest again (a build plugin and a runtime plugin both registering, a remote loaded twice) is a
+    // silent success with no second effect: no error, no skew event, no new state. It is compared with what is in
+    // force now: the MFE's current manifest for the same build, or after boot a canary entry for a build seen on this
+    // page. An identical host manifest passes too (doctor reports it). A team that the build stamp
+    // disagrees with is never a silent repeat: that check still runs and logs.
+    const now = this.manifests.get(m.mfe);
+    const same = now && (now.buildId ?? null) === (m.buildId ?? null) ? now
+      : now && m.buildId && this.bootManifestsDone && this.seenBuilds.get(m.mfe)?.has(m.buildId) ? this.manifestsByBuild.get(`${m.mfe}@${m.buildId}`) : undefined;
+    const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
+    const trusted = !this.bootManifestsDone || !stampTeam || stampTeam === m.ownerTeam;
+    if (same && trusted && canonicalJson(same) === canonicalJson(m)) {
+      if (this.manifestRepeats.has(m.mfe) || this.manifestRepeats.size < MAX_REGISTERED_MFES) this.manifestRepeats.set(m.mfe, (this.manifestRepeats.get(m.mfe) ?? 0) + 1);
+      // Watching is idempotent: this only picks up globals missed while the collector was off.
+      if (this.installed && this.active) for (const w of same.watchGlobals ?? []) this.watchGlobal(w);
+      return true;
+    }
+    flushWarnings();
     // Anything registered after boot may come from MFE code: it can't claim the host role or replace the host's manifest.
     if (this.bootManifestsDone) {
       const cur = this.manifests.get(m.mfe);
@@ -752,7 +774,6 @@ export class Crosshairs {
         if (this.manifestErrors.length < 30) this.manifestErrors.push(`${m.mfe}: role "host" is accepted only from the host's boot options; registered as a remote`);
       }
       // A build stamp names the team that built the code; a runtime manifest can't claim another team for it.
-      const stampTeam = this.stamps.get(m.mfe)?.ownerTeam;
       if (stampTeam && m.ownerTeam !== stampTeam) {
         this.manifestError(`${m.mfe}: ownerTeam "${m.ownerTeam}" does not match the build stamp ("${stampTeam}"); runtime registration ignored`);
         return false;
@@ -1285,16 +1306,7 @@ export class Crosshairs {
 
   /** What the MFE's manifest asks for (approved.* for storage/cache/CSS/events; globals.* and requestedPermissions for window globals). */
   private requested(m: CrosshairsManifest, resource: string, mode: 'read' | 'write'): boolean {
-    const winKey = resource.startsWith('win::') ? resource.slice(5) : null;
-    const pats = mode === 'read' ? [...(m.approved?.read ?? []), ...(m.approved?.write ?? [])] : m.approved?.write ?? [];
-    if (pats.some((p) => matchResource(p, resource))) return true;
-    if (winKey) {
-      const g2 = m.globals;
-      const keys = mode === 'read' ? [...(g2?.reads ?? []), ...(g2?.writes ?? [])] : g2?.writes ?? [];
-      if (keys.some((k) => matchResource(k, winKey))) return true;
-      if ((g2?.requestedPermissions ?? []).some((r) => matchResource(r.key, winKey) && (r.access === 'readwrite' || r.access === mode || mode === 'read'))) return true;
-    }
-    return false;
+    return manifestRequests(m, resource, mode);
   }
 
   private isHostMfe(mfe: string | null): boolean {
@@ -2649,6 +2661,7 @@ export class Crosshairs {
       contracts: {
         manifests: [...this.manifests.values()].map((m) => ({ mfe: m.mfe, ownerTeam: m.ownerTeam, manifestVersion: m.manifestVersion ?? 1, read: m.approved?.read?.length ?? 0, write: m.approved?.write?.length ?? 0, watchGlobals: m.watchGlobals?.length ?? 0, scopePrefix: m.css?.scopePrefix ?? null, multiWriter: m.multiWriter?.length ?? 0 })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
         errors: [...this.manifestErrors],
+        repeated: [...this.manifestRepeats.entries()].map(([mfe, count]) => ({ mfe, count })).sort((a, b) => a.mfe.localeCompare(b.mfe)),
       },
       eventSources: this.hookCoverage(),
       sinks: this.transport.summary(),

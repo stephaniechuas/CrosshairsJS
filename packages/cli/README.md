@@ -32,9 +32,9 @@ Run these from the workspace that holds `.crosshairs/`, or pass `--dir`.
 | `npx crosshairs diff <a.json> <b.json>` | New writers, new and no-longer-seen violations, new remotes and build changes between two snapshots (for checking a fix). |
 | `npx crosshairs status` | The collector health report (session start and latest) and the registries. |
 | `npx crosshairs dashboard [--out file.html]` | A static, read-only fleet dashboard built from the same data as `report`, `compliance` and `incidents`. |
-| `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match `approved.read` and `approved.write`? |
+| `npx crosshairs manifest --check [--mfe M]` | Do the observed reads and writes match what the manifest declares: `approved.*`, and `globals.*` for window globals? |
 | `npx crosshairs init --mfe M --team T` | Writes a `crosshairs.manifest.json` and prints the build plugin setup. |
-| `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. |
+| `npx crosshairs doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output and the plugin version. An info line says when the same manifest was registered more than once. |
 | `npx crosshairs request --from <sink URL> [--header "Name: value"]` | Copies the store that a sink serves into `--dir` for offline queries. Sends `CROSSHAIRS_TOKEN`, if set, as a bearer token. |
 | `npx crosshairs reset --yes` | Deletes the artifacts in `--dir`. |
 

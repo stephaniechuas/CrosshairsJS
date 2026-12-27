@@ -53,3 +53,29 @@ export function matchResource(pattern: string, resource: string): boolean {
   while (p < pl && pattern.charCodeAt(p) === 42) p++;
   return p === pl;
 }
+
+/**
+ * Does this manifest ask for `resource` in `mode`? approved.* for storage, cache, CSS and events; for window globals
+ * (`win::<key>`) also globals.reads/writes and globals.requestedPermissions. A write covers a read. This is the MFE's
+ * request only: the runtime still needs a host grant before a remote's window-global access counts as approved.
+ * Shared by the runtime and `crosshairs manifest --check` so both read a manifest the same way.
+ */
+export function manifestRequests(m: ManifestRequestShape | null | undefined, resource: string, mode: 'read' | 'write'): boolean {
+  if (!m || typeof resource !== 'string') return false;
+  const list = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : []);
+  const pats = mode === 'read' ? [...list(m.approved?.read), ...list(m.approved?.write)] : list(m.approved?.write);
+  if (pats.some((p) => matchResource(p, resource))) return true;
+  if (!resource.startsWith('win::')) return false;
+  const key = resource.slice(5);
+  const g = m.globals;
+  const keys = mode === 'read' ? [...list(g?.reads), ...list(g?.writes)] : list(g?.writes);
+  if (keys.some((k) => matchResource(k, key))) return true;
+  const perms = Array.isArray(g?.requestedPermissions) ? g!.requestedPermissions : [];
+  return perms.some((r) => !!r && typeof r.key === 'string' && matchResource(r.key, key) && (mode === 'read' || r.access === 'write' || r.access === 'readwrite'));
+}
+
+/** The parts of a manifest that `manifestRequests` reads. */
+export interface ManifestRequestShape {
+  approved?: { read?: string[]; write?: string[] };
+  globals?: { reads?: string[]; writes?: string[]; requestedPermissions?: Array<{ key: string; access: string }> };
+}

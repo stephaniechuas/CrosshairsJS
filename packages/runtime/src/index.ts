@@ -26,7 +26,7 @@ export { classifyManifest, normalizeRemote, fetchAndNormalize } from './normaliz
 export { checkCrosshairsInvariants, assertCrosshairsInvariants } from './invariants.js';
 export { createBridgeClient } from './bridge-client.js';
 export { crosshairsFederationPlugin, type CrosshairsFederationOptions } from './federation.js';
-export { id, matchResource, FN_META, INSTALLED, HOST_KEY } from './ids.js';
+export { id, matchResource, manifestRequests, FN_META, INSTALLED, HOST_KEY, type ManifestRequestShape } from './ids.js';
 export { sha1Hex, sha1_8 } from './sha1.js';
 
 const g: any = typeof window !== 'undefined' ? window : globalThis;
