@@ -279,7 +279,11 @@ export function exportArtifacts(s: Pick<Snapshot, 'governanceViolationsByResourc
 
 // ------------------------------------------------------------------ host policy and approval state
 
-export interface HostGrant { mfe: string; resource: string; access: 'read' | 'write' | 'readwrite'; state: 'approved' | 'denied' | 'revoked'; repoRef?: string }
+export interface HostGrant {
+  mfe: string; resource: string; access: 'read' | 'write' | 'readwrite'; state: 'approved' | 'denied' | 'revoked'; repoRef?: string;
+  /** The ticket that records the decision (e.g. a Jira key). The runtime ignores it; the CLI writes and lists it. */
+  ticketRef?: string;
+}
 export interface HostPolicy {
   /** Published effective-policy version, copied to artifacts as meta.policyVersion. */
   policyVersion?: string;

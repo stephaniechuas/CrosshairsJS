@@ -45,9 +45,23 @@ export interface ReportRow {
   confirmedIncidents: number;
   fixLocation: { file: string | null; line: number | null; symbol: string | null; confidence: string };
   previousWriter: string | null;
+  /**
+   * A window global the MFE asked for and the host hasn't decided yet, as of the newest session it was seen in.
+   * The leaderboard counts it under pending approval, not as a finding. A rejected request stays a finding.
+   */
+  pendingApproval: boolean;
   evidence: Array<ReturnType<typeof ref>>;
 }
-export interface ReportResult { cliSchemaVersion: typeof V; kind: 'report'; scope: Scope; filters: Record<string, unknown>; byTeam: Array<{ team: string; mfes: string[]; findings: number; red: number; yellow: number; info: number }>; rows: ReportRow[]; omittedByMode: number }
+export interface ReportResult { cliSchemaVersion: typeof V; kind: 'report'; scope: Scope; filters: Record<string, unknown>; byTeam: Array<{ team: string; mfes: string[]; findings: number; red: number; yellow: number; info: number; pendingApproval: number }>; rows: ReportRow[]; omittedByMode: number }
+
+/**
+ * An undeclared read or write of a window global that the MFE's manifest requests and the host hasn't decided: the
+ * runtime marks it approvalState pending-review (or approved-partial with an Info card, when the host approved only
+ * the read and the write is still requested). Any other rule on the same global is a real finding.
+ */
+export const isPendingApproval = (v: Pick<Violation, 'resource' | 'rule' | 'card' | 'approvalState'>): boolean =>
+  typeof v.resource === 'string' && v.resource.startsWith('win::') && (v.rule === 'undeclared-read' || v.rule === 'undeclared-write')
+  && (v.approvalState === 'pending-review' || (v.approvalState === 'approved-partial' && v.rule === 'undeclared-write' && v.card === 'info'));
 
 export function report(store: Store, o: { all?: boolean; writer?: string; team?: string; rule?: string } = {}): ReportResult {
   const rows = new Map<string, ReportRow>();
@@ -80,12 +94,14 @@ export function report(store: Store, o: { all?: boolean; writer?: string; team?:
           escalationOwner: v.escalationOwner ?? writerTeam, policyMode: v.policyMode ?? 'report', seenInLatestSession: true, lastSeenBuildId: null, latestBuildId: null, firstSeen: at, lastSeen: at,
           sessions: 0, occurrences: 0, incidents: [], confirmedIncidents: 0,
           fixLocation: writer === v.mfe ? { file: v.offendingFile ?? null, line: v.offendingLine ?? null, symbol: v.offendingSymbol, confidence: v.attributionConfidence } : { file: null, line: null, symbol: null, confidence: 'unknown' },
-          previousWriter: v.previousWriter ?? null, evidence: [],
+          previousWriter: v.previousWriter ?? null, pendingApproval: false, evidence: [],
         };
         rows.set(v.fingerprint, r);
       }
       r.occurrences++;
       r.lastSeen = at;
+      // Sessions come oldest first, so the newest session's approval state wins (a later grant or denial).
+      r.pendingApproval = isPendingApproval(v);
       (r as any)._lastIdx = i;
       if (!r.fixLocation.file && v.offendingFile && writer === v.mfe) r.fixLocation = { file: v.offendingFile, line: v.offendingLine ?? null, symbol: v.offendingSymbol, confidence: v.attributionConfidence };
       const set = seenIn.get(v.fingerprint) ?? new Set<number>();
@@ -117,12 +133,13 @@ export function report(store: Store, o: { all?: boolean; writer?: string; team?:
   const teams = new Map<string, ReportResult['byTeam'][number]>();
   for (const r of list) {
     const t = r.escalationOwner ?? r.ownerTeam ?? '(unattributed)';
-    const e = teams.get(t) ?? { team: t, mfes: [], findings: 0, red: 0, yellow: 0, info: 0 };
-    e.findings++; (e as any)[r.card]++;
+    const e = teams.get(t) ?? { team: t, mfes: [], findings: 0, red: 0, yellow: 0, info: 0, pendingApproval: 0 };
+    if (r.pendingApproval) e.pendingApproval++;
+    else { e.findings++; (e as any)[r.card]++; }
     if (r.mfe && !e.mfes.includes(r.mfe)) e.mfes.push(r.mfe);
     teams.set(t, e);
   }
-  const byTeam = [...teams.values()].sort((a, b) => b.red - a.red || b.yellow - a.yellow || b.findings - a.findings || a.team.localeCompare(b.team));
+  const byTeam = [...teams.values()].sort((a, b) => b.red - a.red || b.yellow - a.yellow || b.findings - a.findings || b.pendingApproval - a.pendingApproval || a.team.localeCompare(b.team));
   for (const t of byTeam) t.mfes.sort();
   return { cliSchemaVersion: V, kind: 'report', scope: scopeOf(store), filters: { all: !!o.all, writer: o.writer ?? null, team: o.team ?? null, rule: o.rule ?? null }, byTeam, rows: list, omittedByMode };
 }

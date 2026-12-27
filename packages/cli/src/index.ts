@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests, findManifestFiles } from './explain.js';
 import { manifestWrite, fmtManifestWrite, ManifestWriteError } from './manifest-write.js';
-import { permissions, fmtPermissions, PermissionsError, retentionDays } from './permissions.js';
+import { permissions, fmtPermissions, PermissionsError, retentionDays, permissionRequests, fmtPermissionRequests, REQUEST_STATES, decide, fmtDecide, type RequestState } from './permissions.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
 import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck, scenario } from './fleet.js';
 import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtScenario, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
@@ -21,7 +21,7 @@ export { init, doctor } from './onboarding.js';
 export { dashboardData, renderDashboard, renderMfeDashboard } from './dashboard.js';
 export { mfeView, knownMfes, loadIgnore, ignoreAdd, ignoreList, type MfeViewResult, type MfeItem } from './mfe.js';
 export { requestArtifacts, parseHeaders } from './request.js';
-export { permissions, declaredGlobals, archivedGlobals, droppedGlobals, dormantGrants, retention, type PermissionsResult } from './permissions.js';
+export { permissions, declaredGlobals, archivedGlobals, droppedGlobals, dormantGrants, retention, permissionRequests, decide, type PermissionsResult, type DecideResult, type RequestsResult, type RequestRow, type RequestState } from './permissions.js';
 
 /** Exit codes: the contract agents and CI rely on. */
 export const EXIT = { ok: 0, notFound: 1, usage: 2, unknownCausality: 3, checkFailed: 4, degraded: 5 } as const;
@@ -173,6 +173,16 @@ MFE teams
                                   and print the diff; exit 4 until the team writes every reason.
                                   An archived global is restored instead of requested again
                                   (--host-policy file sets the retention window)
+  permissions list [--mfe M] [--state S] [--host-policy file]
+                                  Every window global the remotes request, with its state under the host policy:
+                                  pending, partial, approved, host-allowed, denied, revoked, no-justification
+                                  (unknown without --host-policy). --state pending lists what waits for the host
+  permissions approve <key> --mfe M --host-policy file [--access A] [--ref <repository>@<sha>] [--ticket-ref ID]
+                                  Platform team: write an approved grant for M's request into the host policy JSON,
+                                  pinned to a commit SHA (--ref, else the request's repoRef); --ticket-ref records the
+                                  decision's ticket (e.g. PLAT-123) as ticketRef
+  permissions deny <key> --mfe M --host-policy file [--access A] [--ticket-ref ID]
+                                  Write a denial (revoked where an approval stood) into the host policy JSON
   permissions archive <key> --mfe M [--base ref]
                                   Move a window global M no longer needs into globals.archived, dated
   permissions restore <key> --mfe M [--host-policy file]
@@ -200,7 +210,7 @@ Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causali
 /** File name for an MFE's page: its id with unsafe characters replaced, plus a short hash when anything was replaced. */
 const pageName = (m: string) => { const safe = m.replace(/[^A-Za-z0-9._-]/g, '_'); return safe === m ? m : `${safe}-${createHash('sha1').update(m).digest('hex').slice(0, 6)}`; };
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires', 'base', 'host-policy'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires', 'base', 'host-policy', 'state', 'ref', 'access', 'ticket-ref'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -242,7 +252,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
   const hostPolicyFile = async (): Promise<HostPolicy | null | number> => {
     const f = str('host-policy');
     if (!f) return null;
-    try { const p = JSON.parse(await readFile(resolve(f), 'utf8')); if (p && typeof p === 'object' && !Array.isArray(p)) return p as HostPolicy; io.err(`${f} is not a host policy object.`); return EXIT.usage; }
+    try { const p = JSON.parse((await readFile(resolve(f), 'utf8')).replace(/^\uFEFF/, '')); if (p && typeof p === 'object' && !Array.isArray(p)) return p as HostPolicy; io.err(`${f} is not a host policy object.`); return EXIT.usage; }
     catch (e: any) { io.err(e?.code === 'ENOENT' ? `No host policy file at ${f}.` : `${f} is not valid JSON.`); return e?.code === 'ENOENT' ? EXIT.notFound : EXIT.usage; }
   };
   const strictExit = (degraded: boolean) => (flags.has('strict') && degraded ? EXIT.degraded : EXIT.ok);
@@ -347,7 +357,7 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
           return r.sessions ? EXIT.ok : EXIT.notFound;
         }
         const r = report(store, { all: flags.has('all'), writer: str('writer'), team: str('team'), rule: str('rule') });
-        if (flags.has('ticket')) { const ts = r.rows.filter((x) => x.card !== 'info' || flags.has('all')).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
+        if (flags.has('ticket')) { const ts = r.rows.filter((x) => !x.pendingApproval && (x.card !== 'info' || flags.has('all'))).map(ticketFromRow); print({ cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'ticket', tickets: ts }, ts.map(fmtTicket).join('\n\n---\n\n') || 'No findings to ticket.'); }
         else print(r, fmtReport(r));
         return strictExit(r.scope.degradedSessions > 0);
       }
@@ -475,7 +485,29 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       }
       case 'permissions': {
         const sub = arg;
-        if (!['archive', 'restore', 'prune'].includes(sub ?? '') || !str('mfe') || (sub !== 'prune' && !arg2)) { io.err('usage: crosshairs permissions archive|restore <key> --mfe M [--manifests dir] [--base ref] [--host-policy file] | permissions prune --mfe M'); return EXIT.usage; }
+        if (sub === 'list') {
+          const st = str('state');
+          if (st && !(REQUEST_STATES as readonly string[]).includes(st)) { io.err(`--state must be one of ${REQUEST_STATES.join(', ')}`); return EXIT.usage; }
+          if (arg2) { io.err('usage: crosshairs permissions list [--mfe M] [--state pending] [--manifests dir] [--host-policy file]'); return EXIT.usage; }
+          const hp = await hostPolicyFile();
+          if (typeof hp === 'number') return hp;
+          const r = permissionRequests(await findManifestFiles(resolve(str('manifests') ?? '.')), { policy: hp, policyFile: str('host-policy'), mfe: str('mfe'), state: st as RequestState | undefined });
+          print(r, fmtPermissionRequests(r));
+          return EXIT.ok;
+        }
+        if (sub === 'approve' || sub === 'deny') {
+          const acc = str('access');
+          if (!arg2 || !str('mfe') || !str('host-policy') || (acc && !['read', 'write', 'readwrite'].includes(acc))) { io.err(`usage: crosshairs permissions ${sub} <key> --mfe M --host-policy file [--access read|write|readwrite]${sub === 'approve' ? ' [--ref <repository>@<commit SHA>]' : ''} [--ticket-ref ID] [--manifests dir]`); return EXIT.usage; }
+          try {
+            const r = await decide(sub, { files: await findManifestFiles(resolve(str('manifests') ?? '.')), mfe: str('mfe')!, key: arg2, policyFile: resolve(str('host-policy')!), access: acc as 'read' | undefined, ref: str('ref'), ticket: str('ticket-ref') });
+            print(r, fmtDecide(r));
+            return EXIT.ok;
+          } catch (e) {
+            if (e instanceof PermissionsError) { io.err(e.message); return e.code === 'usage' ? EXIT.usage : EXIT.notFound; }
+            throw e;
+          }
+        }
+        if (!['archive', 'restore', 'prune'].includes(sub ?? '') || !str('mfe') || (sub !== 'prune' && !arg2)) { io.err('usage: crosshairs permissions list [--mfe M] [--state S] | permissions approve|deny <key> --mfe M --host-policy file | permissions archive|restore <key> --mfe M [--manifests dir] [--base ref] [--host-policy file] | permissions prune --mfe M'); return EXIT.usage; }
         const hp = await hostPolicyFile();
         if (typeof hp === 'number') return hp;
         try {
