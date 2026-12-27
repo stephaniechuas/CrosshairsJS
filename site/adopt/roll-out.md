@@ -110,6 +110,7 @@ Run `npx crosshairs status --json` against a session and read `latest`. These fi
 | `droppedEvents` | Events lost to buffer overflow, queue overflow, or redaction failure. |
 | `stage1.ledger.evicted` | Resources evicted from the last-writer ledger. |
 | `stage1.manifestSchemaSkew` | Remotes whose manifest has an unsupported major `schemaVersion`. Their rules run as no-ops, and the other remotes are unaffected. |
+| `stage1.manifestContested` | Runtime manifests refused because a different manifest, with another team or other approvals, was already registered for that build. Check who registered the second one. |
 | `stage1.hostPolicy.policyVersion` | The host policy version that the session ran under. |
 
 Version 0.5.0 has no command that lists permission requests. To build the backlog, read `globals.requestedPermissions` in each remote's manifest. Then run `npx crosshairs artifacts --json` and look for `governance.approvalState: pending-review`.

@@ -5,7 +5,7 @@ import { DEFAULT_PREBOOT_QUEUE_LIMIT } from './collector.js';
 import type { BootOptions, Env } from './types.js';
 
 export * from './types.js';
-export { Crosshairs, serializeArtifact, sortKeys, changedSubKeys, TRAIL_CAPACITY, validateManifest, DEFAULT_TEARDOWN_GRACE_MS, TOMBSTONE_RETENTION_MS, DEFAULT_PREBOOT_QUEUE_LIMIT } from './collector.js';
+export { Crosshairs, serializeArtifact, sortKeys, changedSubKeys, TRAIL_CAPACITY, validateManifest, DEFAULT_TEARDOWN_GRACE_MS, TOMBSTONE_RETENTION_MS, DEFAULT_PREBOOT_QUEUE_LIMIT, MAX_PLUGIN_HOOKS } from './collector.js';
 export {
   ARTIFACT_ENVELOPE_VERSION, MANIFEST_SCHEMA_MAJOR, LINE_BUCKET, EXPORT_LIMIT_DEFAULT, EXPORT_LIMIT_MAX, INCIDENT_CLASS_NUMBER, NON_INCIDENT_RULES,
   buildArtifact, exportArtifacts, fingerprintV1, canonicalJson, normalizeUrl, normalizeFile, normalizeTarget, stripSelectorValues, ruleContract, HostPolicyRegistry,
@@ -52,7 +52,7 @@ export function killSwitchEngaged(options: BootOptions = {}): string | null {
 
 /** Methods an MFE may queue before the host collector exists (never policy: MFEs can't self-authorize). */
 const PREBOOT_DROPPED = Symbol.for('crosshairs.preboot.dropped');
-const QUEUEABLE = new Set(['registerManifest', 'registerSingleton', 'setJourney', 'setCorrelation', 'registerStamp', 'onBeforeLogout']);
+const QUEUEABLE = new Set(['registerManifest', 'registerSingleton', 'setJourney', 'setCorrelation', 'registerStamp', 'onBeforeLogout', 'onMfeRegistered']);
 
 /**
  * Pre-boot call for MFE code that may run before the host boots: calls the collector when it exists, otherwise
@@ -83,7 +83,7 @@ export function crosshairsCall(method: string, ...args: unknown[]): void {
  */
 const FACADE_METHODS = [
   'activeEpoch', 'attachRemote', 'bindContext', 'checkpoint', 'compliance', 'coverage', 'endSession', 'envelope', 'export',
-  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy', 'onBeforeLogout',
+  'exportArtifacts', 'flush', 'health', 'hookState', 'incidentArtifact', 'loadManifest', 'logout', 'mount', 'noteRuntimeCopy', 'onBeforeLogout', 'onMfeRegistered',
   'recordProfile', 'recordRemote', 'registerAdapter', 'registerManifest', 'registerRemote', 'registerSingleton', 'registerStamp',
   'registries', 'remoteLoadFailed', 'remoteMfe', 'reportError', 'runWith', 'scanStyles', 'setCorrelation', 'setJourney', 'snapshot', 'status',
   'trackSubscription', 'unmount', 'watchGlobal', 'wrapFn', 'wrapMethods',

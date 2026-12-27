@@ -90,6 +90,16 @@ export interface CrosshairsManifest {
   crossRouteRetention?: boolean;
 }
 
+/** What `onMfeRegistered` hands a plugin: which manifest took effect. Read-only; `registries()` has the rest. */
+export interface MfeRegistration {
+  mfe: string;
+  ownerTeam: string;
+  buildId: string | null;
+  role: 'host' | 'remote';
+  /** A second build of an MFE that already has a manifest: stored by build, never replacing the current one. */
+  canary: boolean;
+}
+
 export interface Attribution {
   mfe: string | null;
   epoch: number | null;

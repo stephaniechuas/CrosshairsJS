@@ -31,7 +31,7 @@ Each registry checks what it receives. An invalid manifest goes to `contracts.er
 
 ## Where you can extend CrosshairsJS
 
-Version 0.5.0 has two extension points. Everything else is configuration that the host passes to `boot()`.
+CrosshairsJS has three extension points: framework adapters, sinks, and lifecycle hooks for plugins. Everything else is configuration that the host passes to `boot()`.
 
 ```mermaid
 flowchart LR
@@ -40,12 +40,14 @@ flowchart LR
 	AD["registerAdapter()<br/><small>input extension point</small>"]
 	REG["Registries<br/><small>registries() or status --json</small>"]
 	SK["Sinks<br/><small>output extension point</small>"]
+	LH["onBeforeLogout(), onMfeRegistered()<br/><small>lifecycle hooks for plugins</small>"]
 	BP --> REG
 	BO --> REG
 	AD --> REG
 	REG --> SK
+	REG --> LH
 	classDef ext fill:#e3f2fd,stroke:#a8c7fa,color:#0b2a4a
-	class AD,SK ext
+	class AD,SK,LH ext
 ```
 
 ### Input: framework adapters
@@ -64,4 +66,17 @@ For code that reads findings directly, `exportArtifacts()` on the collector and 
 
 There is no in-page plugin for exporters. Data leaves the page only through a sink, so the egress approval rules always apply.
 
-[Extend CrosshairsJS](/guide/extend-crosshairs) shows how to write an adapter and a sink endpoint.
+### Lifecycle hooks for plugins
+
+A plugin, such as `@crosshairsjs/playwright`, hangs its own code off a small, named set of hooks, so core never knows about any one plugin. A hook only signals. Core does the same thing whether a hook is registered or not.
+
+| Hook | When it runs | Why it is in core |
+|---|---|---|
+| `onBeforeLogout(fn)` | Inside `logout()`, after the drain and right before the session ends. | Only `logout()` knows the moment between the drain and the new `sessionId`. The Playwright fixture keeps the old session's snapshot here. |
+| `onMfeRegistered(fn)` | Each time a manifest takes effect: an MFE's first manifest, the remote's own copy replacing the one the host passed to `boot()`, a dev replacement, or a canary build. | Only the manifest registry decides what is a repeat, a rejection, or a replacement, so a plugin can't work this out from outside. |
+
+`onMfeRegistered` replays the registrations already in force when you add it, so a plugin that loads late sees the same list as one that loads first. A manifest that a hook registers is signalled after the current one. What a hook gets is read-only. Call `registries()` for the rest of the manifest.
+
+A hook that throws is ignored and listed in `instrumentationErrors`, and its time isn't counted against the collector's latency budget. Each hook takes up to 8 functions. See [defaults and limits](/reference/defaults-and-limits).
+
+[Extend CrosshairsJS](/guide/extend-crosshairs) shows how to write an adapter, a plugin on the lifecycle hooks, and a sink endpoint.
