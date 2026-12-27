@@ -24,7 +24,7 @@
 | `killSwitch` | off | `{ disabled, url, timeoutMs, pollMs }`. See [kill switch](#kill-switch). |
 | `console` | on in dev, off in SIT and UAT | Session health and one warning per new fingerprint, under the `[crosshairs]` prefix. |
 | `journeyId` | `window.__CROSSHAIRS_JOURNEY__`, then `?crosshairs-journey=`, then `auto-<sessionId>` | Groups the sessions of one user journey. |
-| `correlation` | none | Up to 8 string keys copied into every envelope, such as a test run id. Sensitive keys are dropped. |
+| `correlation` | none | String keys copied into every envelope, such as a test run id. Each call takes its first 8 entries. Values that look like a credential or an email are scrubbed. |
 | `bridgeOrigins` | `[]` | Origins of frames that may send `crosshairs:v1` bridge messages. |
 | `teardownGraceMs` | `250` | Time after an unmount before late callbacks count as zombie writes. A manifest's `lifecycle.teardownGraceMs` wins. |
 | `coalesce` | `{ perSecond: 32 }` | Identical events beyond this rate in one second are folded. `0` turns folding off. |
@@ -59,7 +59,7 @@ Each sink is `{ name, url, optIn, approvedBy, dataClass, timeoutMs, headers, cre
 | Another origin | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 | Any sink in UAT | `blocked-egress` until `optIn: true` and `approvedBy` are set |
 
-`dataClass: 'metadata'` strips values before the collector sends. A failed send is retried 3 times with backoff. A `401`, a `403` or a redirect is retried only when `headers` returns a different token. Sends never follow a redirect. The queue holds 8 payloads.
+`dataClass: 'metadata'` strips values before the collector sends. A failed send is tried up to 3 times in all, with backoff. A `401`, a `403` or a redirect is retried only when `headers` returns a different token. Sends never follow a redirect. The queue holds 8 payloads.
 
 ## Kill switch
 
@@ -83,7 +83,7 @@ These methods are on `window.__CROSSHAIRS__` and on the collector that `boot()` 
 | `incidentArtifact()` | The frozen first-error incident, or `null`. |
 | `status()` | A short summary: envelope, cards, incident, health state, and hook coverage. |
 | `health()` | The health report: boot status, hook state per seam, drops, queue, sink failures, redaction counts, unknown attribution by cause, memory, and latency. |
-| `flush(reason)` | Sends to every enabled sink. Resolves `true` when at least one sink confirmed. |
+| `flush(reason)` | Sends to every enabled sink. Resolves `true` when every enabled sink took it within 5 seconds, `false` otherwise. Never rejects. |
 | `endSession(reason)` | Takes the final health and drains with `sendBeacon`, or with `fetch` and `keepalive` for a sink with headers. The collector calls it on `pagehide`. |
 | `logout({ maxWaitMs })` | Drains to the sinks, then starts a new `sessionId`. Call it before the app clears its auth state. Returns `{ drained, previousSessionId, sessionId }`; `drained` is `true` only when every enabled sink took the batch before the wait ran out, and `false` when a sink refused it, a full queue dropped it, the collector was killed, the wait ran out, or no sink is set. |
 | `onBeforeLogout(fn)` | Runs `fn` inside `logout()`, after the drain and right before the session ends, so a plugin can read the session one last time. Core still ends the session after. Returns `false` for a non-function or a ninth hook. |
@@ -104,9 +104,36 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 |---|---|
 | `crosshairsGate(snapshot, options)` | A CI gate on one micro-frontend's own findings. Options: `mfe`, `failOn`, `allowFingerprints`, `allowRules`, `tolerate`, and `ignore`, the parsed JSON of a `crosshairs.ignore.json` (its scope must be `mfe`, or `fleet` when there is no `mfe`; an invalid file throws). Returns `{ ok, failures, findings, ignored }`, where `ignored` lists the findings an ignore entry allowed. |
 | `assertCrosshairsInvariants(snapshot, options)` | Throws when a snapshot breaks the invariants: schema version, envelope, fingerprints, health, and secrets. |
+| `checkCrosshairsInvariants(snapshot, options)` | The same checks without throwing. Returns `{ ok, failures }`. Options: `secrets`, the raw values that a test planted, which must not appear in the artifacts. `incident`, the incident the test expects. `tolerate`, the health conditions that the test causes on purpose: `droppedEvents`, `budgetExceeded`, and `degraded`. |
+| `getCrosshairs()` | The collector on the page, or `null`. A bundle with its own copy of the runtime gets the page-facing methods. |
 | `migrateArtifact(artifact)` | Reads a 0.2.0 artifact as `schemaVersion 2`. Refuses a newer version. |
 | `crosshairsFederationPlugin(options)` | A Module Federation 2 runtime plugin for `runtimePlugins`. It records each remote under the MFE id its bundle declared (the build plugin sends it with the remote's federation name), so a host needs no `mfeNames` map when it registers remotes under their federation names. Options: `mfeNames`, `manifestPaths`. `@crosshairsjs/runtime/federation-plugin` is the same plugin as a default export, for adding by path. |
 | `fingerprint()`, `PolicyRegistry`, `RULE_CATALOG` | The fingerprint function and the rule catalog. |
+
+## Sessions and tabs
+
+| Id | Scope |
+|---|---|
+| `sessionId` | One tab. It is kept in `sessionStorage` under `crosshairs:session`, so a reload of the tab keeps it. `logout()` starts a new one. |
+| `instanceId` | One page load. |
+| `seq` | Counts up within one instance. `(sessionId, instanceId, seq)` orders and dedupes any two records. |
+
+Each tab is its own session. Two tabs that write the same `localStorage` key show as two sessions in `report` and the dashboard, not as one trail. An incident id carries part of its `sessionId`, for example `inc-0045-9f39686f`, so ids from different sessions never collide in a shared store.
+
+## Hooks
+
+The collector hooks these browser APIs:
+
+- Web Storage and Cache Storage.
+- Declared window globals, plus a checkpoint diff that finds undeclared ones.
+- CSS: custom properties, `insertRule`, `replaceSync`, `adoptedStyleSheets`, and open shadow roots.
+- `CustomEvent` dispatch.
+- Timers, microtasks, `requestAnimationFrame`, and `Promise.then`.
+- `postMessage` on `MessagePort`, `BroadcastChannel`, and `Worker`.
+- `history.pushState` and `history.replaceState`.
+- Module Federation container `init` and `get`.
+
+When a group of hooks throws 25 times, the collector restores the group and reports it as `tripped`.
 
 ## Limits
 
@@ -116,4 +143,4 @@ These methods are only on the collector that `boot()` returns to the host: `kill
 | Last writers kept per resource | 5 |
 | Value preview length | 120 characters |
 | Faults before a seam group trips | 25 |
-| Sink queue | 8 payloads, 3 retries |
+| Sink queue | 8 payloads, up to 3 tries each |

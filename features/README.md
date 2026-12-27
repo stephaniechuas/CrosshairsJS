@@ -4,6 +4,18 @@ One folder per journey from [site/journeys.md](../site/journeys.md), plus `share
 
 Under the title, `PR: #N` names the PR that last changed the feature. When a new PR changes it, move the old line into `## Earlier PRs` as `- #N: what it changed` and put the new number in `PR:`. The 01xx to 05xx numbers follow the journey; `shared` uses 00xx.
 
+## Feature file layout
+
+Copy [TEMPLATE.md](TEMPLATE.md) for a new feature. [feat-0101](1-debug-a-crash/feat-0101.md) is a finished example. Each file has five blocks, about a page in all:
+
+1. **Who and when:** who hits it and what triggers it.
+2. **Who handles it:** the part that does the work, and one line of flow that links the related features.
+3. **What they see:** in the person's terms.
+4. **Four checks:** happy path, fallback, bad input, loading and order, each as what happens to the person. A check with no test says "Not proven."
+5. **Where it lives and limits:** where it runs, where its data sits and for how long, the limits that come with that place, integration, and core or opt-in.
+
+A reviewer, person or agent, should be able to check the four checks against the Proof section without reading the code. `pnpm matrix` writes the Proof section. Never edit it by hand.
+
 ## Tagging tests
 
 Every Vitest and Playwright test title starts with the IDs it proves, each with the checks it proves:

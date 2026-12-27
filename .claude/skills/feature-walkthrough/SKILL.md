@@ -32,7 +32,7 @@ Run `pnpm matrix` once at the start, unless she says the results are fresh.
 
 ## Per feature
 
-1. Say what the feature does in one line, from its file, and which PR last changed it (`PR:` line).
+1. Say what the feature does in one line, from the file's **Who and when**, **Who handles it** and **What they see** blocks, and which PR last changed it (`PR:` line). Feature files follow `features/TEMPLATE.md`.
 2. For each check (happy path, fallback, bad input, loading and order), show the spec line from the feature file and the proof from its Proof section: test names, status, links.
 3. Give your suggestion for that check:
    - covered: the proof shows the spec;
@@ -40,9 +40,10 @@ Run `pnpm matrix` once at the start, unless she says the results are fresh.
    - gap: no proof, with the smallest test that would close it;
    - design: the behaviour works but you'd design it differently, and why.
 4. Loading and order covers what comes before and after in the journey, what shows while it loads, and reversed, repeated or interrupted steps.
-5. Integration: does it reuse the host app's existing hooks, frameworks and libraries, or duplicate one? Name what it plugs into.
-6. Core or opt-in: core means automated and in the main workflow; otherwise an opt-in option or plug-in point developers can extend or swap. Give your proposal and one reason.
-7. Stop and wait for her ticks, flags and decisions before the next feature.
+5. Limits: read **Where it lives and limits** aloud in a line, and flag a limit the four checks don't cover.
+6. Integration: does it reuse the host app's existing hooks, frameworks and libraries, or duplicate one? Name what it plugs into.
+7. Core or opt-in: core means automated and in the main workflow; otherwise an opt-in option or plug-in point developers can extend or swap. Give your proposal and one reason.
+8. Stop and wait for her ticks, flags and decisions before the next feature.
 
 ## Output template (one feature)
 

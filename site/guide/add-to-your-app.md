@@ -95,6 +95,9 @@ Call `boot()` before the host imports the app, before any remote loads, and befo
 
 ```ts
 // host/src/bootstrap.ts
+import hostManifest from '../crosshairs.manifest.json';
+import type { CrosshairsManifest } from '@crosshairsjs/runtime';
+
 declare const __CROSSHAIRS_ENABLED__: boolean;
 
 async function start() {
@@ -102,7 +105,7 @@ async function start() {
 		const { boot } = await import('@crosshairsjs/runtime');
 		boot({
 			env: 'dev',
-			manifests: [hostManifest],
+			manifests: [hostManifest as CrosshairsManifest],
 		});
 	}
 	const { mountApp } = await import('./App');
@@ -123,7 +126,9 @@ The [runtime reference](/reference/runtime) lists every `boot()` option.
 For React, call `registerReactAdapter()` in the host before the first render. Wrap the root of the host and of each React remote in `MfeProfilerBoundary`:
 
 ```tsx
+import { createRoot } from 'react-dom/client';
 import { MfeProfilerBoundary } from '@crosshairsjs/react-adapter';
+import { Cart } from './Cart';
 
 export function mount(el: HTMLElement) {
 	const root = createRoot(el);

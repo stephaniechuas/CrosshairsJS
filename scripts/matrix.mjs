@@ -42,6 +42,7 @@ const walk = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }
 const testFiles = [
   ...fs.readdirSync(path.join(root, 'packages')).flatMap((p) => walk(path.join(root, 'packages', p, 'test'))),
   ...fs.readdirSync(path.join(root, 'examples')).flatMap((e) => walk(path.join(root, 'examples', e, 'tests'))),
+  ...walk(path.join(root, 'scripts', 'test')),
 ].filter((f) => /\.(test|spec)\.ts$/.test(f));
 
 const tests = []; let untagged = 0;
