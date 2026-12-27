@@ -1,4 +1,4 @@
-import { CLI_SCHEMA_VERSION, RUNTIME_VERSION } from '@crosshairsjs/runtime';
+import { CLI_SCHEMA_VERSION, RUNTIME_VERSION, parseRepository, repositoryWebUrl, type CrosshairsManifest, type ManifestRepository } from '@crosshairsjs/runtime';
 import { report, compliance, incidents, map } from './fleet.js';
 import type { Store } from './store.js';
 
@@ -7,7 +7,10 @@ import type { Store } from './store.js';
  * `compliance` and `incidents` print. No separate pipeline and no live-only state: the page embeds the CLI
  * results and renders them client-side with textContent only (no HTML from artifacts is ever injected).
  * It degrades honestly: missing, invalid, truncated or degraded evidence is stated at the top.
+ * MFE names link to the repository each manifest declares (manifests on disk win over the ones the runtime saw).
  */
+export interface DashboardRepository { url: string; directory: string | null; href: string | null }
+
 export interface DashboardData {
   cliSchemaVersion: typeof CLI_SCHEMA_VERSION;
   kind: 'dashboard';
@@ -18,9 +21,23 @@ export interface DashboardData {
   contested: Array<{ resource: string; writers: string[]; violations: number; sessions: number }>;
   sessions: Array<{ sessionId: string; instanceId: string; journeyId: string; env: string; degraded: boolean; degradedReasons: string[]; unknownPct: number; dropped: number; trailTruncated: boolean }>;
   artifactBase: string;
+  repositories: Record<string, DashboardRepository>;
 }
 
-export function dashboardData(store: Store, artifactBase = ''): DashboardData {
+/** mfe -> repository, from the manifests each session registered, then from manifest files (which win). */
+export function dashboardRepositories(store: Store, manifests: Array<Partial<CrosshairsManifest>> = []): Record<string, DashboardRepository> {
+  const out: Record<string, DashboardRepository> = {};
+  const put = (mfe: unknown, raw: unknown) => {
+    if (typeof mfe !== 'string' || !mfe) return;
+    const r: ManifestRepository | undefined = parseRepository(raw);
+    if (r) out[mfe] = { url: r.url, directory: r.directory ?? null, href: repositoryWebUrl(r) };
+  };
+  for (const l of store.sessions) for (const m of ((l.snap.registries as any)?.contracts?.manifests ?? []) as Array<{ mfe?: unknown; repository?: unknown }>) if (m?.repository) put(m.mfe, m.repository);
+  for (const m of manifests) if (m?.repository) put(m.mfe, m.repository);
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+export function dashboardData(store: Store, artifactBase = '', manifests: Array<Partial<CrosshairsManifest>> = []): DashboardData {
   const rep = report(store, { all: false });
   const comp = compliance(store);
   const envOf = new Map(store.sessions.map((l) => [l.snap.envelope.sessionId, l.snap.env]));
@@ -53,6 +70,7 @@ export function dashboardData(store: Store, artifactBase = ''): DashboardData {
       unknownPct: l.snap.health?.latest?.attributionUnknown.pct ?? 0, dropped: l.snap.health?.latest?.droppedEvents.total ?? 0, trailTruncated: !!l.snap.trailTruncated,
     })),
     artifactBase,
+    repositories: dashboardRepositories(store, manifests),
   };
 }
 
@@ -66,13 +84,17 @@ th{font-weight:600;color:#4a5361;font-size:12px;text-transform:uppercase;letter-
 .red{color:#b42318;font-weight:600}.yellow{color:#9a6700;font-weight:600}.info{color:#3559a8}.muted{color:#6b7280}
 .tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;background:#eef0f3;margin-right:4px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}.filters input,.filters select{font:inherit;padding:4px 6px}
-.bar{height:8px;background:#e5484d;border-radius:4px}.bary{background:#f5a524}`;
+.bar{height:8px;background:#e5484d;border-radius:4px}.bary{background:#f5a524}
+a{color:#2453c7;text-decoration:none}a:hover{text-decoration:underline}`;
 
 const SCRIPT = `
 const D = JSON.parse(document.getElementById('crosshairs-data').textContent);
 const el = (t, attrs, ...kids) => { const e = document.createElement(t); for (const [k, v] of Object.entries(attrs || {})) { if (k === 'class') e.className = v; else e.setAttribute(k, v); } for (const k of kids) e.append(k == null ? '' : k instanceof Node ? k : String(k)); return e; };
 const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, ...head.map((h) => el('th', {}, h)))), el('tbody', {}, ...rows));
 const code = (s) => el('code', {}, s);
+// An MFE name, linked to its manifest's repository when it declares one (http(s) links only).
+const mfe = (name) => { const r = name && D.repositories[name]; return r && r.href && (r.href.startsWith('https://') || r.href.startsWith('http://')) ? el('a', { href: r.href, target: '_blank', rel: 'noopener noreferrer', title: r.url + (r.directory ? ' · ' + r.directory : '') }, name) : (name || '?'); };
+const mfes = (names) => { const f = document.createDocumentFragment(); names.forEach((n, i) => { if (i) f.append(', '); f.append(mfe(n)); }); return f; };
 const $ = (id) => document.getElementById(id);
 // Honest degradation banner.
 (() => {
@@ -89,20 +111,21 @@ const $ = (id) => document.getElementById(id);
   const trend = {}; for (const r of D.report.rows) { const t = r.escalationOwner || r.ownerTeam || '(unattributed)'; trend[t] = trend[t] || { latest: 0, notLatest: 0 }; trend[t][r.seenInLatestSession ? 'latest' : 'notLatest']++; }
   const max = Math.max(1, ...D.report.byTeam.map((t) => t.findings));
   $('leaderboard').append(table(['Team', 'MFEs', 'Findings', 'Red', 'Yellow', 'Info', 'In latest session / not', ''], D.report.byTeam.map((t) => el('tr', {},
-    el('td', {}, t.team), el('td', {}, t.mfes.join(', ')), el('td', {}, t.findings), el('td', { class: 'red' }, t.red), el('td', { class: 'yellow' }, t.yellow), el('td', { class: 'info' }, t.info),
+    el('td', {}, t.team), el('td', {}, mfes(t.mfes)), el('td', {}, t.findings), el('td', { class: 'red' }, t.red), el('td', { class: 'yellow' }, t.yellow), el('td', { class: 'info' }, t.info),
     el('td', {}, ((trend[t.team] || {}).latest || 0) + ' / ' + ((trend[t.team] || {}).notLatest || 0)),
     el('td', { style: 'width:120px' }, el('div', { class: 'bar' + (t.red ? '' : ' bary'), style: 'width:' + Math.round(100 * t.findings / max) + '%' }))))));
   $('findings').append(table(['Card', 'Rule', 'Resource', 'Writer', 'Latest session', 'Seen', 'Fix location', 'Drill down'], D.report.rows.map((r) => el('tr', {},
-    el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, (r.mfe || '?') + ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
+    el('td', { class: r.card }, r.card.toUpperCase()), el('td', {}, r.rule), el('td', {}, code(r.resource)), el('td', {}, mfe(r.mfe), ' (' + (r.escalationOwner || r.ownerTeam || '?') + ')'),
     el('td', {}, el('span', { class: 'tag' }, r.seenInLatestSession ? 'present' : 'not present')), el('td', {}, r.occurrences + 'x in ' + r.sessions + ' session(s)'),
     el('td', {}, r.fixLocation.file ? code(r.fixLocation.file + (r.fixLocation.line != null ? ':' + r.fixLocation.line : '')) : el('span', { class: 'muted' }, r.fixLocation.symbol || 'no function on the stack')),
     el('td', {}, code(r.fingerprint), ' ', r.incidents[0] ? code('npx crosshairs explain ' + r.incidents[0]) : code('npx crosshairs report --ticket'))))));
 })();
 // Contested resources.
-$('contested').append(D.contested.length ? table(['Resource', 'Writers', 'Flagged writes', 'Sessions'], D.contested.map((c) => el('tr', {}, el('td', {}, code(c.resource)), el('td', {}, c.writers.join(', ')), el('td', {}, c.violations), el('td', {}, c.sessions)))) : el('p', { class: 'muted' }, 'No resource has more than one writer or repeated violations.'));
+$('contested').append(D.contested.length ? table(['Resource', 'Writers', 'Flagged writes', 'Sessions'], D.contested.map((c) => el('tr', {}, el('td', {}, code(c.resource)), el('td', {}, mfes(c.writers)), el('td', {}, c.violations), el('td', {}, c.sessions)))) : el('p', { class: 'muted' }, 'No resource has more than one writer or repeated violations.'));
 // Adoption / compliance board.
-$('compliance').append(table(['Remote', 'Team', 'Stamp', 'Plugin', 'Manifest', 'Tier', 'Sessions', 'Findings'], D.compliance.remotes.map((r) => el('tr', {},
-  el('td', {}, r.mfe), el('td', {}, r.ownerTeam || '?'), el('td', { class: r.stamp === 'stamped' ? '' : 'yellow' }, r.stamp), el('td', {}, r.pluginVersions.join(', ') || '-'),
+$('compliance').append(table(['Remote', 'Team', 'Repository', 'Stamp', 'Plugin', 'Manifest', 'Tier', 'Sessions', 'Findings'], D.compliance.remotes.map((r) => el('tr', {},
+  el('td', {}, mfe(r.mfe)), el('td', {}, r.ownerTeam || '?'),
+  el('td', {}, D.repositories[r.mfe] ? code(D.repositories[r.mfe].url.replace(/^(?:git[+])?https?:[/][/]/, '') + (D.repositories[r.mfe].directory ? '/' + D.repositories[r.mfe].directory : '')) : el('span', { class: 'yellow' }, 'not declared')), el('td', { class: r.stamp === 'stamped' ? '' : 'yellow' }, r.stamp), el('td', {}, r.pluginVersions.join(', ') || '-'),
   el('td', { class: r.manifest === 'present' ? '' : 'yellow' }, r.manifest), el('td', {}, r.coverageTier), el('td', {}, r.sessionsSeen), el('td', { class: r.actionable ? 'yellow' : 'muted' }, r.findings.join('; ') || 'ok')))));
 $('health').append(table(['Session', 'Journey', 'Env', 'Unknown attribution', 'Dropped', 'Evidence'], D.sessions.map((s) => el('tr', {},
   el('td', {}, code(s.sessionId)), el('td', {}, s.journeyId), el('td', {}, s.env), el('td', {}, s.unknownPct + '%'), el('td', {}, s.dropped),
@@ -122,7 +145,7 @@ $('health').append(table(['Session', 'Journey', 'Env', 'Unknown attribution', 'D
     if (!rows.length) { host.append(el('p', { class: 'muted' }, D.incidents.length ? 'No incident matches the filters.' : 'No incidents recorded.')); return; }
     host.append(table(['Incident', 'Causality', 'Writer', 'Victim', 'Error', 'Journey', 'Evidence'], rows.map((i) => el('tr', {},
       el('td', {}, code(i.incidentId)), el('td', { class: i.causalityStatus === 'confirmed' ? 'red' : i.causalityStatus === 'correlated' ? 'yellow' : 'muted' }, i.causalityStatus),
-      el('td', {}, i.writer || '-'), el('td', {}, i.victim || '-'), el('td', {}, i.error), el('td', {}, i.journeyId),
+      el('td', {}, i.writer ? mfe(i.writer) : '-'), el('td', {}, i.victim ? mfe(i.victim) : '-'), el('td', {}, i.error), el('td', {}, i.journeyId),
       el('td', {}, el('a', { href: D.artifactBase + i.file }, i.file), ' ', code('npx crosshairs explain ' + i.incidentId))))));
   }
   render();

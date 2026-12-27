@@ -5,16 +5,16 @@ import { test, expect, snapshot, gotoRoute, crosshairsAfterEach, ARTIFACT_DIR, v
 test.afterEach(crosshairsAfterEach);
 
 test.describe('0.5.0: identity, health and registries in Chromium', () => {
-  test('every snapshot carries the envelope and start/latest health; all four MFEs are stamped by plugin 0.5.0', async ({ page }) => {
+  test('every snapshot carries the envelope and start/latest health; all four MFEs are stamped by plugin 0.5.1', async ({ page }) => {
     await gotoRoute(page, 'both');
     const s = await snapshot(page);
     expect(s.schemaVersion).toBe(2);
-    expect(s.envelope).toMatchObject({ sessionId: expect.stringMatching(/^s-/), seq: s.seq, instance: { env: 'sit', runtimeVersion: '0.5.0', userAgentClass: 'chromium' } });
+    expect(s.envelope).toMatchObject({ sessionId: expect.stringMatching(/^s-/), seq: s.seq, instance: { env: 'sit', runtimeVersion: '0.5.1', userAgentClass: 'chromium' } });
     expect(s.health.start).toMatchObject({ phase: 'start', bootStatus: { status: 'installed', bootPhase: 'pre-mount' } });
     expect(s.health.latest.hookCoverage).toMatchObject({ 'Storage.setItem': 'installed', 'Cache.put': 'installed', 'History.pushState': 'installed' });
     const reg = s.registries as any;
     const stamps = Object.fromEntries(reg.attribution.entries.map((e: any) => [e.mfe, `${e.status}@${e.pluginVersion}`]));
-    expect(stamps).toMatchObject({ host: 'ok@0.5.0', 'remote-react': 'ok@0.5.0', 'remote-angular': 'ok@0.5.0', 'remote-wishlist': 'ok@0.5.0' });
+    expect(stamps).toMatchObject({ host: 'ok@0.5.1', 'remote-react': 'ok@0.5.1', 'remote-angular': 'ok@0.5.1', 'remote-wishlist': 'ok@0.5.1' });
     expect(s.compliance.filter((c) => !c.isolatedFrame).every((c) => c.stamp === 'stamped' && c.manifest === 'present')).toBe(true);
     expect(s.detected.map((d) => d.name)).toEqual(expect.arrayContaining(['zone.js', 'module-federation-runtime']));
   });

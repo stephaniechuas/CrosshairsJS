@@ -5,6 +5,8 @@ import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, cpSync
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { JSDOM, VirtualConsole } from 'jsdom';
+import { ensureManifest } from '../../build-plugin/src/scaffold.js';
 import { boot, getCrosshairs, type FnMeta } from '@crosshairsjs/runtime';
 import { crosshairsDevMiddleware, validateArtifact, readIndex } from '../../dev-middleware/src/index.js';
 import { main, requestArtifacts, parseHeaders, loadStore } from '../src/index.js';
@@ -16,7 +18,7 @@ import { report } from '../src/fleet.js';
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const manifests = [
-  { mfe: 'remote-react', ownerTeam: 'team-cart', approved: { read: ['storage::local::shared:*'], write: ['storage::local::rr:*', 'storage::local::shared:prefs'] } },
+  { mfe: 'remote-react', ownerTeam: 'team-cart', repository: { url: 'https://github.com/acme/storefront.git', directory: 'apps/cart' }, approved: { read: ['storage::local::shared:*'], write: ['storage::local::rr:*', 'storage::local::shared:prefs'] } },
   { mfe: 'remote-angular', ownerTeam: 'team-checkout', approved: { read: ['storage::local::shared:*'], write: ['storage::local::shared:prefs', 'storage::local::ra:*'] } },
 ];
 const m = (mfe: string, symbol: string, extra: Partial<FnMeta> = {}): FnMeta => ({ mfe, file: `src/${symbol}.ts`, line: 7, symbol, ownerTeam: mfe === 'remote-react' ? 'team-cart' : 'team-checkout', buildId: `${mfe}-b1`, sv: 1, pv: '0.5.0', ...extra });
@@ -52,7 +54,7 @@ const cli = (j: unknown) => expect(validateArtifact('cli', j)).toEqual({ ok: tru
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'cx-fleet-'));
   mdir = mkdtempSync(join(tmpdir(), 'cx-manifests-'));
-  for (const mf of manifests) { mkdirSync(join(mdir, mf.mfe)); writeFileSync(join(mdir, mf.mfe, 'crosshairs.manifest.json'), JSON.stringify(mf)); }
+  for (const mf of manifests) { mkdirSync(join(mdir, mf.mfe)); writeFileSync(join(mdir, mf.mfe, 'crosshairs.manifest.json'), JSON.stringify(mf.mfe === 'remote-angular' ? { ...mf, repository: 'git@gitlab.com:acme/checkout.git' } : mf)); }
   const mw = crosshairsDevMiddleware({ dir });
   server = createServer((req, res) => mw(req, res, () => { res.statusCode = 404; res.end(); }));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -159,6 +161,20 @@ describe('fleet CLI (§9, §12)', () => {
     const r = await main(['diff', join(dir, ix.sessions[2].file), join(dir, ix.sessions[0].file), '--json'], { out: (s) => { const j = JSON.parse(s); cli(j); expect(j.newViolations.some((v: any) => v.rule === 'cross-mfe-clobber')).toBe(true); expect(j.changed).toBe(true); }, err: () => undefined });
     expect(r).toBe(0);
     const mp = await run('map', '--json'); cli(mp.json());
+    expect(mp.json().registry).toBeUndefined();
+    expect(mp.json().mfes.map((x: any) => x.mfe)).not.toContain('remote-legacy');
+    // --mfe-registry: every MFE the runtime registered, including a remote that touched nothing shared.
+    const reg = await run('map', '--mfe-registry', '--json'); cli(reg.json());
+    expect(reg.json().registry).toBe(true);
+    const legacy = reg.json().mfes.find((x: any) => x.mfe === 'remote-legacy');
+    expect(legacy).toMatchObject({ reads: [], writes: [], dispatches: [] });
+    expect(legacy.sources).toContain('remote');
+    expect(legacy.sources).not.toContain('trail');
+    expect(reg.json().mfes.find((x: any) => x.mfe === 'remote-react').sources).toEqual(expect.arrayContaining(['trail', 'stamp', 'manifest']));
+    for (const x of mp.json().mfes) expect(reg.json().mfes.find((y: any) => y.mfe === x.mfe)).toMatchObject({ reads: x.reads, writes: x.writes });
+    const txt = (await run('map', '--mfe-registry')).out;
+    expect(txt).toMatch(/MFE\(s\) from the registry/);
+    expect(txt).toMatch(/remote-legacy \([^)]*\)\n  touches nothing shared\n  seen in:    [a-z, ]*remote/);
     expect(mp.json().mfes.map((x: any) => x.mfe)).toContain('remote-angular');
     const t = await run('tail', '-n', '3', '--json'); cli(t.json());
     expect(t.json().events).toHaveLength(3);
@@ -178,6 +194,29 @@ describe('fleet CLI (§9, §12)', () => {
     expect(html).toContain('"kind":"dashboard"');
     expect(html).not.toContain(SECRET);
     expect(html).not.toMatch(/<\/script>[^]*<\/script>[^]*<\/script>/); // exactly two script blocks
+  });
+  it('dashboard: MFE names link to the repository each manifest declares (files on disk win over the runtime)', async () => {
+    const r = await run('dashboard', '--json', '--manifests', mdir);
+    const html = readFileSync(r.json().file, 'utf8');
+    const data = JSON.parse(/<script type="application\/json" id="crosshairs-data">([^]*?)<\/script>/.exec(html)![1]);
+    expect(data.repositories).toEqual({
+      'remote-angular': { url: 'git@gitlab.com:acme/checkout.git', directory: null, href: 'https://gitlab.com/acme/checkout' },
+      'remote-react': { url: 'https://github.com/acme/storefront.git', directory: 'apps/cart', href: 'https://github.com/acme/storefront/tree/HEAD/apps/cart' },
+    });
+    // The runtime alone (no manifest files) still knows remote-react's repository from the session snapshots.
+    const s = await run('dashboard', '--json', '--manifests', join(mdir, 'none'));
+    const only = JSON.parse(/<script type="application\/json" id="crosshairs-data">([^]*?)<\/script>/.exec(readFileSync(s.json().file, 'utf8'))![1]);
+    expect(Object.keys(only.repositories)).toEqual(['remote-react']);
+    // Rendered in jsdom: every place an MFE name appears links to its repository, and unknown ones stay text.
+    const scriptErrors: string[] = [];
+    const vc = new VirtualConsole(); vc.on('jsdomError', (e) => scriptErrors.push(e.message));
+    const doc = new JSDOM(html, { runScripts: 'dangerously', virtualConsole: vc }).window.document;
+    expect(scriptErrors).toEqual([]);
+    const links = [...doc.querySelectorAll('a[rel="noopener noreferrer"]')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toContainEqual(['remote-react', 'https://github.com/acme/storefront/tree/HEAD/apps/cart']);
+    expect(links).toContainEqual(['remote-angular', 'https://gitlab.com/acme/checkout']);
+    expect(links.some(([t]) => t === 'remote-legacy')).toBe(false);
+    expect(doc.querySelector('#compliance')!.textContent).toContain('not declared');
   });
   it('request copies artifacts from a sink behind a token check, and never prints the token', async () => {
     const cdir = mkdtempSync(join(tmpdir(), 'cx-sink-'));
@@ -233,7 +272,7 @@ describe('onboarding (§12)', () => {
     const d = mkdtempSync(join(tmpdir(), 'cx-init-'));
     let out = '';
     const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
-    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d, '--json'], io)).toBe(0);
+    expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d, '--json', '--repository', 'acme/new'], io)).toBe(0);
     cli(JSON.parse(out));
     expect(await main(['init', '--mfe', 'remote-new', '--team', 'team-new', '--manifests', d], io)).toBe(2); // won't overwrite
     const dist = join(d, 'dist'); mkdirSync(dist);
@@ -247,6 +286,58 @@ describe('onboarding (§12)', () => {
     out = '';
     expect(await main(['doctor', '--manifests', d, '--dist', dist, '--dir', join(d, '.none')], io)).toBe(0);
     expect(out).toContain('ok   stamps in build output: stamp format 1, plugin 0.5.0');
+  });
+  it('init fills repository from --repository, package.json or the git origin (without credentials), and doctor fails when it is missing', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'cx-repo-'));
+    mkdirSync(join(root, '.git')); mkdirSync(join(root, 'apps', 'cart'), { recursive: true });
+    writeFileSync(join(root, '.git', 'config'), '[core]\n\tbare = false\n[remote "origin"]\n\turl = https://ci:tok3n@git.acme.internal/scm/CART/web.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n');
+    let out = '';
+    const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
+    const cart = join(root, 'apps', 'cart');
+    expect(await main(['init', '--mfe', 'remote-cart', '--team', 'team-cart', '--manifests', cart, '--json'], io)).toBe(0);
+    let j = JSON.parse(out); cli(j);
+    expect(j.manifest.repository).toEqual({ url: 'https://git.acme.internal/scm/CART/web.git', directory: 'apps/cart' });
+    expect(j.repositorySource).toBe('git');
+    expect(readFileSync(join(cart, 'crosshairs.manifest.json'), 'utf8')).not.toContain('tok3n');
+    writeFileSync(join(cart, 'package.json'), JSON.stringify({ repository: { type: 'git', url: 'git+https://github.com/acme/web.git', directory: 'apps/cart' } }));
+    out = '';
+    expect(await main(['init', '--mfe', 'remote-cart', '--team', 'team-cart', '--manifests', cart, '--force'], io)).toBe(0);
+    expect(out).toContain('Repository: git+https://github.com/acme/web.git (apps/cart), from package.json');
+    out = '';
+    expect(await main(['init', '--mfe', 'remote-cart', '--team', 'team-cart', '--manifests', cart, '--force', '--json', '--repository', 'acme/cart'], io)).toBe(0);
+    j = JSON.parse(out);
+    expect([j.manifest.repository, j.repositorySource]).toEqual([{ url: 'acme/cart', directory: 'apps/cart' }, 'flag']);
+    out = '';
+    await main(['doctor', '--manifests', cart, '--json', '--dir', join(root, '.none')], io);
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: true, required: true, detail: 'acme/cart (apps/cart)' });
+    const bare = mkdtempSync(join(tmpdir(), 'cx-norepo-'));
+    out = '';
+    expect(await main(['init', '--mfe', 'remote-x', '--team', 't', '--manifests', bare], io)).toBe(0);
+    expect(out).toContain('Repository: not found in package.json or git');
+    out = '';
+    expect(await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io)).toBe(4);
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: true });
+    // Only the manifest counts: a package.json repository is suggested, and doctor still fails.
+    writeFileSync(join(bare, 'package.json'), JSON.stringify({ name: 'remote-x', repository: 'github:acme/x' }));
+    out = '';
+    expect(await main(['doctor', '--manifests', bare, '--json', '--dir', join(bare, '.none')], io)).toBe(4);
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'repository declared')).toMatchObject({ ok: false, required: true, detail: expect.stringContaining('"github:acme/x" (from package.json)') });
+  });
+  it('doctor checks the starter manifest the build plugin writes: fails with no repository, passes with one from package.json', async () => {
+    let out = '';
+    const io = { out: (s: string) => (out += s + '\n'), err: () => undefined };
+    const repoCheck = () => JSON.parse(out).checks.find((c: any) => c.check === 'repository declared');
+    const none = mkdtempSync(join(tmpdir(), 'cx-stub-'));
+    expect(ensureManifest({ mfe: 'remote-s', ownerTeam: 'team-s', root: none })).not.toBeNull();
+    expect(await main(['doctor', '--manifests', none, '--json', '--dir', join(none, '.none')], io)).toBe(4);
+    expect(repoCheck()).toMatchObject({ ok: false, required: true });
+    expect(JSON.parse(out).checks.find((c: any) => c.check === 'manifest valid').ok).toBe(true);
+    const withPkg = mkdtempSync(join(tmpdir(), 'cx-stub-'));
+    writeFileSync(join(withPkg, 'package.json'), JSON.stringify({ repository: 'github:acme/s' }));
+    ensureManifest({ mfe: 'remote-s', ownerTeam: 'team-s', root: withPkg });
+    out = '';
+    await main(['doctor', '--manifests', withPkg, '--json', '--dir', join(withPkg, '.none')], io);
+    expect(repoCheck()).toMatchObject({ ok: true, detail: 'github:acme/s' });
   });
   it('help lists every command and exit codes; unknown commands exit 2', async () => {
     let out = '';

@@ -12,6 +12,9 @@ This page lists the defaults that version 0.5.0 chose where the specification is
 | Unrelated errors | A Yellow write before an unrelated error produces a Red record with `causalityStatus: 'correlated'` and `enforceable: false`. Every page error after a Yellow write gets a Red record, and only confirmed causality becomes a Red ticket. |
 | Budgets | Hook latency of 0.5 ms at the median and 3 ms at the 95th percentile, and 1 MB of collector memory. Change them with `boot({ budgets })`. |
 | Custom events | The depth limit is 5. A cycle, where the same event type is already on the dispatch stack, gets a card at any depth. |
+| Starter manifest | When the build plugin is enabled and a micro-frontend has no `crosshairs.manifest.json`, the plugin writes one with `mfe`, `ownerTeam`, and the `package.json` repository, and the other fields empty. It never overwrites a manifest. `scaffoldManifest: false` turns it off. |
+| Repository | `repository.url` is at most 300 characters and `repository.directory` at most 200. Credentials, queries, and fragments are removed. An empty value counts as not declared, and `doctor` fails on it. |
+| Dashboard manifests | `crosshairs dashboard` reads manifests from `--manifests`, by default the current folder and up to five levels below it, and from the manifests in the session snapshots. Manifest files win. |
 
 ## Without a sink
 

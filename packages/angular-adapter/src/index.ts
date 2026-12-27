@@ -59,7 +59,7 @@ function componentNameFor(el: any): string | null {
 export function createAngularAdapter(): CrosshairsAdapter {
   return {
     name: 'angular',
-    version: '0.5.0',
+    version: '0.5.1',
     resolveFromDom(node: unknown) {
       let el: any = node;
       let component: string | null = null;

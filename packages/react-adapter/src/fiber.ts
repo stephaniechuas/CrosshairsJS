@@ -70,7 +70,7 @@ export function summarizeFiber(f: Fiber | null): Record<string, unknown> | null 
 export function createReactAdapter(React: any): CrosshairsAdapter {
   return {
     name: 'react',
-    version: '0.5.0',
+    version: '0.5.1',
     resolveOwner() {
       const f = currentOwnerFiber(React);
       const c = nearestComponent(f);

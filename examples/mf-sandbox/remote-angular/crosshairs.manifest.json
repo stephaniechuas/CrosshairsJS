@@ -2,6 +2,7 @@
   "$schema": "../../../schemas/crosshairs.manifest.schema.json",
   "mfe": "remote-angular",
   "ownerTeam": "team-checkout",
+  "repository": { "url": "https://github.com/stephaniechuas/CrosshairsJS", "directory": "examples/mf-sandbox/remote-angular" },
   "approved": {
     "read": ["storage::local::shared:*", "win::__SHARED_THEME__", "win::__CART_COUNT__", "cache::rr-assets::*", "css-var::--ra-*"],
     "write": ["storage::local::shared:prefs", "storage::local::ra:*", "css-var::--ra-*", "custom-event::crosshairs-demo:*"]

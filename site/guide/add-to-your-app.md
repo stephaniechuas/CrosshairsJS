@@ -42,13 +42,15 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 
 ## Write a manifest for each micro-frontend
 
+If you skip `init`, the build plugin writes a starter manifest the first time you run `npm start` or build with Crosshairs enabled. It fills in the name, the team, and the `package.json` repository, and leaves the rest empty for you to fill in. `init` fills in more, such as namespaced resource patterns.
+
 1. In the folder of each micro-frontend, run `init` with the micro-frontend's name and its owning team. For the host, add `--host`.
 
 	```sh
 	npx crosshairs init --mfe remote-search --team team-search
 	```
 
-	`init` writes `crosshairs.manifest.json` and prints the build plugin setup for that micro-frontend.
+	`init` writes `crosshairs.manifest.json` and prints the build plugin setup for that micro-frontend. It fills `repository` from the folder's `package.json` or the git `origin` remote. If it finds neither, it says so: add `--repository <git URL>`, or add `repository` to the manifest by hand.
 
 2. Edit `approved.read` and `approved.write` to list the shared resources that the micro-frontend reads and writes. `init` fills in a namespace from the name, such as `storage::local::search:*`.
 
@@ -56,6 +58,7 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 	{
 		"mfe": "remote-search",
 		"ownerTeam": "team-search",
+		"repository": { "url": "https://github.com/acme/storefront", "directory": "apps/search" },
 		"approved": {
 			"read": ["storage::local::search:*", "storage::local::shared:prefs"],
 			"write": ["storage::local::search:*", "css-var::--search-*"]
@@ -156,7 +159,7 @@ app.use(crosshairsDevMiddleware({ dir: '.crosshairs' }));
 	npx crosshairs doctor --mfe remote-search --dist dist
 	```
 
-	`doctor` prints `OK` and exits with `0` when the manifest is valid, the stamps are in the build output, and the plugin version matches the runtime. It exits with `4` when a check fails.
+	`doctor` prints `OK` and exits with `0` when the manifest is valid and names its repository, the stamps are in the build output, and the plugin version matches the runtime. It exits with `4` when a check fails.
 
 3. Open the app in dev, use it, and run `npx crosshairs status`. The report shows `boot installed` and the hook state of each seam, as in the [example `status` output](/examples#check-the-collector-s-health).
 

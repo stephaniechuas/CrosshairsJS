@@ -77,7 +77,7 @@ The runtime ignores unknown rules and unknown modes. The [rules reference](/refe
 
 Send each micro-frontend team these steps:
 
-1. Run `npx crosshairs init --mfe <name> --team <team>` and commit `crosshairs.manifest.json`.
+1. Run `npx crosshairs init --mfe <name> --team <team>` and commit `crosshairs.manifest.json`. Check that it has the micro-frontend's `repository`.
 2. Add the build plugin with `ENABLE_CROSSHAIRS=true` in the dev, SIT, and UAT builds.
 3. Ship `crosshairs.manifest.json` next to `remoteEntry.js`.
 4. Add `npx crosshairs doctor --dist <build output>` to CI, as [Gate a build in CI](/guide/gate-a-build-in-ci) shows.
