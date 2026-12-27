@@ -62,6 +62,7 @@ With `crosshairsDevMiddleware`, set all three:
 
 ```ts
 crosshairsDevMiddleware({
+	announce: false, // no incident headline in a shared server's logs
 	allowOrigins: ['https://app.sit.example.internal'],
 	allowHeaders: ['authorization', 'x-tenant'],
 	allowCredentials: true,

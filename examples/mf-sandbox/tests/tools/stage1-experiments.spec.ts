@@ -23,7 +23,7 @@ async function go(page: Page, route: string, testid: string) {
   await expect(page.getByTestId(testid)).toBeVisible();
 }
 
-test('Experiment 1a: attribution accuracy on planted writes with known owners', async ({ page }) => {
+test('feat-0004:happy Experiment 1a: attribution accuracy on planted writes with known owners', async ({ page }) => {
   await page.addInitScript(() => { (window as any).__CROSSHAIRS_PLAYWRIGHT__ = true; });
   await page.goto('/');
   await go(page, 'both', 'wl-card');
@@ -51,7 +51,7 @@ test('Experiment 1a: attribution accuracy on planted writes with known owners', 
   expect(correct).toBe(rows.length);
 });
 
-test('Experiment 1b: hook overhead per Storage.setItem call, p50 and p99 over 30 batches of 10 000', async ({ browser }) => {
+test('feat-0013:happy Experiment 1b: hook overhead per Storage.setItem call, p50 and p99 over 30 batches of 10 000', async ({ browser }) => {
   const measure = async (active: boolean) => {
     const ctx = await browser.newContext();
     const page = await ctx.newPage();
@@ -80,7 +80,7 @@ test('Experiment 1b: hook overhead per Storage.setItem call, p50 and p99 over 30
     addedP50us: +(on.p50us - off.p50us).toFixed(3), addedP99us: +(on.p99us - off.p99us).toFixed(3) };
 });
 
-test('Experiment 1c: heap after 50 route cycles through every remote, with and without Crosshairs (CDP, forced GC)', async ({ browser }) => {
+test('feat-0013:happy Experiment 1c: heap after 50 route cycles through every remote, with and without Crosshairs (CDP, forced GC)', async ({ browser }) => {
   const cycle = async (active: boolean) => {
     const context = await browser.newContext();
     const page = await context.newPage();
@@ -124,7 +124,7 @@ test('Experiment 1c: heap after 50 route cycles through every remote, with and w
   expect(s.trail.length).toBeLessThanOrEqual(512);
 });
 
-test('Experiment 1d: gzip bundle delta, dist-sit vs dist-off (same sources)', async () => {
+test('feat-0006:happy Experiment 1d: gzip bundle delta, dist-sit vs dist-off (same sources)', async () => {
   const gz = (dist: string) => {
     const per: Record<string, number> = {};
     for (const app of ['host', 'remote-react', 'remote-wishlist', 'remote-angular']) {

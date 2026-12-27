@@ -3,7 +3,7 @@ import { test, expect, snapshot, gotoRoute, crosshairsAfterEach } from '../suppo
 test.afterEach(crosshairsAfterEach);
 
 test.describe('P0-1 pre-mount initialization & prototype reinstatement', () => {
-  test('boots at host shell bootstrap before any remote or Zone.js', async ({ page }) => {
+  test('feat-0001:order boots at host shell bootstrap before any remote or Zone.js', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('route')).toBeVisible();
     expect(await page.evaluate(() => typeof (window as any).Zone)).toBe('undefined');
@@ -19,7 +19,7 @@ test.describe('P0-1 pre-mount initialization & prototype reinstatement', () => {
     expect(Object.keys(s.mfes).sort()).toEqual(['host', 'remote-angular', 'remote-react', 'remote-wishlist']);
   });
 
-  test('double init is idempotent: same collector, no double wrapping, one record per write', async ({ page }) => {
+  test('feat-0001:order double init is idempotent: same collector, no double wrapping, one record per write', async ({ page }) => {
     await gotoRoute(page, 'react');
     const r = await page.evaluate(() => {
       const w = window as any;
@@ -32,7 +32,7 @@ test.describe('P0-1 pre-mount initialization & prototype reinstatement', () => {
     expect(r).toEqual({ same: true, setItem: true, timer: true, n: 1 });
   });
 
-  test('Zone.js patches on top; Crosshairs chains under it, zone propagation intact, no periodic clobbering', async ({ page }) => {
+  test('feat-0003:integration Zone.js patches on top; Crosshairs chains under it, zone propagation intact, no periodic clobbering', async ({ page }) => {
     await page.clock.install();
     await gotoRoute(page, 'angular');
     const before = await page.evaluate(() => {
@@ -57,7 +57,7 @@ test.describe('P0-1 pre-mount initialization & prototype reinstatement', () => {
     expect(s.trail.filter((e) => e.op === 'hook-rechained' && /setTimeout|Promise/.test(e.note ?? ''))).toEqual([]);
   });
 
-  test('an MFE overriding Storage.prototype after init is re-chained at the next checkpoint', async ({ page }) => {
+  test('feat-0003:happy an MFE overriding Storage.prototype after init is re-chained at the next checkpoint', async ({ page }) => {
     await gotoRoute(page, 'react');
     await page.getByTestId('rr-polyfill').click();
     await gotoRoute(page, 'angular'); // unmount + remote get = checkpoints

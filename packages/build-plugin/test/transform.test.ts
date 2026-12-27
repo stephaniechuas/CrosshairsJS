@@ -5,7 +5,7 @@ import { crosshairsDefines, crosshairsAliases } from '../src/index.js';
 const base = { mfe: 'remote-react', ownerTeam: 'team-cart', buildId: 'rr-1' };
 
 describe('fnMeta stamping transform', () => {
-  it('wraps React components, nested handlers and scheduling callbacks with provenance', () => {
+  it('feat-0005:happy wraps React components, nested handlers and scheduling callbacks with provenance', () => {
     const src = `import { useEffect } from 'react';
 export function Cart({ items }: { items: string[] }) {
   const handleClick = () => { localStorage.setItem('rr:cart', String(items.length)); };
@@ -29,7 +29,7 @@ function* gen() { yield 1; }
     expect(out.code).toMatch(/onMouseEnter=\{__cxW\(\(\) => localStorage\.setItem\('rr:hover', '1'\), \{[^}]*symbol: "Cart\.onMouseEnter", enclosingComponent: "Cart"/);
     expect(out.code).not.toContain('gen = __cxW');
   });
-  it('wraps Angular component methods via __cxM with enclosingComponent = class', () => {
+  it('feat-0005:integration wraps Angular component methods via __cxM with enclosingComponent = class', () => {
     const src = `@Component({ selector: 'ra-checkout', template: '<button (click)="checkout()">Pay</button>' })
 export class CheckoutComponent {
   total = 0;
@@ -41,25 +41,25 @@ export class CheckoutComponent {
     expect(out.code).toMatch(/__cxM\(CheckoutComponent, \{ "checkout": \{[^}]*symbol: "CheckoutComponent\.checkout", enclosingComponent: "CheckoutComponent", kind: "method" \}, "compute"/);
     expect(out.code).not.toContain('"create"');
   });
-  it('adds 8-char bodyHash only when requested; hash ignores whitespace and comments', () => {
+  it('feat-0005:input adds 8-char bodyHash only when requested; hash ignores whitespace and comments', () => {
     const a = transformSource('export function f(){ return 1 }', { ...base, relPath: 'a.ts', includeBodyHash: true })!;
     expect(a.code).toMatch(/bodyHash: "[0-9a-f]{8}"/);
     expect(bodyHash('function f(){ /* c */ return 1 }')).toBe(bodyHash('function f(){\n  return 1 // x\n}'));
     expect(transformSource('export function f(){ return 1 }', { ...base, relPath: 'a.ts' })!.code).not.toContain('bodyHash');
   });
-  it('emits code that still runs and stamps Symbol.for("crosshairs.fnMeta") without a runtime', async () => {
+  it('feat-0005:fallback emits code that still runs and stamps Symbol.for("crosshairs.fnMeta") without a runtime', async () => {
     const out = transformSource('export function add(a, b) { return a + b }', { ...base, relPath: 'm.js' })!;
     const mod = await import('data:text/javascript,' + encodeURIComponent(out.code));
     expect(mod.add(2, 3)).toBe(5);
     expect(mod.add[Symbol.for('crosshairs.fnMeta')]).toMatchObject({ mfe: 'remote-react', symbol: 'add', line: 1, file: 'm.js' });
   });
-  it('returns null on unparsable input instead of breaking the build', () => {
+  it('feat-0005:input returns null on unparsable input instead of breaking the build', () => {
     expect(transformSource('this is not js {', { ...base, relPath: 'x.js' })).toBeNull();
   });
 });
 
 describe('build gating helpers', () => {
-  it('defines a dead-code flag and no-op adapter aliases when disabled', () => {
+  it('feat-0006:happy defines a dead-code flag and no-op adapter aliases when disabled', () => {
     expect(crosshairsDefines({ enabled: false })).toEqual({ __CROSSHAIRS_ENABLED__: 'false', __CROSSHAIRS_ENV__: '"off"' });
     expect(crosshairsAliases({ enabled: false })['@crosshairsjs/react-adapter$']).toBe('@crosshairsjs/react-adapter/noop');
     expect(crosshairsAliases({ enabled: true, reactProfiling: true })).toEqual({ 'react-dom$': 'react-dom/profiling' });

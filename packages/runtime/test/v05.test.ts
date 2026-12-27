@@ -20,7 +20,7 @@ afterEach(() => { getCrosshairs()?.reset(); sessionStorage.clear(); localStorage
 
 describe('identity envelope (§3)', () => {
   beforeEach(() => { cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!; });
-  it('stamps snapshot, incident and health with the same session, journey and seq', () => {
+  it('feat-0012:happy stamps snapshot, incident and health with the same session, journey and seq', () => {
     localStorage.setItem('rr:a', '1');
     let err: unknown; try { cx.wrapFn(() => { throw new TypeError('x'); }, meta('remote-react', 'boom'))(); } catch (e) { err = e; }
     const inc = cx.reportError(err, { source: 'manual' })!;
@@ -34,7 +34,7 @@ describe('identity envelope (§3)', () => {
     // Hook-latency budgets are asserted in the browser suite; jsdom timings under load are noise.
     expect(checkCrosshairsInvariants(s, { incident: inc, tolerate: { budgetExceeded: true } }).failures).toEqual([]);
   });
-  it('sessionId is per tab (sessionStorage) and survives a reload; journey and correlation are settable', () => {
+  it('feat-0012:happy,order sessionId is per tab (sessionStorage) and survives a reload; journey and correlation are settable', () => {
     const sid = cx.envelope().sessionId;
     expect(JSON.parse(sessionStorage.getItem('crosshairs:session')!)).toEqual({ sessionId: sid, loadIndex: 1 });
     cx.reset();
@@ -51,7 +51,7 @@ describe('identity envelope (§3)', () => {
 });
 
 describe('ring buffer, drops and watermark (§3, §4, §5)', () => {
-  it('holds 512 events (FIFO); evictions after an export are not drops, evictions before one are', () => {
+  it('feat-0008:happy,order holds 512 events (FIFO); evictions after an export are not drops, evictions before one are', () => {
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, coalesce: { perSecond: 0 } })!;
     expect(TRAIL_CAPACITY).toBe(512);
     for (let i = 0; i < 400; i++) cx.wrapFn(() => localStorage.setItem('rr:k', String(i)), meta('remote-react', 'w'))();
@@ -70,7 +70,7 @@ describe('ring buffer, drops and watermark (§3, §4, §5)', () => {
     expect(checkCrosshairsInvariants(s).failures.join('\n')).toMatch(/collector dropped/);
     expect(checkCrosshairsInvariants(s, { tolerate: { droppedEvents: true, degraded: true } }).failures).toEqual([]);
   });
-  it('a watermark flush to a sink keeps a long session lossless', async () => {
+  it('feat-0403:happy a watermark flush to a sink keeps a long session lossless', async () => {
     const posted: any[] = [];
     const fetchMock = vi.fn(async (url: string, init: any) => { posted.push({ url, body: JSON.parse(init.body) }); return new Response('{}', { status: 200 }); });
     (window as any).fetch = fetchMock;
@@ -88,7 +88,7 @@ describe('ring buffer, drops and watermark (§3, §4, §5)', () => {
 });
 
 describe('health report (§4)', () => {
-  it('start and latest reports carry boot status, per-seam coverage, budgets and redaction counts', () => {
+  it('feat-0013:happy start and latest reports carry boot status, per-seam coverage, budgets and redaction counts', () => {
     resetRedactionCounters();
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!;
     localStorage.setItem('api_key', 'CANARY-k');
@@ -103,7 +103,7 @@ describe('health report (§4)', () => {
     expect(s.health.latest.attributionUnknown.total).toBeGreaterThan(0);
     expect(s.health.latest.attributionUnknown.byCause['async-boundary']).toBeGreaterThan(0);
   });
-  it('console summary once per boundary, console.warn when degraded, and nothing when console is off', () => {
+  it('feat-0013:fallback console summary once per boundary, console.warn when degraded, and nothing when console is off', () => {
     const info = vi.spyOn(console, 'groupCollapsed').mockImplementation(() => undefined);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.spyOn(console, 'info').mockImplementation(() => undefined); vi.spyOn(console, 'table').mockImplementation(() => undefined); vi.spyOn(console, 'groupEnd').mockImplementation(() => undefined);
@@ -115,7 +115,7 @@ describe('health report (§4)', () => {
     expect(info).toHaveBeenCalledTimes(2);
     vi.restoreAllMocks();
   });
-  it('end of session: final drain by beacon, reported as unconfirmed', () => {
+  it('feat-0403:order end of session: final drain by beacon, reported as unconfirmed', () => {
     const beacon = vi.fn(() => true);
     (navigator as any).sendBeacon = beacon;
     (window as any).fetch = vi.fn(async () => new Response('{}'));
@@ -130,7 +130,7 @@ describe('health report (§4)', () => {
 
 describe('policy, fingerprints and governance (§3, §6, §11)', () => {
   beforeEach(() => { cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!; });
-  it('every violation has a fingerprint stable across sessions, a policy mode and an escalation owner', () => {
+  it('feat-0011:happy feat-0017:happy every violation has a fingerprint stable across sessions, a policy mode and an escalation owner', () => {
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ c: 1 })), meta('remote-angular', 'a'))();
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ c: 2 })), meta('remote-react', 'b'))();
     const v = cx.snapshot().governanceViolationsByResource['storage::local::shared:prefs'].find((x) => x.rule === 'cross-mfe-clobber')!;
@@ -140,7 +140,7 @@ describe('policy, fingerprints and governance (§3, §6, §11)', () => {
     const u = cx.snapshot().governanceViolationsByResource['storage::local::rr:x'][0];
     expect(u.escalationOwner).toBe('checkout-leads'); // manifest escalation.owner
   });
-  it('a causal-chain finding is fingerprinted and escalated to the writer, not the crashing victim', () => {
+  it('feat-0101:happy feat-0011:happy a causal-chain finding is fingerprinted and escalated to the writer, not the crashing victim', () => {
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: { symbol: 'S$' } })), meta('remote-angular', 'init'))();
     cx.wrapFn(() => localStorage.setItem('shared:prefs', JSON.stringify({ currency: 'USD' })), meta('remote-react', 'save'))();
     let err: unknown;
@@ -154,7 +154,7 @@ describe('policy, fingerprints and governance (§3, §6, §11)', () => {
     expect(red.fingerprint).toBe(fingerprint({ rule: 'causal-chain', resource: red.resource, writer: 'remote-react', subKey: red.subKey ?? null }));
     expect(red.escalationOwner).toBe('team-cart');
   });
-  it('the checkpoint diff ignores Module Federation containers and framework globals', () => {
+  it('feat-0002:integration the checkpoint diff ignores Module Federation containers and framework globals', () => {
     const w = window as any;
     w.remote_thing = { init: () => undefined, get: () => undefined }; w.chunk_remote_thing = []; w.ngDevMode = {}; w.appState = { a: 1 };
     cx.checkpoint('test');
@@ -163,20 +163,20 @@ describe('policy, fingerprints and governance (§3, §6, §11)', () => {
     expect(flagged).toContain('appState');
     delete w.remote_thing; delete w.chunk_remote_thing; delete w.ngDevMode; delete w.appState;
   });
-  it('policy overrides are validated; unknown rules and modes are ignored', () => {
+  it('feat-0017:input policy overrides are validated; unknown rules and modes are ignored', () => {
     const p = new PolicyRegistry({ rules: { 'undeclared-read': { modes: { sit: 'observe' } }, nope: { card: 'red' } as any, 'zombie-write': { modes: { sit: 'enforce' as any } } } });
     expect(p.mode('undeclared-read', 'sit')).toBe('observe');
     expect(p.mode('zombie-write', 'sit')).toBe('report');
     expect(p.get('nope')).toBeUndefined();
   });
-  it('fingerprint ignores the function and the "$" sub-key', () => {
+  it('feat-0011:input fingerprint ignores the function and the "$" sub-key', () => {
     expect(fingerprint({ rule: 'r', resource: 'x', writer: 'm', subKey: '$' })).toBe(fingerprint({ rule: 'r', resource: 'x', writer: 'm' }));
     expect(fingerprint({ rule: 'r', resource: 'x', writer: 'm' })).toMatch(/^fp-[0-9a-f]{12}$/);
   });
 });
 
 describe('registries, stamps and compliance (§2, §6)', () => {
-  it('pending stamps from modules evaluated before boot are drained; legacy and unsupported stamps are classified', () => {
+  it('feat-0205:order,input pending stamps from modules evaluated before boot are drained; legacy and unsupported stamps are classified', () => {
     (window as any).__CROSSHAIRS_STAMPS__ = [{ mfe: 'host', ownerTeam: 'team-platform', buildId: 'h1', sv: 1, pv: '0.5.0' }];
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!;
     (window as any).__CROSSHAIRS_STAMPS__.push({ mfe: 'remote-react', ownerTeam: 'team-cart', buildId: 'rr', sv: 1, pv: '0.5.0' });
@@ -188,7 +188,7 @@ describe('registries, stamps and compliance (§2, §6)', () => {
     expect(reg.version).toBe(1);
     expect(reg.policy.rules.length).toBeGreaterThan(10);
   });
-  it('a remote whose code ran without stamps is a compliance finding, distinct from a coverage limitation', () => {
+  it('feat-0205:happy a remote whose code ran without stamps is a compliance finding, distinct from a coverage limitation', () => {
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!;
     const container = { init: () => undefined, get: () => () => ({}) };
     cx.attachRemote({ mfe: 'remote-unstamped', entryUrl: 'http://localhost:4199/remoteEntry.js', container });
@@ -198,7 +198,7 @@ describe('registries, stamps and compliance (§2, §6)', () => {
     const v = s.governanceViolationsByResource['remote::remote-unstamped'][0];
     expect(v).toMatchObject({ rule: 'unstamped-remote', card: 'yellow', escalationOwner: 'team-platform' });
   });
-  it('manifests are validated: invalid ones are rejected with a reason, bad entries dropped', () => {
+  it('feat-0010:input manifests are validated: invalid ones are rejected with a reason, bad entries dropped', () => {
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false })!;
     expect(cx.registerManifest({ mfe: 'x' } as any)).toBe(false);
     expect(cx.registerManifest({ mfe: 'ok', ownerTeam: 't', approved: { write: ['a', 3 as any] }, watchGlobals: ['__X__', 'bad name'] })).toBe(true);
@@ -206,7 +206,7 @@ describe('registries, stamps and compliance (§2, §6)', () => {
     expect(reg.contracts.errors.join(' ')).toMatch(/no ownerTeam.*1 invalid approved.write entry dropped/s);
     expect(validateManifest({ mfe: 'm', ownerTeam: 't', manifestVersion: 2 }, () => undefined)).toMatchObject({ manifestVersion: 2 });
   });
-  it('adapters are a versioned registry: same name with a higher version swaps in', () => {
+  it('feat-0018:happy adapters are a versioned registry: same name with a higher version swaps in', () => {
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false })!;
     expect(cx.registerAdapter({ name: 'react', version: '1.0.0', resolveOwner: () => null })).toBe(true);
     expect(cx.registerAdapter({ name: 'react', version: '0.9.0' })).toBe(false);
@@ -217,14 +217,14 @@ describe('registries, stamps and compliance (§2, §6)', () => {
 });
 
 describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
-  it('kill switch before boot: nothing installed', () => {
+  it('feat-0009:happy kill switch before boot: nothing installed', () => {
     const pristine = Storage.prototype.setItem;
     (window as any).__CROSSHAIRS_KILL__ = true;
     expect(killSwitchEngaged()).toBe('window.__CROSSHAIRS_KILL__');
     expect(boot({ env: 'sit', activate: true, console: false })).toBeNull();
     expect(Storage.prototype.setItem).toBe(pristine);
   });
-  it('kill() at runtime restores hooks, stops sinks and keeps status readable', () => {
+  it('feat-0009:order kill() at runtime restores hooks, stops sinks and keeps status readable', () => {
     const pristine = Storage.prototype.setItem;
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false, sinkUrl: '/__crosshairs' })!;
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -235,7 +235,7 @@ describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
     expect(st.sinks[0].state).toBe('disabled');
     vi.restoreAllMocks();
   });
-  it('remote kill flag (validated) disables after boot; anything but disabled:true is ignored', async () => {
+  it('feat-0009:happy,input remote kill flag (validated) disables after boot; anything but disabled:true is ignored', async () => {
     (window as any).fetch = vi.fn(async (u: string) => new Response(JSON.stringify(u.includes('on') ? { disabled: true, reason: 'bad release' } : { disabled: 'yes' })));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false, killSwitch: { url: '/flag-off' } })!;
@@ -248,7 +248,7 @@ describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
     expect(cx.health().bootStatus).toMatchObject({ status: 'killed', killedReason: 'remote flag: bad release' });
     delete (window as any).fetch; vi.restoreAllMocks();
   });
-  it('a seam family that keeps faulting is tripped (restored) while the app keeps working', () => {
+  it('feat-0009:fallback a seam family that keeps faulting is tripped (restored) while the app keeps working', () => {
     const pristine = Storage.prototype.setItem;
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false })!;
     cx.__debug.injectHookFault('storage');
@@ -260,7 +260,7 @@ describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
     expect(h.hookCoverage['Storage.setItem']).toBe('tripped');
     expect(h.hookCoverageChanges.tripped).toContain('Storage.setItem');
   });
-  it('recursion beyond maxStackDepth runs untracked instead of growing the stack', () => {
+  it('feat-0004:input recursion beyond maxStackDepth runs untracked instead of growing the stack', () => {
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false, maxStackDepth: 16 })!;
     const rec: (n: number) => number = cx.wrapFn((n: number): number => (n <= 0 ? 0 : 1 + rec(n - 1)), meta('remote-react', 'rec'));
     expect(rec(40)).toBe(40);
@@ -269,7 +269,7 @@ describe('kill switch, circuit breaker and fault isolation (§2, §6)', () => {
 });
 
 describe('logout drain and session rotation (§5)', () => {
-  it('drains, then rotates sessionId and clears session context; never blocks past maxWaitMs', async () => {
+  it('feat-0403:order,fallback feat-0012:order drains, then rotates sessionId and clears session context; never blocks past maxWaitMs', async () => {
     (window as any).fetch = vi.fn(() => new Promise(() => undefined)); // a sink that never answers
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false, sinkUrl: '/__crosshairs', correlation: { rum: 'r1' } })!;
     localStorage.setItem('rr:a', '1');
@@ -289,7 +289,7 @@ describe('logout drain and session rotation (§5)', () => {
 
 describe('transport and egress (§5, §8)', () => {
   const deps = (fetchImpl: any, env: any = 'sit') => ({ fetch: fetchImpl, setTimeout: (cb: () => void, ms: number) => setTimeout(cb, Math.min(ms, 5)), clearTimeout: (h: any) => clearTimeout(h), origin: 'http://localhost:4100', env });
-  it('external and UAT sinks need optIn plus a named approver; blocked sinks are never called', async () => {
+  it('feat-0014:input external and UAT sinks need optIn plus a named approver; blocked sinks are never called', async () => {
     const f = vi.fn(async () => new Response('{}'));
     const t = new Transport(deps(f));
     expect(t.register({ name: 'apm', url: 'https://collector.example.com/x' }).state).toBe('blocked-egress');
@@ -305,7 +305,7 @@ describe('transport and egress (§5, §8)', () => {
     await t.settle(500);
     expect(f.mock.calls.map((c: any) => c[0])).toEqual(['https://collector.example.com/y/flush']);
   });
-  it('classifies failures, retries transient ones, and counts undelivered payloads', async () => {
+  it('feat-0014:fallback classifies failures, retries transient ones, and counts undelivered payloads', async () => {
     let n = 0;
     const f = vi.fn(async () => { n++; if (n === 1) throw new TypeError('network down'); return new Response('{}', { status: 422 }); });
     const t = new Transport(deps(f));
@@ -314,7 +314,7 @@ describe('transport and egress (§5, §8)', () => {
     await t.settle(1000);
     expect(t.sinks[0]).toMatchObject({ failures: 2, undelivered: 1, lastErrorClass: 'schema-rejection' });
   });
-  it('metadata-only sinks never receive value previews', async () => {
+  it('feat-0014:happy metadata-only sinks never receive value previews', async () => {
     const bodies: string[] = [];
     const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { bodies.push(i.body); return new Response('{}'); })));
     t.register({ name: 'm', url: '/m', dataClass: 'metadata' });
@@ -323,7 +323,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(bodies[0]).not.toContain('new');
     expect(JSON.parse(bodies[0]).trail[0]).toEqual({ resource: 'storage::local::x', seq: 1 });
   });
-  it('sends sink headers and credentials, refreshes the token each send, and keeps header values out of the registry', async () => {
+  it('feat-0014:happy,integration sends sink headers and credentials, refreshes the token each send, and keeps header values out of the registry', async () => {
     const inits: any[] = [];
     const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return new Response('{}'); })));
     let n = 0;
@@ -337,7 +337,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(inits[0].credentials).toBe('include');
     expect(JSON.stringify(t.summary())).not.toContain('tok-');
   });
-  it('a header function that throws falls back to the last good headers', async () => {
+  it('feat-0014:fallback a header function that throws falls back to the last good headers', async () => {
     const inits: any[] = [];
     const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return new Response('{}'); })));
     let fail = false;
@@ -349,7 +349,7 @@ describe('transport and egress (§5, §8)', () => {
     await t.settle(500);
     expect(inits.map((i) => i.headers.Authorization)).toEqual(['Bearer good', 'Bearer good']);
   });
-  it('the final drain uses fetch keepalive with the headers when a sink has headers, because a beacon cannot carry them', () => {
+  it('feat-0403:order feat-0014:integration the final drain uses fetch keepalive with the headers when a sink has headers, because a beacon cannot carry them', () => {
     const calls: any[] = [];
     const beacon = vi.fn(() => true);
     const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
@@ -362,7 +362,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(calls[0][0]).toBe('/gw/flush');
     expect(calls[0][1]).toMatchObject({ keepalive: true, headers: { Authorization: 'Bearer tok', 'content-type': 'application/json' } });
   });
-  it('a stuck header function times out after timeoutMs, so it never holds a delivery slot, and nothing is sent without a token', async () => {
+  it('feat-0014:fallback,order a stuck header function times out after timeoutMs, so it never holds a delivery slot, and nothing is sent without a token', async () => {
     const f = vi.fn(async () => new Response('{}'));
     const t = new Transport(deps(f));
     t.register({ name: 'gw', url: '/gw', timeoutMs: 20, headers: () => new Promise<Record<string, string>>(() => undefined) });
@@ -372,7 +372,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(f.mock.calls.map((c: any) => c[0])).toEqual(['/plain/flush']);
     expect(t.sinks[0]).toMatchObject({ undelivered: 1, lastErrorClass: 'auth' });
   });
-  it('a 401 or 403 is an auth error, retried only when the header function returns a different token', async () => {
+  it('feat-0014:fallback a 401 or 403 is an auth error, retried only when the header function returns a different token', async () => {
     const seen: string[] = [];
     const f = vi.fn(async (_u: string, i: any) => { seen.push(i.headers.Authorization); return new Response('{}', { status: i.headers.Authorization === 'Bearer fresh' ? 200 : 401 }); });
     const fixed = new Transport(deps(f));
@@ -399,7 +399,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(seen).toEqual(['Bearer old', 'Bearer fresh']);
     expect(refreshed.sinks[0]).toMatchObject({ sent: 1, undelivered: 0 });
   });
-  it('never follows a redirect, so a gateway that sends an expired session to sign-in is an auth failure, not a send', async () => {
+  it('feat-0014:integration never follows a redirect, so a gateway that sends an expired session to sign-in is an auth failure, not a send', async () => {
     const inits: any[] = [];
     const t = new Transport(deps(vi.fn(async (_u: string, i: any) => { inits.push(i); return { ok: false, status: 0, type: 'opaqueredirect' } as any; })));
     t.register({ name: 'gw', url: '/gw', headers: { Authorization: 'Bearer old' } });
@@ -408,7 +408,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(inits[0].redirect).toBe('manual');
     expect(t.sinks[0]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'auth' });
   });
-  it('the final drain uses async headers cached at registration, and skips a sink that has no token yet', async () => {
+  it('feat-0014:order feat-0403:order the final drain uses async headers cached at registration, and skips a sink that has no token yet', async () => {
     const calls: any[] = [];
     const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: vi.fn(() => true) });
     t.register({ name: 'gw', url: '/gw', headers: async () => ({ Authorization: 'Bearer cached' }) });
@@ -419,7 +419,7 @@ describe('transport and egress (§5, §8)', () => {
     expect(calls[0][1].headers.Authorization).toBe('Bearer cached');
     expect(t.sinks[1]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'auth' });
   });
-  it('the final drain counts bytes, not characters, against one budget shared by all sinks', () => {
+  it('feat-0014:input the final drain counts bytes, not characters, against one budget shared by all sinks', () => {
     const calls: string[] = [];
     const beacon = vi.fn((u: string) => { calls.push(u); return true; });
     const t = new Transport({ ...deps(vi.fn((u: string) => { calls.push(u); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
@@ -434,14 +434,14 @@ describe('transport and egress (§5, §8)', () => {
     expect(calls).toEqual(['/a/flush']);
     expect(u.sinks[1]).toMatchObject({ undelivered: 1, lastErrorClass: 'payload-too-large' });
   });
-  it('the final drain counts a refused keepalive request as undelivered', async () => {
+  it('feat-0014:fallback the final drain counts a refused keepalive request as undelivered', async () => {
     const t = new Transport({ ...deps(vi.fn(() => Promise.reject(new TypeError('keepalive quota')))) });
     t.register({ name: 'gw', url: '/gw', headers: { Authorization: 'Bearer a' } });
     t.finalDrain('flush', { a: 1 });
     await new Promise((r) => setTimeout(r, 0));
     expect(t.sinks[0]).toMatchObject({ sent: 0, undelivered: 1, lastErrorClass: 'network' });
   });
-  it('credentials omit skips the beacon at the final drain, because a beacon always sends cookies', () => {
+  it('feat-0014:input credentials omit skips the beacon at the final drain, because a beacon always sends cookies', () => {
     const calls: any[] = [];
     const beacon = vi.fn(() => true);
     const t = new Transport({ ...deps(vi.fn((u: string, i: any) => { calls.push([u, i]); return Promise.resolve(new Response('{}')); })), sendBeacon: beacon });
@@ -450,10 +450,10 @@ describe('transport and egress (§5, §8)', () => {
     expect(beacon).not.toHaveBeenCalled();
     expect(calls[0][1]).toMatchObject({ keepalive: true, credentials: 'omit' });
   });
-  it('drops header values that fetch would refuse: line breaks and characters outside Latin-1', () => {
+  it('feat-0014:input drops header values that fetch would refuse: line breaks and characters outside Latin-1', () => {
     expect(cleanSinkHeaders({ A: 'na\u00efve', B: '\u65e5\u672c', C: 'a\tb', D: 'a\x01b' })).toEqual({ A: 'na\u00efve', C: 'a\tb' });
   });
-  it('bounded queue: the oldest payload is dropped and counted', () => {
+  it('feat-0014:fallback bounded queue: the oldest payload is dropped and counted', () => {
     const t = new Transport(deps(vi.fn(() => new Promise(() => undefined))));
     t.register({ name: 'dev', url: '/__crosshairs' });
     for (let i = 0; i < 20; i++) t.enqueue('incident', { i }, { id: String(i), seq: i, eventCount: 2 });
@@ -463,7 +463,7 @@ describe('transport and egress (§5, §8)', () => {
 });
 
 describe('redaction policy registry (§3)', () => {
-  it('extends but never weakens the built-in policy', () => {
+  it('feat-0007:input extends but never weakens the built-in policy', () => {
     configureRedaction({ name: 'platform-2026', sensitiveTokens: ['iban'], sensitivePairs: [['card', 'number']], benignKeys: ['password', 'token_count'] });
     expect(isSensitiveKey('customer_iban')).toBe(true);
     expect(isSensitiveKey('cardNumber')).toBe(true);
@@ -476,7 +476,7 @@ describe('redaction policy registry (§3)', () => {
 });
 
 describe('bridge wire protocol v2 (§7)', () => {
-  it('accepts v1 and v2, reads newer versions for known fields, rejects malformed envelopes and counts non-allowlisted origins', () => {
+  it('feat-0019:happy,input accepts v1 and v2, reads newer versions for known fields, rejects malformed envelopes and counts non-allowlisted origins', () => {
     cx = boot({ env: 'sit', activate: true, autoFlush: false, console: false, bridgeOrigins: ['http://frame.test'] })!;
     const f = document.createElement('iframe'); document.body.appendChild(f);
     const src = f.contentWindow!;
@@ -496,7 +496,7 @@ describe('bridge wire protocol v2 (§7)', () => {
 });
 
 describe('migration from 0.2.0 artifacts (§3)', () => {
-  it('schemaVersion 1 -> 2 with a deterministic synthesized envelope and fingerprints', () => {
+  it('feat-0016:happy schemaVersion 1 -> 2 with a deterministic synthesized envelope and fingerprints', () => {
     const v1 = { schemaVersion: 1, env: 'sit', seq: 3, bootPhase: 'pre-mount', zoneDetectedAtSeq: null, frozen: false, mfes: {}, remotes: [], trail: [{ seq: 1, t: 1, kind: 'storage', op: 'write', resource: 'storage::local::a', mfe: 'm', attributionConfidence: 'exact' }],
       lastWriterByResource: {}, governanceViolationsByResource: { 'storage::local::a': [{ card: 'yellow', rule: 'undeclared-write', resource: 'storage::local::a', seq: 1, t: 1, mfe: 'm', ownerTeam: 't' }] },
       cards: { info: 0, yellow: 1, red: 0 }, redCards: [], incident: null, instrumentationErrors: [], hooks: [{ target: 'Storage.setItem', state: 'installed' }], coverage: {}, profiler: {},
@@ -514,7 +514,7 @@ describe('migration from 0.2.0 artifacts (§3)', () => {
 });
 
 describe('CI gate (§12, §13)', () => {
-  it('fails on Yellow/Red for one MFE, honours allowlists, and fails degraded evidence unless tolerated', () => {
+  it('feat-0305:happy,fallback fails on Yellow/Red for one MFE, honours allowlists, and fails degraded evidence unless tolerated', () => {
     cx = boot({ env: 'sit', activate: true, manifests, autoFlush: false, console: false })!;
     cx.wrapFn(() => localStorage.setItem('wl:x', '1'), meta('remote-react', 'w'))();
     cx.wrapFn(() => localStorage.setItem('zz:x', '1'), meta('remote-angular', 'w'))();

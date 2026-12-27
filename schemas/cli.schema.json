@@ -44,6 +44,9 @@
     },
     {
       "$ref": "#/$defs/doctor"
+    },
+    {
+      "$ref": "#/$defs/prefixBaseline"
     }
   ],
   "$defs": {
@@ -1152,6 +1155,23 @@
         },
         "changed": {
           "type": "boolean"
+        },
+        "baseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Present when diff ran with zero or one file: the baseline file and the latest.json it was compared against.",
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "current": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "current"
+          ]
         }
       },
       "required": [
@@ -1703,6 +1723,57 @@
         "mfe",
         "checks",
         "ok"
+      ]
+    },
+    "prefixBaseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "prefix-baseline"
+        },
+        "file": {
+          "type": "string"
+        },
+        "replaced": {
+          "type": "boolean"
+        },
+        "envelope": {
+          "$ref": "#/$defs/envelope"
+        },
+        "builds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "mfe": {
+                "type": "string"
+              },
+              "buildId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "mfe",
+              "buildId"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "file",
+        "replaced",
+        "envelope",
+        "builds"
       ]
     }
   }

@@ -11,3 +11,6 @@ site/.vitepress/dist/
 
 # Proof outputs hold local paths and session ids. Regenerate them with scripts/proof-stage1.sh.
 docs/proof/
+
+# pnpm matrix test results
+.matrix/

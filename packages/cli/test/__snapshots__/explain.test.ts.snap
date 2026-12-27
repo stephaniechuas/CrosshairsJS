@@ -56,6 +56,62 @@ Coverage: storage=active cacheStorage=active windowGlobals=partial css=active as
 "
 `;
 
+exports[`crosshairs explain --cards > feat-0102:happy explains every Yellow and Info card from the planted live check, schema-valid and deterministic > cards text 1`] = `
+"9 card(s), Yellow first
+
+YELLOW css-var-collision · css-var::--brand-color
+  remote-react (team-cart) redefined CSS variable --brand-color on :root, which host had set (#0057b8 to #e11d48).
+  At (stylesheet, no function on the stack) · confidence unknown
+  Fix (owner: team-cart): Rename remote-react's variable to --rr-brand-color instead of redefining --brand-color on :root.
+    - :root { --brand-color: #e11d48; }
+    + :root { --rr-brand-color: #e11d48; }
+
+YELLOW css-selector-bleed · css-rule::remote-angular::button
+  remote-angular (team-checkout) added the unscoped selector button, which can style other MFEs.
+  At (stylesheet, no function on the stack) · confidence inherited
+  Fix (owner: team-checkout): Prefix the selector button with remote-angular's .ra- scope.
+
+YELLOW undeclared-write · storage::local::rr:cart
+  remote-wishlist (team-wishlist) wrote localStorage key "rr:cart", outside the keys its manifest approves ({"items":3} to {"items":0}).
+  At src/Wishlist.tsx#Wishlist.resetCartCount, function at line 38 · confidence exact
+  Fix (owner: team-wishlist): Write remote-wishlist's value to its own localStorage key "wl:cart" instead of localStorage key "rr:cart".
+    - localStorage.setItem('rr:cart', '{"items":0}')
+    + localStorage.setItem('wl:cart', '{"items":0}')
+
+YELLOW undeclared-write · win::__CART_COUNT__
+  remote-wishlist (team-wishlist) wrote window.__CART_COUNT__, outside the keys its manifest approves (3 to 0).
+  At src/Wishlist.tsx#Wishlist.globalOverride, function at line 62 · confidence exact
+  Fix (owner: team-wishlist): Write to a key in remote-wishlist's approved namespace instead of window.__CART_COUNT__.
+
+YELLOW css-var-collision · css-var::--rr-accent
+  remote-wishlist (team-wishlist) redefined CSS variable --rr-accent on :root, which remote-react had set (#fb7185 to #7c3aed).
+  At src/Wishlist.tsx#addStyle, function at line 8 · confidence exact
+  Fix (owner: team-wishlist): Stop redefining --rr-accent: it carries remote-react's rr prefix. Use a --wl- variable of remote-wishlist's own.
+
+YELLOW css-class-collision · css-class::.promo-badge::background-color
+  remote-wishlist (team-wishlist) restyled "background-color" on .promo-badge, which remote-react had set (rgb(253, 230, 138) to rgb(221, 214, 254)).
+  At src/Wishlist.tsx#addStyle, function at line 8 · confidence exact
+  Fix (owner: team-wishlist): Scope remote-wishlist's rule under its own .wl- prefix so it can't restyle remote-react's .promo-badge.
+
+YELLOW css-class-collision · css-class::.promo-badge::color
+  remote-wishlist (team-wishlist) restyled "color" on .promo-badge, which remote-react had set (rgb(146, 64, 14) to rgb(91, 33, 182)).
+  At src/Wishlist.tsx#addStyle, function at line 8 · confidence exact
+  Fix (owner: team-wishlist): Scope remote-wishlist's rule under its own .wl- prefix so it can't restyle remote-react's .promo-badge.
+
+INFO undeclared-read · storage::local::rr:cart
+  remote-wishlist (team-wishlist) read localStorage key "rr:cart", which its manifest doesn't declare.
+  At src/Wishlist.tsx#readJson, function at line 4 · confidence exact
+  Fix (owner: team-wishlist): Add "storage::local::rr:cart" to approved.read in remote-wishlist's crosshairs.manifest.json, so the dependency is visible.
+
+INFO undeclared-read · win::__CART_COUNT__
+  remote-wishlist (team-wishlist) read window.__CART_COUNT__, which its manifest doesn't declare.
+  At src/Wishlist.tsx#Wishlist.globalPeek, function at line 61 · confidence exact
+  Fix (owner: team-wishlist): Add "win::__CART_COUNT__" to approved.read in remote-wishlist's crosshairs.manifest.json, so the dependency is visible.
+
+Coverage: storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+"
+`;
+
 exports[`crosshairs explain: golden output from real sandbox incidents > confirmed-clobber: text and JSON match the golden files and are byte-identical across runs > json 1`] = `
 {
   "alsoAffected": [
@@ -524,6 +580,574 @@ Also affected (not failed yet)
 Coverage
   storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
   Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
+"
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy confirmed-clobber: text and JSON match the golden files and are byte-identical across runs > json 1`] = `
+{
+  "alsoAffected": [
+    {
+      "mfe": "remote-wishlist",
+      "symbol": "remote-wishlist::src/Wishlist.tsx#readJson",
+    },
+  ],
+  "causalityStatus": "confirmed",
+  "cliSchemaVersion": 2,
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence "inherited").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+      "Zone.js present: ZoneAwarePromise reactions run in Zone's own microtask drain and do not inherit context (reported "unknown").",
+    ],
+    "storage": "active",
+    "windowGlobals": "partial",
+  },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacyaf51e2c2",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 45,
+    "sessionId": "s-af51e2c25b21bae3",
+  },
+  "fingerprint": "fp-018818cd33ee",
+  "fixes": [
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "keep-shape",
+      "rule": "cross-mfe-clobber",
+      "text": "Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".",
+    },
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "own-key",
+      "rule": "cross-mfe-clobber",
+      "text": "Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".",
+    },
+    {
+      "diff": [],
+      "kind": "hardening",
+      "owner": "team-checkout",
+      "pattern": "guard-read",
+      "rule": "cross-mfe-clobber",
+      "text": "Check that currency is an object with code, symbol before using it, and fall back when it isn't.",
+    },
+  ],
+  "incidentId": "inc-0045",
+  "kind": "explain",
+  "lastEvents": [],
+  "limitations": [
+    "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+    "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+  ],
+  "shapeChange": {
+    "from": "an object with code, symbol",
+    "subKey": "currency",
+    "to": "the string "USD"",
+  },
+  "summary": [
+    "remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.",
+    "remote-react (team-cart) wrote localStorage key "shared:prefs" 188 ms earlier: currency changed from an object with code, symbol to the string "USD".",
+    "remote-angular then read that value in the same chain of calls.",
+  ],
+  "victim": {
+    "attributionConfidence": "exact",
+    "error": {
+      "message": "Cannot read properties of undefined (reading 'toUpperCase')",
+      "name": "TypeError",
+      "source": "window.error",
+    },
+    "file": "src/checkout.component.ts",
+    "line": 48,
+    "mfe": "remote-angular",
+    "ownerTeam": "team-checkout",
+    "symbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+  },
+  "writer": {
+    "after": "{"currency":"USD","locale":"en-SG"}",
+    "attributionConfidence": "exact",
+    "before": "{"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}",
+    "buildId": null,
+    "card": "yellow",
+    "file": "src/Cart.tsx",
+    "line": 29,
+    "mfe": "remote-react",
+    "ownerTeam": "team-cart",
+    "resource": "storage::local::shared:prefs",
+    "rule": "cross-mfe-clobber",
+    "subKey": "currency",
+    "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd",
+  },
+}
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy confirmed-clobber: text and JSON match the golden files and are byte-identical across runs > text 1`] = `
+"Incident inc-0045 · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
+
+What happened
+  remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.
+  remote-react (team-cart) wrote localStorage key "shared:prefs" 188 ms earlier: currency changed from an object with code, symbol to the string "USD".
+  remote-angular then read that value in the same chain of calls.
+
+Who did it
+  remote-react (team-cart) · src/Cart.tsx#Cart.savePrefsUsd, function at line 29 · confidence exact
+  Card: YELLOW cross-mfe-clobber on storage::local::shared:prefs, subkey currency
+
+Who broke
+  remote-angular (team-checkout) · src/checkout.component.ts#CheckoutComponent.computeTotal, function at line 48 · confidence exact
+
+Suggested fix, owner team-cart
+  Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')
+  Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')
+
+Hardening (optional), owner team-checkout
+  Check that currency is an object with code, symbol before using it, and fall back when it isn't.
+
+Also affected (not failed yet)
+  remote-wishlist · readJson also reads localStorage key "shared:prefs"
+
+Coverage
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+  Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
+"
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy confirmed-error-handler: text and JSON match the golden files and are byte-identical across runs > json 1`] = `
+{
+  "alsoAffected": [
+    {
+      "mfe": "remote-wishlist",
+      "symbol": "remote-wishlist::src/Wishlist.tsx#readJson",
+    },
+  ],
+  "causalityStatus": "confirmed",
+  "cliSchemaVersion": 2,
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence "inherited").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+      "Zone.js present: ZoneAwarePromise reactions run in Zone's own microtask drain and do not inherit context (reported "unknown").",
+    ],
+    "storage": "active",
+    "windowGlobals": "partial",
+  },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacy451f62e8",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 43,
+    "sessionId": "s-451f62e8c04ded2b",
+  },
+  "fingerprint": "fp-018818cd33ee",
+  "fixes": [
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "keep-shape",
+      "rule": "cross-mfe-clobber",
+      "text": "Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".",
+    },
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "own-key",
+      "rule": "cross-mfe-clobber",
+      "text": "Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".",
+    },
+    {
+      "diff": [],
+      "kind": "hardening",
+      "owner": "team-checkout",
+      "pattern": "guard-read",
+      "rule": "cross-mfe-clobber",
+      "text": "Check that currency is an object with code, symbol before using it, and fall back when it isn't.",
+    },
+  ],
+  "incidentId": "inc-0043",
+  "kind": "explain",
+  "lastEvents": [],
+  "limitations": [
+    "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+    "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+  ],
+  "shapeChange": {
+    "from": "an object with code, symbol",
+    "subKey": "currency",
+    "to": "the string "USD"",
+  },
+  "summary": [
+    "remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.",
+    "remote-react (team-cart) wrote localStorage key "shared:prefs" 182 ms earlier: currency changed from an object with code, symbol to the string "USD".",
+    "remote-angular then read that value in the same chain of calls.",
+  ],
+  "victim": {
+    "attributionConfidence": "exact",
+    "error": {
+      "message": "Cannot read properties of undefined (reading 'toUpperCase')",
+      "name": "TypeError",
+      "source": "angular.ErrorHandler",
+    },
+    "file": "src/checkout.component.ts",
+    "line": 48,
+    "mfe": "remote-angular",
+    "ownerTeam": "team-checkout",
+    "symbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.computeTotal",
+  },
+  "writer": {
+    "after": "{"currency":"USD","locale":"en-SG"}",
+    "attributionConfidence": "exact",
+    "before": "{"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}",
+    "buildId": null,
+    "card": "yellow",
+    "file": "src/Cart.tsx",
+    "line": 29,
+    "mfe": "remote-react",
+    "ownerTeam": "team-cart",
+    "resource": "storage::local::shared:prefs",
+    "rule": "cross-mfe-clobber",
+    "subKey": "currency",
+    "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd",
+  },
+}
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy confirmed-error-handler: text and JSON match the golden files and are byte-identical across runs > text 1`] = `
+"Incident inc-0043 · TypeError in remote-angular (team-checkout) · causalityStatus: confirmed
+
+What happened
+  remote-angular (team-checkout) crashed with TypeError: Cannot read properties of undefined (reading 'toUpperCase') in CheckoutComponent.computeTotal.
+  remote-react (team-cart) wrote localStorage key "shared:prefs" 182 ms earlier: currency changed from an object with code, symbol to the string "USD".
+  remote-angular then read that value in the same chain of calls.
+
+Who did it
+  remote-react (team-cart) · src/Cart.tsx#Cart.savePrefsUsd, function at line 29 · confidence exact
+  Card: YELLOW cross-mfe-clobber on storage::local::shared:prefs, subkey currency
+
+Who broke
+  remote-angular (team-checkout) · src/checkout.component.ts#CheckoutComponent.computeTotal, function at line 48 · confidence exact
+
+Suggested fix, owner team-cart
+  Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')
+  Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')
+
+Hardening (optional), owner team-checkout
+  Check that currency is an object with code, symbol before using it, and fall back when it isn't.
+
+Also affected (not failed yet)
+  remote-wishlist · readJson also reads localStorage key "shared:prefs"
+
+Coverage
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+  Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
+"
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy correlated: text and JSON match the golden files and are byte-identical across runs > json 1`] = `
+{
+  "alsoAffected": [
+    {
+      "mfe": "remote-angular",
+      "symbol": "remote-angular::src/checkout.component.ts#CheckoutComponent.ngOnInit",
+    },
+    {
+      "mfe": "remote-wishlist",
+      "symbol": "remote-wishlist::src/Wishlist.tsx#readJson",
+    },
+  ],
+  "causalityStatus": "correlated",
+  "cliSchemaVersion": 2,
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence "inherited").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+      "Zone.js present: ZoneAwarePromise reactions run in Zone's own microtask drain and do not inherit context (reported "unknown").",
+    ],
+    "storage": "active",
+    "windowGlobals": "partial",
+  },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacyb461b2da",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 43,
+    "sessionId": "s-b461b2da69a0b84f",
+  },
+  "fingerprint": "fp-2d822730221a",
+  "fixes": [
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "keep-shape",
+      "rule": "cross-mfe-clobber",
+      "text": "Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".",
+    },
+    {
+      "diff": [
+        "- localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')",
+        "+ localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')",
+      ],
+      "kind": "primary",
+      "owner": "team-cart",
+      "pattern": "own-key",
+      "rule": "cross-mfe-clobber",
+      "text": "Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".",
+    },
+  ],
+  "incidentId": "inc-0043",
+  "kind": "explain",
+  "lastEvents": [],
+  "limitations": [
+    "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+    "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+  ],
+  "shapeChange": {
+    "from": "an object with code, symbol",
+    "subKey": "currency",
+    "to": "the string "USD"",
+  },
+  "summary": [
+    "host (team-platform) crashed with TypeError: host analytics widget failed (unrelated to shared state).",
+    "remote-react (team-cart) wrote localStorage key "shared:prefs" 191 ms earlier (currency changed from an object with code, symbol to the string "USD"), but host never read it in the same chain of calls, so this may be unrelated.",
+  ],
+  "victim": {
+    "attributionConfidence": "inherited",
+    "error": {
+      "message": "host analytics widget failed (unrelated to shared state)",
+      "name": "TypeError",
+      "source": "window.error",
+    },
+    "file": null,
+    "line": null,
+    "mfe": "host",
+    "ownerTeam": "team-platform",
+    "symbol": null,
+  },
+  "writer": {
+    "after": "{"currency":"USD","locale":"en-SG"}",
+    "attributionConfidence": "exact",
+    "before": "{"currency":{"code":"SGD","symbol":"S$"},"locale":"en-SG"}",
+    "buildId": null,
+    "card": "yellow",
+    "file": "src/Cart.tsx",
+    "line": 29,
+    "mfe": "remote-react",
+    "ownerTeam": "team-cart",
+    "resource": "storage::local::shared:prefs",
+    "rule": "cross-mfe-clobber",
+    "subKey": "currency",
+    "symbol": "remote-react::src/Cart.tsx#Cart.savePrefsUsd",
+  },
+}
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy correlated: text and JSON match the golden files and are byte-identical across runs > text 1`] = `
+"Incident inc-0043 · TypeError in host (team-platform) · causalityStatus: correlated
+
+What happened
+  host (team-platform) crashed with TypeError: host analytics widget failed (unrelated to shared state).
+  remote-react (team-cart) wrote localStorage key "shared:prefs" 191 ms earlier (currency changed from an object with code, symbol to the string "USD"), but host never read it in the same chain of calls, so this may be unrelated.
+
+Possible cause
+  remote-react (team-cart) · src/Cart.tsx#Cart.savePrefsUsd, function at line 29 · confidence exact
+  Card: YELLOW cross-mfe-clobber on storage::local::shared:prefs, subkey currency
+
+Who broke
+  host (team-platform) · no wrapped function on the stack · confidence inherited
+
+Suggested fix, if related, owner team-cart
+  Keep the shape remote-angular wrote: write currency as an object with code, symbol, not the string "USD".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('shared:prefs', '<same value with currency as an object with code, symbol>')
+  Or keep remote-react's value in its own localStorage key "rr:prefs" and stop writing localStorage key "shared:prefs".
+    - localStorage.setItem('shared:prefs', '{"currency":"USD","locale":"en-SG"}')
+    + localStorage.setItem('rr:prefs', '{"currency":"USD","locale":"en-SG"}')
+
+Also affected (not failed yet)
+  remote-angular · CheckoutComponent.ngOnInit also reads localStorage key "shared:prefs"
+  remote-wishlist · readJson also reads localStorage key "shared:prefs"
+
+Coverage
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
+  Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.
+  Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
+"
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy unknown: text and JSON match the golden files and are byte-identical across runs > json 1`] = `
+{
+  "alsoAffected": [],
+  "causalityStatus": "unknown",
+  "cliSchemaVersion": 2,
+  "coverage": {
+    "asyncContext": "partial",
+    "cacheStorage": "active",
+    "crossOriginFrames": "partial",
+    "css": "active",
+    "limitations": [
+      "CSS reads are seen only through getPropertyValue on custom properties; class collisions compare plain property values per exact selector.",
+      "Cache reads and writes after an await inherit the context of the code that opened that cache (attributionConfidence "inherited").",
+      "Closed Shadow DOM roots are not inspected (counted only).",
+      "MessageChannel, BroadcastChannel and Worker sends are recorded with attribution; receive-side handlers do not inherit the sender context.",
+      "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+      "Property-style Storage access (localStorage.key = value) bypasses Storage.prototype and is not observed.",
+      "Undeclared window globals are detected by checkpoint diff, not at write time; only declared watchGlobals are intercepted.",
+    ],
+    "storage": "active",
+    "windowGlobals": "partial",
+  },
+  "envelope": {
+    "instance": {
+      "env": "sit",
+      "instanceId": "i-legacye026073c",
+      "loadIndex": 1,
+      "origin": null,
+      "path": null,
+      "runtimeVersion": "0.2.0",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "userAgentClass": "unknown",
+    },
+    "journeyId": "legacy",
+    "seq": 8,
+    "sessionId": "s-e026073c6e9371fb",
+  },
+  "fingerprint": "fp-26c9d1c3ee3f",
+  "fixes": [],
+  "incidentId": "inc-0008",
+  "kind": "explain",
+  "lastEvents": [
+    "#2 css.define css-var::--brand-color mfe=host",
+    "#3 css.define css-var::--surface mfe=host",
+    "#4 message.send message::MessagePort mfe=host",
+    "#6 message.send message::MessagePort mfe=?",
+    "#7 win.write win::__SHARED_THEME__ mfe=host",
+  ],
+  "limitations": [
+    "Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".",
+  ],
+  "shapeChange": null,
+  "summary": [
+    "host (team-platform) crashed with TypeError: host analytics widget failed (unrelated to shared state).",
+    "No earlier Yellow write is linked to it.",
+  ],
+  "victim": {
+    "attributionConfidence": "inherited",
+    "error": {
+      "message": "host analytics widget failed (unrelated to shared state)",
+      "name": "TypeError",
+      "source": "window.error",
+    },
+    "file": null,
+    "line": null,
+    "mfe": "host",
+    "ownerTeam": "team-platform",
+    "symbol": null,
+  },
+  "writer": null,
+}
+`;
+
+exports[`crosshairs explain: golden output from real sandbox incidents > feat-0102:happy unknown: text and JSON match the golden files and are byte-identical across runs > text 1`] = `
+"Incident inc-0008 · TypeError in host (team-platform) · causalityStatus: unknown
+
+What happened
+  host (team-platform) crashed with TypeError: host analytics widget failed (unrelated to shared state).
+  No earlier Yellow write is linked to it.
+
+Who broke
+  host (team-platform) · no wrapped function on the stack · confidence inherited
+
+Last events before the error
+  #2 css.define css-var::--brand-color mfe=host
+  #3 css.define css-var::--surface mfe=host
+  #4 message.send message::MessagePort mfe=host
+  #6 message.send message::MessagePort mfe=?
+  #7 win.write win::__SHARED_THEME__ mfe=host
+
+Coverage
+  storage=active cacheStorage=active windowGlobals=partial css=active asyncContext=partial crossOriginFrames=partial
   Native async/await continuations are not instrumented; writes after an await report attributionConfidence "unknown".
 "
 `;

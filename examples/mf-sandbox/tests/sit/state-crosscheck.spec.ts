@@ -13,7 +13,7 @@ test.use({ previews: true });
 test.afterEach(crosshairsAfterEach);
 
 test.describe('state & protocol cross-checks', () => {
-  test('context.storageState() agrees with the recorded storage seam (and latest.json on disk)', async ({ page, context }) => {
+  test('feat-0201:integration context.storageState() agrees with the recorded storage seam (and latest.json on disk)', async ({ page, context }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-add').click();
     await page.getByTestId('rr-save-prefs').click();
@@ -38,7 +38,7 @@ test.describe('state & protocol cross-checks', () => {
     }
   });
 
-  test('CDP CacheStorage entries match recorded cache seam operations', async ({ page, context }) => {
+  test('feat-0201:integration CDP CacheStorage entries match recorded cache seam operations', async ({ page, context }) => {
     await gotoRoute(page, 'react');
     await page.getByTestId('rr-warm-cache').click();
     await expect(page.locator('body')).toHaveAttribute('data-cache-warm', '1');
@@ -55,7 +55,7 @@ test.describe('state & protocol cross-checks', () => {
     expect(s.coverage.cacheStorage).toBe('active');
   });
 
-  test('crosshairs:v1 bridge: allowlisted origin accepted and redacted; foreign origin, replay and >=64KB dropped', async ({ page }) => {
+  test('feat-0019:happy,input crosshairs:v1 bridge: allowlisted origin accepted and redacted; foreign origin, replay and >=64KB dropped', async ({ page }) => {
     await gotoRoute(page, 'home');
     await page.getByTestId('host-open-frames').click();
     await expect.poll(async () => (await snapshot(page)).trail.filter((e) => e.op.startsWith('bridge') || e.op === 'bridge-drop').length).toBeGreaterThanOrEqual(6);
@@ -71,7 +71,7 @@ test.describe('state & protocol cross-checks', () => {
     expect(s.coverage.crossOriginFrames).toBe('partial');
   });
 
-  test('P0-4 redaction completeness: ring buffer, ledger, latest.json, incident, postMessage and CLI', async ({ page, pageErrors }) => {
+  test('feat-0007:happy P0-4 redaction completeness: ring buffer, ledger, latest.json, incident, postMessage and CLI', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-login').click();
     await page.getByTestId('rr-ping').click();

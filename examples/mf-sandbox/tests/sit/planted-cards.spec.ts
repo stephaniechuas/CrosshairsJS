@@ -68,7 +68,7 @@ async function evidence(page: Page, testInfo: TestInfo, surface: string, results
   return summary;
 }
 
-test('localStorage: own change is clean, reading Cart is Info, overriding Cart is Yellow', async ({ page, pageErrors }, testInfo) => {
+test('feat-0201:happy localStorage: own change is clean, reading Cart is Info, overriding Cart is Yellow', async ({ page, pageErrors }, testInfo) => {
   await gotoRoute(page, 'both');
   await page.getByTestId('rr-add').click();
   const results = await runSteps(page, [
@@ -83,7 +83,7 @@ test('localStorage: own change is clean, reading Cart is Info, overriding Cart i
   await evidence(page, testInfo, 'localstorage', results, pageErrors);
 });
 
-test('CacheStorage: own cache is clean, reading Cart\'s cache is Info, replacing Cart\'s entry is Yellow', async ({ page, pageErrors }, testInfo) => {
+test('feat-0201:happy CacheStorage: own cache is clean, reading Cart\'s cache is Info, replacing Cart\'s entry is Yellow', async ({ page, pageErrors }, testInfo) => {
   await gotoRoute(page, 'both');
   await page.getByTestId('rr-warm-cache').click();
   await expect.poll(async () => page.evaluate(async () => !!(await (await caches.open('rr-assets')).match('/api/catalog')))).toBe(true);
@@ -98,7 +98,7 @@ test('CacheStorage: own cache is clean, reading Cart\'s cache is Info, replacing
   await evidence(page, testInfo, 'cache', results, pageErrors);
 });
 
-test('window global: own global is clean, reading Cart\'s badge is Info, resetting it is Yellow', async ({ page, pageErrors }, testInfo) => {
+test('feat-0201:happy window global: own global is clean, reading Cart\'s badge is Info, resetting it is Yellow', async ({ page, pageErrors }, testInfo) => {
   await gotoRoute(page, 'both');
   await page.getByTestId('rr-add').click();
   const results = await runSteps(page, [
@@ -113,7 +113,7 @@ test('window global: own global is clean, reading Cart\'s badge is Info, resetti
   await evidence(page, testInfo, 'global', results, pageErrors);
 });
 
-test('CSS: own variable is clean, reading Cart\'s variable is Info, overriding Cart\'s variable and shared class is Yellow', async ({ page, pageErrors }, testInfo) => {
+test('feat-0201:happy CSS: own variable is clean, reading Cart\'s variable is Info, overriding Cart\'s variable and shared class is Yellow', async ({ page, pageErrors }, testInfo) => {
   await gotoRoute(page, 'both');
   const badge = page.getByTestId('rr-promo');
   const colorBefore = await badge.evaluate((el) => getComputedStyle(el).color);

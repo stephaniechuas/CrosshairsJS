@@ -17,12 +17,12 @@ beforeAll(async () => {
 });
 
 describe('Zone.js loaded after pre-mount boot', () => {
-  it('Zone patches on top of Crosshairs and keeps Crosshairs as its delegate', () => {
+  it('feat-0003:integration Zone patches on top of Crosshairs and keeps Crosshairs as its delegate', () => {
     expect(W.Zone).toBeTruthy();
     expect(W.setTimeout).not.toBe(oursSetTimeout);
     expect(W.setTimeout.__zone_symbol__OriginalDelegate).toBe(oursSetTimeout);
   });
-  it('checkpoint marks hooks zone-chained and never clobbers Zone (identity stable across checkpoints)', async () => {
+  it('feat-0003:order checkpoint marks hooks zone-chained and never clobbers Zone (identity stable across checkpoints)', async () => {
     const zoneSetTimeout = W.setTimeout;
     const zoneThen = Promise.prototype.then;
     for (let i = 0; i < 3; i++) { cx.checkpoint('test-' + i); await tick(10); }
@@ -36,14 +36,14 @@ describe('Zone.js loaded after pre-mount boot', () => {
     expect((Object.getPrototypeOf(Promise.resolve()) as any).__zone_symbol__then === oursThen).toBe(false);
     void zoneThen;
   });
-  it('Zone propagation is preserved through the chained hooks', async () => {
+  it('feat-0003:integration Zone propagation is preserved through the chained hooks', async () => {
     const Zone = W.Zone;
     let seen = '';
     Zone.current.fork({ name: 'probe' }).run(() => { W.setTimeout(() => { seen = Zone.current.name; }, 0); });
     await tick(20);
     expect(seen).toBe('probe');
   });
-  it('Crosshairs still inherits async-parent context through Zone and records exactly once', async () => {
+  it('feat-0004:integration feat-0003:integration Crosshairs still inherits async-parent context through Zone and records exactly once', async () => {
     const meta = { mfe: 'remote-angular', file: 'src/checkout.component.ts', line: 9, symbol: 'CheckoutComponent.later', enclosingComponent: 'CheckoutComponent', kind: 'method' as const };
     cx.wrapFn(() => { W.setTimeout(() => localStorage.setItem('ra:later', '1'), 0); }, meta)();
     await tick(20);
@@ -54,14 +54,14 @@ describe('Zone.js loaded after pre-mount boot', () => {
 });
 
 describe('Angular adapter', () => {
-  it('ErrorHandler reports into the collector with the MFE and freezes the first incident', () => {
+  it('feat-0018:happy feat-0101:integration ErrorHandler reports into the collector with the MFE and freezes the first incident', () => {
     const errSpy = console.error; console.error = () => {};
     new CrosshairsErrorHandler('remote-angular').handleError(new Error('checkout exploded'));
     console.error = errSpy;
     const inc = cx.incidentArtifact()!;
     expect(inc.error).toMatchObject({ mfe: 'remote-angular', source: 'angular.ErrorHandler', message: 'checkout exploded' });
   });
-  it('resolves overlay containers and component hosts from the DOM', () => {
+  it('feat-0018:happy resolves overlay containers and component hosts from the DOM', () => {
     const overlay = document.createElement('div');
     const host = document.createElement('ra-dialog') as any;
     host.__ngContext__ = 1;

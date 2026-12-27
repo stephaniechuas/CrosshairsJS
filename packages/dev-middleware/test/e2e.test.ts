@@ -34,7 +34,7 @@ beforeAll(async () => {
 afterAll(() => { cx.reset(); server.close(); });
 
 describe('dev middleware', () => {
-  it('writes schema-valid, key-sorted latest.json and incident files', () => {
+  it('feat-0015:happy writes schema-valid, key-sorted latest.json and incident files', () => {
     const latest = JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8'));
     const incident = JSON.parse(readFileSync(join(dir, 'incident-latest.json'), 'utf8'));
     expect(validateArtifact('latest', latest)).toEqual({ ok: true, errors: [] });
@@ -43,19 +43,19 @@ describe('dev middleware', () => {
     expect(existsSync(join(dir, 'incidents', `${incident.incidentId}.json`))).toBe(true);
     expect(incident.causalityStatus).toBe('confirmed');
   });
-  it('is deterministic: re-posting the same artifact produces identical bytes', async () => {
+  it('feat-0015:order is deterministic: re-posting the same artifact produces identical bytes', async () => {
     const before = readFileSync(join(dir, 'incident-latest.json'), 'utf8');
     await fetch(`${base}/incident`, { method: 'POST', body: before });
     expect(readFileSync(join(dir, 'incident-latest.json'), 'utf8')).toBe(before);
   });
-  it('rejects unknown properties (additionalProperties: false) and bad JSON', async () => {
+  it('feat-0015:input rejects unknown properties (additionalProperties: false) and bad JSON', async () => {
     const latest = JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8'));
     const r1 = await fetch(`${base}/flush`, { method: 'POST', body: JSON.stringify({ ...latest, transport: 'mf2' }) });
     expect(r1.status).toBe(422);
     const r2 = await fetch(`${base}/flush`, { method: 'POST', body: '{nope' });
     expect(r2.status).toBe(400);
   });
-  it('re-redacts on the server even if a client sends a raw secret', async () => {
+  it('feat-0015:fallback feat-0007:fallback re-redacts on the server even if a client sends a raw secret', async () => {
     const latest = JSON.parse(readFileSync(join(dir, 'latest.json'), 'utf8'));
     latest.trail[0] = { ...latest.trail[0], kind: 'storage', resource: 'storage::local::api_key', after: SECRET };
     const r = await fetch(`${base}/flush`, { method: 'POST', body: JSON.stringify(latest) });
@@ -65,7 +65,7 @@ describe('dev middleware', () => {
 });
 
 describe('dev middleware CORS for a sink behind an auth gateway', () => {
-  it('lets the listed headers and credentials through the preflight, and only for an allowed origin', async () => {
+  it('feat-0015:integration lets the listed headers and credentials through the preflight, and only for an allowed origin', async () => {
     const mw = crosshairsDevMiddleware({ dir: mkdtempSync(join(tmpdir(), 'cx-cors-')), allowOrigins: ['https://app.sit.example'], allowHeaders: ['Authorization', 'X-Tenant', 'bad header'], allowCredentials: true });
     const hdrs: Record<string, string> = {};
     const res: any = { statusCode: 0, setHeader: (k: string, v: string) => { hdrs[k] = v; }, end: () => undefined };
@@ -79,7 +79,7 @@ describe('dev middleware CORS for a sink behind an auth gateway', () => {
     expect(res2.statusCode).toBe(403);
     expect(other['access-control-allow-credentials']).toBeUndefined();
   });
-  it('refuses a post from Origin: null, which a sandboxed frame can send without a preflight', async () => {
+  it('feat-0015:input refuses a post from Origin: null, which a sandboxed frame can send without a preflight', async () => {
     const mw = crosshairsDevMiddleware({ dir: mkdtempSync(join(tmpdir(), 'cx-null-')) });
     const res: any = { statusCode: 0, setHeader: () => undefined, end: () => undefined };
     await mw({ url: '/__crosshairs/flush', method: 'POST', headers: { origin: 'null', host: 'localhost:4100' } } as any, res);
@@ -89,7 +89,7 @@ describe('dev middleware CORS for a sink behind an auth gateway', () => {
 
 describe('agent CLI', () => {
   const run = async (...args: string[]) => { let out = ''; let err = ''; const code = await cli([...args, '--dir', dir], { out: (s) => (out += s + '\n'), err: (s) => (err += s + '\n') }); return { code, out, err }; };
-  it('impact walks the seam graph with cards and coverage', async () => {
+  it('feat-0104:happy impact walks the seam graph with cards and coverage', async () => {
     const r = await run('impact', 'storage::local::shared:prefs', '--depth', '2');
     expect(r.code).toBe(0);
     expect(r.out).toContain('remote-react::src/Prefs.save.ts#Prefs.save');
@@ -99,13 +99,13 @@ describe('agent CLI', () => {
     expect(j.cliSchemaVersion).toBe(2);
     expect(j.envelope.sessionId).toMatch(/^s-[0-9a-f]+$/);
   });
-  it('incident explains the confirmed causal chain', async () => {
+  it('feat-0103:happy incident explains the confirmed causal chain', async () => {
     const r = await run('incident', 'latest');
     expect(r.out).toContain('causalityStatus=confirmed card=red enforceable=true');
     expect(r.out).toContain('CONFIRMED: remote-react (team-cart, build rr-1) cross-mfe-clobber on storage::local::shared:prefs');
     expect(r.out).toContain('victim remote-angular journey CheckoutComponent');
   });
-  it('explain names the writer and victim, and its JSON is schema-valid', async () => {
+  it('feat-0102:happy explain names the writer and victim, and its JSON is schema-valid', async () => {
     const r = await run('explain', 'latest');
     expect(r.code).toBe(0);
     expect(r.out).toContain('causalityStatus: confirmed');
@@ -115,14 +115,14 @@ describe('agent CLI', () => {
     expect(validateArtifact('explain', j)).toEqual({ ok: true, errors: [] });
     expect(validateArtifact('explain', JSON.parse((await run('explain', '--cards', '--json')).out))).toEqual({ ok: true, errors: [] });
   });
-  it('never prints raw secrets (ring buffer, ledger, latest.json, incident, CLI)', async () => {
+  it('feat-0007:happy never prints raw secrets (ring buffer, ledger, latest.json, incident, CLI)', async () => {
     const all = [readFileSync(join(dir, 'latest.json'), 'utf8'), readFileSync(join(dir, 'incident-latest.json'), 'utf8'),
       (await run('impact', 'storage', '--depth', '3')).out, (await run('incident')).out, (await run('incident', '--json')).out,
       (await run('explain')).out, (await run('explain', '--json')).out, (await run('explain', '--cards')).out, (await run('explain', '--cards', '--json')).out,
       JSON.stringify(cx.snapshot())].join('\n');
     for (const s of [SECRET, JWT, JWT.split('.')[1]]) expect(all).not.toContain(s);
   });
-  it('reset requires --yes and only removes artifacts', async () => {
+  it('feat-0404:input reset requires --yes and only removes artifacts', async () => {
     expect((await run('reset')).code).toBe(2);
     const r = await run('reset', '--yes');
     expect(r.out).toMatch(/Removed \d+ artifact/);

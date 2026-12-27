@@ -4,7 +4,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import Ajv2020Mod from 'ajv/dist/2020.js';
-import { redactArtifact, serializeArtifact, isSensitiveKey, migrateArtifact, withBoundary } from '@crosshairsjs/runtime';
+import { redactArtifact, serializeArtifact, isSensitiveKey, migrateArtifact, withBoundary, type Incident } from '@crosshairsjs/runtime';
+import { explainIncident, formatHeadline, type ExplainResult } from './explain.js';
 
 export interface MiddlewareOptions {
   /** Output directory (default: <cwd>/.crosshairs). */
@@ -32,6 +33,75 @@ export interface MiddlewareOptions {
   allowCredentials?: boolean;
   /** Keep at most this many per-instance session files; the oldest are pruned (default 500). */
   retain?: number;
+  /**
+   * Print the first lines of `crosshairs explain` when an incident arrives, after the response is sent.
+   * Default: on, except when NODE_ENV is "production". Pass false for a platform sink, or a function to send the
+   * text to your own logger (for example Rsbuild's). Repeats are collapsed: see `announcer`.
+   */
+  announce?: boolean | ((text: string, result: ExplainResult) => void);
+}
+
+/** Storm limits for the incident headline: same fingerprint within this window prints one short line, at most this many lines a minute. */
+export const ANNOUNCE_REPEAT_MS = 30_000;
+export const ANNOUNCE_PER_MINUTE = 5;
+
+/**
+ * Builds the incident headline printer the middleware uses. Never throws: if explaining fails it prints one fallback
+ * line, and if a custom `announce` function throws it falls back to the console. Reads only the scrubbed body.
+ */
+export function announcer(opt: MiddlewareOptions['announce'], log: (s: string) => void = (s) => console.log(s)) {
+  const on = opt === undefined ? process.env.NODE_ENV !== 'production' : opt !== false;
+  const seenIds: string[] = [];
+  const lastByFp = new Map<string, { t: number; count: number }>();
+  let windowStart = 0; let printed = 0; let held = 0;
+  // Every line, notices included, goes to the custom function when there is one, and to the console otherwise.
+  const emit = (text: string, r: ExplainResult | null) => {
+    if (typeof opt === 'function') { try { opt(text, r as ExplainResult); return; } catch { /* fall back to the console */ } }
+    log(text);
+  };
+  return function announce(raw: Incident): void {
+    if (!on) return;
+    // Page text can carry escape codes, newlines or bidi marks; clean every string before formatting so a crafted
+    // error can't rewrite the terminal or print a fake command line.
+    const inc = cleanText(raw) as Incident;
+    const id = typeof inc?.incidentId === 'string' ? inc.incidentId : 'unknown';
+    // The store names an unsafe id incidents/unknown.json, so point the command at latest instead of a file that doesn't exist.
+    const cmd = SAFE.test(id) ? id : 'latest';
+    if (seenIds.includes(id)) return; // a retried POST of the same incident
+    seenIds.push(id); if (seenIds.length > 200) seenIds.shift();
+    const now = Date.now();
+    if (now - windowStart >= 60_000) {
+      if (held) emit(`Crosshairs: ${held} more incident(s) arrived while quiet. List them: npx crosshairs incidents`, null);
+      windowStart = now; printed = 0; held = 0;
+    }
+    if (printed >= ANNOUNCE_PER_MINUTE) {
+      if (!held) emit('Crosshairs: incidents are arriving fast, so I am quiet for up to a minute. List them: npx crosshairs incidents', null);
+      held++; return;
+    }
+    printed++;
+    const fp = typeof inc?.fingerprint === 'string' && inc.fingerprint ? inc.fingerprint : null;
+    const prev = fp ? lastByFp.get(fp) : undefined;
+    // The window counts from the last full block, so a crash that keeps coming back gets a full block every 30 seconds.
+    if (fp && prev && now - prev.t < ANNOUNCE_REPEAT_MS) {
+      prev.count++;
+      return emit(`Crosshairs: the same crash again (×${prev.count}): npx crosshairs explain ${cmd}`, null);
+    }
+    if (fp) { lastByFp.delete(fp); lastByFp.set(fp, { t: now, count: 1 }); if (lastByFp.size > 200) lastByFp.delete(lastByFp.keys().next().value!); }
+    let r: ExplainResult | null = null; let text: string;
+    try { r = explainIncident(inc); text = `\nCrosshairs caught a crash\n${formatHeadline(r, cmd)}\n`; }
+    catch { text = `Crosshairs caught a crash (${cmd}) but could not summarise it. Run: npx crosshairs explain ${cmd}`; }
+    emit(text, r);
+  };
+}
+
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+function cleanText(v: unknown, depth = 0): unknown {
+  if (typeof v === 'string') return v.replace(UNSAFE_TEXT, '?');
+  if (!v || typeof v !== 'object' || depth > 12) return v;
+  if (Array.isArray(v)) return v.map((x) => cleanText(x, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) out[k] = cleanText(x, depth + 1);
+  return out;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -132,6 +202,7 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
     .filter((h) => /^[!#$%&'*+.^_`|~0-9a-z-]+$/.test(h) && h !== 'content-type')].join(', ');
   let chain: Promise<unknown> = Promise.resolve(); // serialize index updates
   const locked = <T>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn, fn); chain = p.catch(() => undefined); return p; };
+  const announce = announcer(opts.announce);
 
   async function updateIndex(mut: (ix: ArtifactIndex) => void) {
     const ix = await readIndex(dir);
@@ -225,6 +296,8 @@ export function crosshairsDevMiddleware(opts: MiddlewareOptions = {}) {
             x.incidents = x.incidents.filter((e) => e.incidentId !== id);
             x.incidents.push({ incidentId: id, sessionId: sid, journeyId: String(envl.journeyId ?? ''), file: rel, causalityStatus: clean.causalityStatus, fingerprint: clean.fingerprint });
           });
+          // After the response: the browser never waits on the terminal, and a failure here can't change the answer.
+          setImmediate(() => { try { announce(clean); } catch { /* announcer never throws; belt and braces */ } });
         }
         return send(200, { ok: true, files: files.map((f) => f.slice(dir.length + 1).split('\\').join('/')), ...(mig.from !== mig.to ? { migratedFrom: mig.from } : {}) });
       });

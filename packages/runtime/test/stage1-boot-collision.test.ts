@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { boot, getCrosshairs, HOST_KEY } from '../src/index.js';
 
 describe('Earlier BLOCK review P0: boot registration collision', () => {
-  it('P0 index.ts: a non-configurable host-owned __CROSSHAIRS__ makes boot return null, without throwing or leaving hooks', () => {
+  it('feat-0001:fallback P0 index.ts: a non-configurable host-owned __CROSSHAIRS__ makes boot return null, without throwing or leaving hooks', () => {
     const native = Storage.prototype.setItem;
     Object.defineProperty(window, '__CROSSHAIRS__', { value: Object.freeze({ owner: 'host' }), configurable: false, writable: false });
     let r: unknown = 'unset';
@@ -13,7 +13,7 @@ describe('Earlier BLOCK review P0: boot registration collision', () => {
     expect(Storage.prototype.setItem).toBe(native);
     expect((window as any)[HOST_KEY]).toBeUndefined();
   });
-  it('getCrosshairs ignores a host-owned object that is not a collector', () => {
+  it('feat-0001:input getCrosshairs ignores a host-owned object that is not a collector', () => {
     expect(getCrosshairs()).toBeNull();
   });
 });

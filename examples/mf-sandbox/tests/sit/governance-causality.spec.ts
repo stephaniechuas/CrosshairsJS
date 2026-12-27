@@ -6,7 +6,7 @@ test.use({ previews: true });
 test.afterEach(crosshairsAfterEach);
 
 test.describe('governance cards', () => {
-  test('zombie write: an uncancelled timer fires after unmount (page.clock.fastForward)', async ({ page }) => {
+  test('feat-0202:happy zombie write: an uncancelled timer fires after unmount (page.clock.fastForward)', async ({ page }) => {
     await page.clock.install();
     await gotoRoute(page, 'react');
     const mountedEpoch = (await snapshot(page)).mfes['remote-react'].activeEpoch;
@@ -21,7 +21,7 @@ test.describe('governance cards', () => {
     expect(z.attributionConfidence).toBe('recovered');
   });
 
-  test('cross-MFE clobber, CSS collision and selector bleed, cyclic CustomEvent chain', async ({ page }) => {
+  test('feat-0201:happy cross-MFE clobber, CSS collision and selector bleed, cyclic CustomEvent chain', async ({ page }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-save-prefs').click();
     await page.getByTestId('rr-ping').click();
@@ -38,7 +38,7 @@ test.describe('governance cards', () => {
     expect(violations(s, 'event-cycle').length).toBeGreaterThan(0);
   });
 
-  test('Red card: secrets written into shared Web Storage and window are carded without their values', async ({ page }) => {
+  test('feat-0201:happy feat-0007:happy Red card: secrets written into shared Web Storage and window are carded without their values', async ({ page }) => {
     await gotoRoute(page, 'react');
     await page.getByTestId('rr-login').click();
     const s = await snapshot(page);
@@ -50,7 +50,7 @@ test.describe('governance cards', () => {
 });
 
 test.describe('P0-3 causal vs correlated discrimination', () => {
-  test('confirmed: victim consumes the clobbered value and throws (pageerror escalates to a Red record)', async ({ page, pageErrors }) => {
+  test('feat-0101:happy confirmed: victim consumes the clobbered value and throws (pageerror escalates to a Red record)', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-save-prefs').click(); // Yellow: remote-react clobbers remote-angular's currency object
     await page.getByTestId('ra-pay').click();          // remote-angular reads it in a timer outside the zone and throws
@@ -69,7 +69,7 @@ test.describe('P0-3 causal vs correlated discrimination', () => {
     expect(s.cards.red).toBeGreaterThanOrEqual(1);
   });
 
-  test('confirmed through Angular ErrorHandler too (in-zone failure, no pageerror)', async ({ page, pageErrors }) => {
+  test('feat-0101:integration feat-0018:integration confirmed through Angular ErrorHandler too (in-zone failure, no pageerror)', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-save-prefs').click();
     await page.getByTestId('ra-pay-zone').click();
@@ -78,7 +78,7 @@ test.describe('P0-3 causal vs correlated discrimination', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('correlated: an unrelated error after a Yellow mutation is never promoted to confirmed', async ({ page, pageErrors }) => {
+  test('feat-0101:fallback correlated: an unrelated error after a Yellow mutation is never promoted to confirmed', async ({ page, pageErrors }) => {
     await gotoRoute(page, 'both');
     await page.getByTestId('rr-save-prefs').click();        // Yellow exists
     await page.getByTestId('host-unrelated-crash').click(); // host throws without reading shared:prefs

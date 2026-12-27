@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { createBridgeClient } from '../src/bridge-client.js';
 
 describe('crosshairs:v1 bridge client (child frame side)', () => {
-  it('redacts through the token-aware matcher before postMessage and numbers envelopes monotonically', () => {
+  it('feat-0019:happy feat-0007:happy redacts through the token-aware matcher before postMessage and numbers envelopes monotonically', () => {
     const sent: any[] = [];
     const target = { postMessage: (m: unknown, origin: string) => sent.push({ m, origin }) } as unknown as Window;
     const c = createBridgeClient({ mfe: 'frame-widget', targetOrigin: 'http://localhost:4100', target });
