@@ -90,7 +90,7 @@ describe('feat-0025 the MFE owner view splits findings by who has to act', () =>
   it('feat-0025:fallback with no manifest for the MFE, drift is stated as unknown and the rest still shows', async () => {
     const r = await main(['check', '--mfe', 'remote-react', '--json', '--dir', dir, '--manifests', join(mdir, 'none')], { out: (s) => {
       const j = JSON.parse(s); cli(j);
-      expect(j.drift).toEqual({ manifest: 'missing', undeclaredReads: [], undeclaredWrites: [], unusedApprovals: [] });
+      expect(j.drift).toEqual({ manifest: 'missing', undeclaredReads: [], undeclaredWrites: [], unusedApprovals: [], unusedGlobals: [] });
       expect(j.yours).toHaveLength(3);
       expect(j.repository).toMatchObject({ url: 'https://github.com/acme/storefront.git' }); // what the runtime registered, as on the fleet dashboard
     }, err: () => undefined });

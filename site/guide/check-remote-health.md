@@ -103,6 +103,14 @@ To request a global, list it in `globals.reads`, `globals.writes`, or `globals.r
 
 The approval state is not part of the fingerprint. A finding keeps its fingerprint and its ticket when the host approves the access.
 
+When your remote stops using a global, archive it so a revert can bring the approval back:
+
+```sh
+npx crosshairs permissions archive __THEME__ --mfe remote-wishlist
+```
+
+`doctor` reminds you when a global is gone from your manifest but not archived, and `manifest --check` lists declared globals that no session touched. Within 90 days, `permissions restore` puts the global back with its grant. The [CLI reference](/reference/cli#archive-a-global-the-mfe-no-longer-needs) explains the retention window.
+
 ## Check for remounts and duplicate copies
 
 Two conditions make findings harder to trust. Each artifact flags them in `seam`:

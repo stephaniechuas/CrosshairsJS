@@ -38,13 +38,26 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | Command | Output |
 |---|---|
 | `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. With `--host`, the manifest has `role: "host"`. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
-| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. An info line lists requests that the build rejects for want of a reason. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. |
+| `doctor [--mfe M] [--dist dir] [--base ref] [--host-policy file]` | Checks the manifest, the stamps in the build output, and the plugin version. An info line lists requests that the build rejects for want of a reason. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. For [archived globals](#archive-a-global-the-mfe-no-longer-needs), it fails on an invalid `globals.archived` entry or one past the retention window, and warns from 15 days before the window ends. It warns about each window global that the manifest on `--base` declares and this manifest neither declares nor archives, with the `permissions archive` command. With `--host-policy`, an info line lists the host's grants for globals that the manifest doesn't declare. |
 | `check --mfe M [--ignore file] [--no-ignore] [--strict]` | What `M` has to fix (its own findings and manifest drift), cross-team red and amber, findings that need triage, approvals and health. Exit 4 only for `M`'s own yellow or red findings or drift. Reads `./crosshairs.ignore.json` unless `--ignore` names another file. |
 | `dashboard --mfe M [--out file.html] [--ignore file]` | The same as a static page, `dashboard-M.html`, with check boxes and **Ignore selected**, which copies an `ignore add` command. |
 | `ignore add <fp>... [--mfe M] [--reason text] [--expires YYYY-MM-DD] [--ignore file]` | Adds or renews entries in the ignore file (scope `M`, or `fleet` without `--mfe`). Each fingerprint must be an item the artifacts show. A red item needs `--reason`. |
 | `ignore list [--mfe M] [--ignore file]` | Each entry, and whether it is `active`, `expired`, `escalated` or `not-seen`. |
-| `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. A request with an empty reason counts as rejected, as it is in the build, and is listed with the reason `no justification`. |
-| `manifest --check --write --mfe M` | Opt-in. Adds `M`'s undeclared reads and writes to `M`'s manifest, each with an empty reason, and prints the diff. Window globals go to `globals.requestedPermissions`. A write that another MFE declares, or that has a red or clobber finding from `M`, is listed and not written. The build rejects each new request until the team writes its reason. |
+| `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. A request with an empty reason counts as rejected, as it is in the build, and is listed with the reason `no justification`. Declared window globals that no session touched are listed as `unusedGlobals`, with the `permissions archive` command. They never fail the check. |
+| `manifest --check --write --mfe M` | Opt-in. Adds `M`'s undeclared reads and writes to `M`'s manifest, each with an empty reason, and prints the diff. Window globals go to `globals.requestedPermissions`. A write that another MFE declares, or that has a red or clobber finding from `M`, is listed and not written. The build rejects each new request until the team writes its reason. A global in `globals.archived` within the retention window is put back instead of requested again. `--host-policy file` sets the window. |
+| `permissions archive <key> --mfe M [--base ref]` | Moves the window global `key` from `M`'s `globals.reads`, `globals.writes` or `globals.requestedPermissions` to `globals.archived`, with today's UTC date. If the team already deleted it, the entry comes from the manifest on `--base`. |
+| `permissions restore <key> --mfe M [--host-policy file]` | Puts the newest archived entry for `key` back in the list it came from, at the end. It's refused after the retention window. |
+| `permissions prune --mfe M [--host-policy file]` | Deletes the archived entries that are past the retention window. |
+
+## Archive a global the MFE no longer needs
+
+The host approves a window global for a remote in a grant. The remote's manifest decides whether the grant still counts: the runtime counts a grant only while the manifest declares the global. When the remote stops using a global, archive it instead of deleting the line:
+
+```sh
+npx crosshairs permissions archive __CART_TOTAL__ --mfe cart
+```
+
+The entry moves to `globals.archived` with the date and the grant's commit reference. If a revert brings the global back within 90 days, `permissions restore` or `manifest --check --write` puts the entry back, and the host's grant counts again. After 90 days `doctor` fails until you run `permissions prune`, and the remote has to request the global again. The host sets another window with `archiveRetentionDays` in its policy. The runtime never reads a clock for this. `doctor` checks the dates in the remote's CI.
 
 ## Hosted SIT and UAT
 
@@ -60,6 +73,8 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 | `--dir <path>` | The store folder. The default is `./.crosshairs`. |
 | `--json` | JSON output, `cliSchemaVersion 2`. `explain --json` follows `schemas/explain.schema.json`. Every other command follows `schemas/cli.schema.json`. |
 | `--manifests <dir>` | Where to look for `crosshairs.manifest.json` files. The default is the current folder. |
+| `--base <ref>` | `doctor` and `permissions archive`. The git branch or commit to compare the manifest with. The default is `origin/$GITHUB_BASE_REF` on GitHub Actions, else `origin/HEAD`. Outside a git work tree there is nothing to compare. |
+| `--host-policy <file>` | `doctor`, `permissions` and `manifest --write`. The host's policy as JSON, the object the host passes to `boot({ hostPolicy })`. Its `archiveRetentionDays` sets the retention window. |
 | `--strict` | Exit with `5` when the evidence is degraded. |
 | `--no-also-affected` | `explain` only. Leaves out readers that haven't failed yet. |
 | `--no-ownership` | `impact` only. Leaves out the edges from a micro-frontend to everything it owns. |

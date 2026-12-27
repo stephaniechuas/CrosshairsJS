@@ -1,9 +1,10 @@
-import { readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
+import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest, type HostPolicy } from '@crosshairsjs/runtime';
 import { explainIncident, explainCards, formatExplain, formatCards, findManifests, findManifestFiles } from './explain.js';
 import { manifestWrite, fmtManifestWrite, ManifestWriteError } from './manifest-write.js';
+import { permissions, fmtPermissions, PermissionsError, retentionDays } from './permissions.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
 import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck, scenario } from './fleet.js';
 import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtScenario, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
@@ -20,6 +21,7 @@ export { init, doctor } from './onboarding.js';
 export { dashboardData, renderDashboard, renderMfeDashboard } from './dashboard.js';
 export { mfeView, knownMfes, loadIgnore, ignoreAdd, ignoreList, type MfeViewResult, type MfeItem } from './mfe.js';
 export { requestArtifacts, parseHeaders } from './request.js';
+export { permissions, declaredGlobals, archivedGlobals, droppedGlobals, dormantGrants, retention, type PermissionsResult } from './permissions.js';
 
 /** Exit codes: the contract agents and CI rely on. */
 export const EXIT = { ok: 0, notFound: 1, usage: 2, unknownCausality: 3, checkFailed: 4, degraded: 5 } as const;
@@ -168,10 +170,20 @@ MFE teams
   manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not, or if a request has no reason)
   manifest --check --write --mfe M
                                   Opt-in: add M's undeclared reads/writes to its manifest with an empty reason each,
-                                  and print the diff; exit 4 until the team writes every reason
+                                  and print the diff; exit 4 until the team writes every reason.
+                                  An archived global is restored instead of requested again
+                                  (--host-policy file sets the retention window)
+  permissions archive <key> --mfe M [--base ref]
+                                  Move a window global M no longer needs into globals.archived, dated
+  permissions restore <key> --mfe M [--host-policy file]
+                                  Put an archived global back exactly, within the retention window (90 days)
+  permissions prune --mfe M [--host-policy file]
+                                  Delete archived globals past the retention window
   init --mfe M --team T [--repository URL] [--host] [--force]
                                   Scaffold crosshairs.manifest.json and print the build plugin setup
-  doctor [--mfe M] [--dist dir]   Verify manifest, stamps in the build output and plugin version (exit 4 on failure)
+  doctor [--mfe M] [--dist dir] [--base ref] [--host-policy file]
+                                  Verify manifest, stamps in the build output and plugin version (exit 4 on failure),
+                                  archived globals, globals dropped since the base branch, dormant host grants
 Workflow helpers
   request --from <sink URL> [--header "Name: value"]...
                                   Copy the artifacts a sink serves into --dir for offline queries.
@@ -188,7 +200,7 @@ Exit codes: 0 ok · 1 no artifact · 2 usage or confirmation needed · 3 causali
 /** File name for an MFE's page: its id with unsafe characters replaced, plus a short hash when anything was replaced. */
 const pageName = (m: string) => { const safe = m.replace(/[^A-Za-z0-9._-]/g, '_'); return safe === m ? m : `${safe}-${createHash('sha1').update(m).digest('hex').slice(0, 6)}`; };
 
-const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires'];
+const VALUE_FLAGS = ['since-epoch', 'route-epoch', 'fingerprint', 'limit', 'depth', 'dir', 'manifests', 'writer', 'victim', 'team', 'rule', 'status', 'journey', 'session', 'out', 'mfe', 'dist', 'from', 'header', 'n', 'scenario', 'run', 'repository', 'ignore', 'reason', 'expires', 'base', 'host-policy'];
 
 export async function main(argv: string[], io: { out: (s: string) => void; err: (s: string) => void } = { out: (s) => process.stdout.write(s + '\n'), err: (s) => process.stderr.write(s + '\n') }): Promise<number> {
   const flags = new Map<string, string | true>();
@@ -225,6 +237,13 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
     const l = await loadArtifact<Incident>(incidentFile(a), 'incident');
     if (!l) throw Object.assign(new Error('incident artifact is not valid'), { code: 'EINVALID' });
     return l.value;
+  };
+  // --host-policy: the host's policy JSON (the object it passes to boot({ hostPolicy })), for retention and dormant grants.
+  const hostPolicyFile = async (): Promise<HostPolicy | null | number> => {
+    const f = str('host-policy');
+    if (!f) return null;
+    try { const p = JSON.parse(await readFile(resolve(f), 'utf8')); if (p && typeof p === 'object' && !Array.isArray(p)) return p as HostPolicy; io.err(`${f} is not a host policy object.`); return EXIT.usage; }
+    catch (e: any) { io.err(e?.code === 'ENOENT' ? `No host policy file at ${f}.` : `${f} is not valid JSON.`); return e?.code === 'ENOENT' ? EXIT.notFound : EXIT.usage; }
   };
   const strictExit = (degraded: boolean) => (flags.has('strict') && degraded ? EXIT.degraded : EXIT.ok);
   // check --mfe and dashboard --mfe: the MFE view, or an exit code when it can't be built.
@@ -439,7 +458,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         if (!store.sessions.length) { io.err(`No artifacts in ${dir} to check against.`); return EXIT.notFound; }
         if (flags.has('write')) {
           try {
-            const w = await manifestWrite(store, await findManifestFiles(resolve(str('manifests') ?? '.')), str('mfe')!);
+            const hp = await hostPolicyFile();
+            if (typeof hp === 'number') return hp;
+            const w = await manifestWrite(store, await findManifestFiles(resolve(str('manifests') ?? '.')), str('mfe')!, process.cwd(), { days: retentionDays(hp) });
             print(w, fmtManifestWrite(w));
             return w.ok ? EXIT.ok : EXIT.checkFailed;
           } catch (e) {
@@ -452,6 +473,20 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         print(r, fmtManifestCheck(r));
         return r.ok && r.manifests.length ? EXIT.ok : EXIT.checkFailed;
       }
+      case 'permissions': {
+        const sub = arg;
+        if (!['archive', 'restore', 'prune'].includes(sub ?? '') || !str('mfe') || (sub !== 'prune' && !arg2)) { io.err('usage: crosshairs permissions archive|restore <key> --mfe M [--manifests dir] [--base ref] [--host-policy file] | permissions prune --mfe M'); return EXIT.usage; }
+        const hp = await hostPolicyFile();
+        if (typeof hp === 'number') return hp;
+        try {
+          const r = await permissions(sub as 'archive', { files: await findManifestFiles(resolve(str('manifests') ?? '.')), mfe: str('mfe')!, key: arg2, base: str('base'), days: retentionDays(hp) });
+          print(r, fmtPermissions(r));
+          return EXIT.ok;
+        } catch (e) {
+          if (e instanceof PermissionsError) { io.err(e.message); return e.code === 'usage' ? EXIT.usage : EXIT.notFound; }
+          throw e;
+        }
+      }
       case 'init': {
         if (!str('mfe') || !str('team')) { io.err('usage: crosshairs init --mfe <id> --team <ownerTeam> [--repository URL] [--host] [--force] [--manifests dir]'); return EXIT.usage; }
         if (!/^[A-Za-z0-9@/._-]{1,80}$/.test(str('mfe')!)) { io.err('--mfe must be letters, digits, @ / . _ -'); return EXIT.usage; }
@@ -461,7 +496,9 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
       }
       case 'doctor': {
         const store = await loadStore(dir).catch(() => null);
-        const r = await doctor({ manifestsDir: resolve(str('manifests') ?? '.'), mfe: str('mfe'), dist: str('dist') ? resolve(str('dist')!) : undefined, store, runtimeVersion: RUNTIME_VERSION });
+        const hp = await hostPolicyFile();
+        if (typeof hp === 'number') return hp;
+        const r = await doctor({ manifestsDir: resolve(str('manifests') ?? '.'), mfe: str('mfe'), dist: str('dist') ? resolve(str('dist')!) : undefined, store, runtimeVersion: RUNTIME_VERSION, base: str('base'), hostPolicy: hp });
         print(r, fmtDoctor(r));
         return r.ok ? EXIT.ok : EXIT.checkFailed;
       }

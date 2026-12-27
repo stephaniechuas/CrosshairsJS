@@ -1,8 +1,9 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { manifestRequests, matchResource, validateManifest, CLI_SCHEMA_VERSION, type CrosshairsManifest } from '@crosshairsjs/runtime';
 import { manifestCheck, report, rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
+import { ageDays, archivedGlobals, putBack, saveManifest, DEFAULT_RETENTION_DAYS } from './permissions.js';
 
 /**
  * `manifest --check --write --mfe M` (opt-in): adds the reads and writes that M's own code did and its manifest
@@ -17,6 +18,8 @@ export interface ManifestWriteResult {
   skipped: Array<{ resource: string; access: 'read' | 'write'; reason: string }>;
   /** Requests in the manifest with an empty reason: the build rejects them, with the reason "no justification", until the team writes one. */
   rejected: string[];
+  /** Archived globals put back as they were (within the retention window), in place of a new request. */
+  restored: Array<{ resource: string; access: 'read' | 'write' | 'readwrite'; archivedAt: string }>;
   /** Keys whose reason --write emptied, because the key now also covers a new access (a read that became a write). */
   cleared: string[];
   /** Sessions whose trail dropped older events: what was observed is a lower bound. */
@@ -28,7 +31,7 @@ export class ManifestWriteError extends Error { constructor(msg: string, readonl
 
 const MAX_APPROVED = 500; const MAX_PERMS = 100; const MAX_PATTERN = 300; const MAX_GLOBAL_KEY = 80;
 
-export async function manifestWrite(store: Store, files: Array<{ file: string; raw: CrosshairsManifest }>, mfe: string, cwd = process.cwd()): Promise<ManifestWriteResult> {
+export async function manifestWrite(store: Store, files: Array<{ file: string; raw: CrosshairsManifest }>, mfe: string, cwd = process.cwd(), opts: { now?: Date; days?: number } = {}): Promise<ManifestWriteResult> {
   const own = files.filter((f) => f.raw.mfe === mfe);
   if (!own.length) throw new ManifestWriteError(`No crosshairs.manifest.json for ${mfe} under these manifests. Run crosshairs init, or pass --manifests <the MFE's folder>.`, 'notFound');
   if (own.length > 1) throw new ManifestWriteError(`${own.length} manifests for ${mfe}: ${own.map((f) => relative(cwd, f.file)).join(', ')}. Pass --manifests <the MFE's own folder> so only one is written.`, 'usage');
@@ -87,30 +90,39 @@ export async function manifestWrite(store: Store, files: Array<{ file: string; r
     if (typeof old === 'string' && old.trim()) cleared.push(r);
     reasons()[r] = '';
   }
-  // Window globals: a request in globals.requestedPermissions, never an approval.
+  // Window globals: a request in globals.requestedPermissions, never an approval. A global the team archived within
+  // the retention window is put back as it was instead (its approval comes back with it); past the window it's a new request.
   const globals = [...new Set([...writes, ...reads].filter((r) => r.startsWith('win::')))].sort();
+  const restored: ManifestWriteResult['restored'] = [];
+  const now = opts.now ?? new Date();
+  const fresh = archivedGlobals(doc).entries.filter((a) => ageDays(a, now) <= (opts.days ?? DEFAULT_RETENTION_DAYS));
   for (const r of globals) {
     const access = writes.includes(r) ? (reads.includes(r) ? 'readwrite' : 'write') : 'read';
+    // The newest entry per list, as permissions restore does.
+    const back = [...new Map(fresh.filter((a) => a.key === r.slice(5)).sort((a, b) => a.archivedAt.localeCompare(b.archivedAt)).map((a) => [a.from, a])).values()];
+    if (back.length) {
+      for (const a of back) { putBack(doc, a); restored.push({ resource: r, access: a.access, archivedAt: a.archivedAt }); }
+      doc.globals.archived = doc.globals.archived.filter((x: any) => !(x && x.key === r.slice(5)));
+      if (!doc.globals.archived.length) delete doc.globals.archived;
+      if ((!writes.includes(r) || manifestRequests(doc as CrosshairsManifest, r, 'write')) && (!reads.includes(r) || manifestRequests(doc as CrosshairsManifest, r, 'read'))) continue;
+    }
     doc.globals ??= {}; doc.globals.requestedPermissions ??= [];
     if (doc.globals.requestedPermissions.length >= MAX_PERMS) { skipped.push({ resource: r, access: writes.includes(r) ? 'write' : 'read', reason: `globals.requestedPermissions is full (${MAX_PERMS} entries)` }); continue; }
     doc.globals.requestedPermissions.push({ key: r.slice(5), access, reason: '' });
     added.push({ resource: r, entry: 'globals.requestedPermissions', access });
   }
 
-  if (added.length) {
-    const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-    const eol = text.includes('\r\n') ? '\r\n' : '\n';
-    await writeFile(file, (JSON.stringify(doc, null, indent) + (text.endsWith('\n') ? '\n' : '')).replace(/\n/g, eol));
-  }
+  if (added.length || restored.length) await saveManifest(file, text, doc);
   const { rejected } = rejectUnjustified(doc);
   const truncatedSessions = store.sessions.filter((l) => !!(l.snap as any).trailTruncated).length;
   skipped.sort((a, b) => a.resource.localeCompare(b.resource) || a.access.localeCompare(b.access));
-  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, rejected, cleared, truncatedSessions, ok: !skipped.length };
+  return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'manifest-write', mfe, file: relative(cwd, file) || file, added, skipped, rejected, restored, cleared, truncatedSessions, ok: !skipped.length };
 }
 
 export function fmtManifestWrite(r: ManifestWriteResult): string {
   const L = [`Manifest write · ${r.mfe} · ${r.file}`];
-  if (!r.added.length) L.push('No changes: every access that can be written is already in the manifest.');
+  if (r.restored?.length) L.push('', ...r.restored.map((x) => `~ restored from globals.archived: ${x.resource.slice(5)} (${x.access}, archived ${x.archivedAt})`));
+  if (!r.added.length && !r.restored?.length) L.push('No changes: every access that can be written is already in the manifest.');
   else {
     L.push('', ...r.added.map((a) => (a.entry === 'globals.requestedPermissions' ? `+ ${a.entry}: ${a.resource.slice(5)} (${a.access}), reason ""` : `+ ${a.entry}: ${a.resource}, approved.reasons ""`)));
   }

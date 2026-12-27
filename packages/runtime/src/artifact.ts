@@ -72,6 +72,7 @@ export function ruleContract(rule: string, resource: string): RuleMap | null {
     case 'zombie-write': return { incidentClass: 'unbounded-retention', ruleId: 'lifecycle.write-after-unmount', manifestPath: 'lifecycle.teardownGraceMs' };
     case 'undeclared-write': return { incidentClass: 'shared-global-pollution', ruleId: `${surface}.writes.undeclared`, manifestPath: kind === 'win' ? 'globals.writes' : 'approved.write' };
     case 'undeclared-read': return { incidentClass: 'shared-global-pollution', ruleId: `${surface}.reads.undeclared`, manifestPath: kind === 'win' ? 'globals.reads' : 'approved.read' };
+    case 'dormant-grant': return { incidentClass: 'shared-global-pollution', ruleId: 'globals.grant.undeclared', manifestPath: 'globals.requestedPermissions' };
     case 'global-delete': return { incidentClass: 'shared-global-pollution', ruleId: 'globals.deletes.undeclared', manifestPath: 'globals.writes' };
     case 'cross-mfe-clobber': return { incidentClass: 'shared-global-pollution', ruleId: `${surface}.clobber.cross-mfe`, manifestPath: 'multiWriter' };
     case 'secret-write': return { incidentClass: 'shared-global-pollution', ruleId: 'redaction.secret-in-shared-state', manifestPath: 'approved.write' };
@@ -170,6 +171,7 @@ function summary(v: Violation, target: string, owner: string): string {
   switch (v.rule) {
     case 'undeclared-write': return `Undeclared write to ${target} by ${owner}.`;
     case 'undeclared-read': return `Undeclared read of ${target} by ${owner}.`;
+    case 'dormant-grant': return `${owner} used its host grant for ${target}, which its manifest no longer declares.`;
     case 'global-delete': return `Undeclared delete of ${target}.`;
     case 'cross-mfe-clobber': return `${owner} overwrote ${target}${v.subKey ? ` (${v.subKey})` : ''}, last written by ${v.previousWriter ?? 'another MFE'}.`;
     case 'causal-chain': return `${owner}'s write to ${target} preceded a crash in ${v.mfe ?? 'another MFE'} (${v.causalityStatus ?? 'unknown'}).`;
@@ -284,6 +286,13 @@ export interface HostPolicy {
   /** Host default allowlist (resource patterns any MFE may read and write), e.g. vendor or legacy globals. */
   allow?: string[];
   grants?: HostGrant[];
+  /**
+   * A grant for a window global counts only while the MFE's manifest declares the global. Off (the default) is
+   * shadow mode: the access is still allowed and the runtime records a dormant-grant Info finding.
+   */
+  requireDeclaration?: boolean;
+  /** Days an archived global can be restored before the MFE's CI asks for a new request (CLI only; default 90). */
+  archiveRetentionDays?: number;
 }
 
 /** Effective host policy with monotonic precedence: a denial or revocation beats any approval, whatever the order. */
@@ -291,8 +300,10 @@ export class HostPolicyRegistry {
   version: string | null = null;
   private allow: string[] = [];
   private grants: HostGrant[] = [];
+  requireDeclaration = false;
   set(p: HostPolicy | undefined | null): void {
     if (!p || typeof p !== 'object') return;
+    this.requireDeclaration = p.requireDeclaration === true;
     this.version = typeof p.policyVersion === 'string' ? p.policyVersion.slice(0, 60) : null;
     this.allow = (Array.isArray(p.allow) ? p.allow : []).filter((x) => typeof x === 'string').slice(0, 500);
     this.grants = (Array.isArray(p.grants) ? p.grants : []).filter((g) => g && typeof g.mfe === 'string' && typeof g.resource === 'string'

@@ -59,6 +59,9 @@
     },
     {
       "$ref": "#/$defs/ignoreList"
+    },
+    {
+      "$ref": "#/$defs/permissions"
     }
   ],
   "$defs": {
@@ -1481,6 +1484,13 @@
                   "type": "string"
                 },
                 "description": "Requests rejected with the reason \"no justification\": manifest --write added them and they still have an empty reason."
+              },
+              "unusedGlobals": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Window globals the manifest declares that no session touched. A hint, never a failure: archive one if the MFE no longer needs it."
               }
             },
             "required": [
@@ -1490,6 +1500,7 @@
               "undeclaredReads",
               "undeclaredWrites",
               "unusedApprovals",
+              "unusedGlobals",
               "rejected",
               "ok"
             ]
@@ -2143,13 +2154,20 @@
               "items": {
                 "type": "string"
               }
+            },
+            "unusedGlobals": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
             "manifest",
             "undeclaredReads",
             "undeclaredWrites",
-            "unusedApprovals"
+            "unusedApprovals",
+            "unusedGlobals"
           ]
         },
         "approvals": {
@@ -2553,6 +2571,34 @@
           "items": {
             "type": "string"
           }
+        },
+        "restored": {
+          "type": "array",
+          "description": "Archived globals put back as they were (within the retention window) in place of a new request.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "readwrite"
+                ]
+              },
+              "archivedAt": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "resource",
+              "access",
+              "archivedAt"
+            ]
+          }
         }
       },
       "required": [
@@ -2562,10 +2608,90 @@
         "file",
         "added",
         "skipped",
+        "restored",
         "rejected",
         "cleared",
         "truncatedSessions",
         "ok"
+      ]
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "permissions archive, restore or prune: the archived globals that changed.",
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "permissions"
+        },
+        "action": {
+          "enum": [
+            "archive",
+            "restore",
+            "prune"
+          ]
+        },
+        "mfe": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "changed": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "readwrite"
+                ]
+              },
+              "from": {
+                "enum": [
+                  "reads",
+                  "writes",
+                  "requestedPermissions"
+                ]
+              },
+              "archivedAt": {
+                "type": "string"
+              },
+              "grantRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "access",
+              "from",
+              "archivedAt",
+              "grantRef"
+            ]
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "action",
+        "mfe",
+        "file",
+        "changed"
       ]
     }
   }

@@ -1,7 +1,8 @@
 import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises';
 import { join, resolve, dirname, relative, sep } from 'node:path';
-import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type ManifestRepository } from '@crosshairsjs/runtime';
-import { findManifests } from './explain.js';
+import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type HostPolicy, type ManifestRepository } from '@crosshairsjs/runtime';
+import { findManifestFiles } from './explain.js';
+import { baseManifest, dormantGrants, droppedGlobals, retention, retentionDays, shq } from './permissions.js';
 import { rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
 
@@ -108,15 +109,17 @@ async function jsFiles(dir: string, depth = 4): Promise<string[]> {
  * version wrote them), manifest emitted next to the bundle, and, when artifacts exist, that the runtime saw
  * the MFE stamped. Required checks fail the command (exit 4).
  */
-export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: string; store?: Store | null; runtimeVersion: string }): Promise<DoctorResult> {
+export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: string; store?: Store | null; runtimeVersion: string; base?: string; hostPolicy?: HostPolicy | null; now?: Date }): Promise<DoctorResult> {
   const checks: DoctorCheck[] = [];
   const add = (check: string, ok: boolean, detail: string, required = true) => checks.push({ check, ok, required, detail });
   let manifest: CrosshairsManifest | null = null;
   let raw: unknown = null;
-  try { raw = JSON.parse(await readFile(join(o.manifestsDir, 'crosshairs.manifest.json'), 'utf8')); } catch { /* look deeper */ }
+  let file: string | null = join(o.manifestsDir, 'crosshairs.manifest.json');
+  try { raw = JSON.parse(await readFile(file, 'utf8')); } catch { file = null; /* look deeper */ }
   if (!raw) {
-    const found = await findManifests(o.manifestsDir, 3);
-    raw = (o.mfe ? found.find((m) => m.mfe === o.mfe) : found[0]) ?? null;
+    const found = await findManifestFiles(o.manifestsDir, 3);
+    const hit = (o.mfe ? found.find((m) => m.raw.mfe === o.mfe) : found[0]) ?? null;
+    raw = hit?.raw ?? null; file = hit?.file ?? null;
   }
   const errors: string[] = [];
   if (raw) manifest = validateManifest(raw, (e) => errors.push(e));
@@ -130,6 +133,7 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
   // Requests that manifest --write added carry an empty reason until the team writes one: the build rejects them.
   const rejected = raw ? rejectUnjustified(raw as Record<string, unknown>).rejected : [];
   if (manifest && rejected.length) checks.push({ check: 'requests rejected', ok: true, required: false, info: true, detail: `the build rejects ${rejected.join(', ')}, reason: no justification. Write why the MFE needs each one in crosshairs.manifest.json (approved.reasons, or the reason of its globals.requestedPermissions entry) to request it` });
+  if (manifest) await globalsLifecycle(checks, raw, manifest, file, o);
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
     const files = await jsFiles(o.dist);
@@ -160,6 +164,30 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
     add('runtime saw stamps', !!reg || row?.stamp === 'stamped', reg ? `attribution registry: ${reg.status}, plugin ${reg.pluginVersion ?? 'unknown'}, ${reg.modules} module(s)` : row ? `compliance: ${row.stamp}` : `${mfe} not in latest.json (load it in the host, then flush)`, false);
   }
   return { cliSchemaVersion: CLI_SCHEMA_VERSION, kind: 'doctor', mfe, checks, ok: checks.every((c) => c.ok || !c.required) };
+}
+
+/** Idea 6a: archived globals (valid, within the retention window), globals dropped since the base branch, dormant host grants. */
+async function globalsLifecycle(checks: DoctorCheck[], raw: unknown, m: CrosshairsManifest, file: string | null, o: { base?: string; hostPolicy?: HostPolicy | null; now?: Date }): Promise<void> {
+  const add = (check: string, ok: boolean, detail: string, required = true, info = false) => checks.push({ check, ok, required, detail, ...(info ? { info } : {}) });
+  const days = retentionDays(o.hostPolicy);
+  const set = o.hostPolicy?.archiveRetentionDays;
+  if (set !== undefined && set !== days) add('host retention window', true, `archiveRetentionDays ${JSON.stringify(set)} in the host policy is not a whole number of days from 1 to 3650, so the default of ${days} days applies`, false, true);
+  const r = retention(raw, o.now ?? new Date(), days);
+  if (r.errors.length) add('archived globals valid', false, `${r.errors.join('; ')}: fix globals.archived in crosshairs.manifest.json`);
+  if (r.expired.length) add('archived globals within retention', false, `archived more than ${days} days ago: ${r.expired.map((a) => `${a.key} (${a.archivedAt})`).join(', ')}. Their approvals can't be restored any more: run npx crosshairs permissions prune --mfe ${m.mfe}, and request a global again if the MFE still needs it`);
+  if (r.expiring.length) add('archived globals within retention', false, `restore window ends soon: ${r.expiring.map((a) => `${a.key} (until ${a.until})`).join(', ')}. Restore with npx crosshairs permissions restore <key> --mfe ${m.mfe} if the MFE still needs it; otherwise nothing to do`, false);
+  if (file && m.role !== 'host') {
+    const b = await baseManifest(file, o.base);
+    if (b && 'note' in b) add('globals dropped since base', true, `skipped: ${b.note}`, false, true);
+    else if (b) {
+      const gone = droppedGlobals(raw, b.raw);
+      if (gone.length) add('globals dropped since base', false, `${gone.map((g) => `${g.key} (${g.access})`).join(', ')} ${gone.length === 1 ? 'is' : 'are'} declared on ${b.ref} but not here. Archive ${gone.length === 1 ? 'it' : 'each'} so a revert can restore the approval: ${[...new Set(gone.map((g) => g.key))].map((k) => `npx crosshairs permissions archive ${shq(k)} --mfe ${m.mfe}`).join('; ')}`, false);
+    }
+  }
+  if (o.hostPolicy) {
+    const d = dormantGrants(o.hostPolicy, raw, m.mfe);
+    if (d.length) add('dormant host grants', true, `the host policy grants ${d.map((g) => `${g.key} (${g.access}${g.repoRef ? `, ${g.repoRef}` : ''})`).join(', ')}, which ${m.mfe}'s manifest doesn't declare. The platform team can drop ${d.length === 1 ? 'it' : 'them'} from the host policy; a host with requireDeclaration on treats these accesses as undeclared`, false, true);
+  }
 }
 
 export function fmtInit(r: InitResult): string {

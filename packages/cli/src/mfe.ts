@@ -44,7 +44,7 @@ export interface MfeViewResult {
   yours: MfeItem[];
   crossTeam: MfeItem[];
   needsTriage: MfeItem[];
-  drift: { manifest: 'found' | 'missing'; undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[] };
+  drift: { manifest: 'found' | 'missing'; undeclaredReads: string[]; undeclaredWrites: string[]; unusedApprovals: string[]; unusedGlobals: string[] };
   approvals: Array<{ resource: string; approvalState: string; hostDecision: string | null }>;
   health: { sessionsSeen: number; remounts: number; duplicateCopies: number; degradedSessions: number };
   policyVersion: string | null;
@@ -140,7 +140,7 @@ export function mfeView(store: Store, manifests: CrosshairsManifest[], mfe: stri
 
   const mf = manifests.find((x) => x.mfe === mfe);
   const mc = mf ? manifestCheck(store, [mf], mfe).manifests[0] : null;
-  const drift = { manifest: (mf ? 'found' : 'missing') as 'found' | 'missing', undeclaredReads: mc?.undeclaredReads ?? [], undeclaredWrites: mc?.undeclaredWrites ?? [], unusedApprovals: mc?.unusedApprovals ?? [] };
+  const drift = { manifest: (mf ? 'found' : 'missing') as 'found' | 'missing', undeclaredReads: mc?.undeclaredReads ?? [], undeclaredWrites: mc?.undeclaredWrites ?? [], unusedApprovals: mc?.unusedApprovals ?? [], unusedGlobals: mc?.unusedGlobals ?? [] };
 
   const approvals = new Map<string, MfeViewResult['approvals'][number]>();
   for (const l of store.sessions) for (const v of Object.values(l.snap.governanceViolationsByResource ?? {}).flat() as Violation[]) {
