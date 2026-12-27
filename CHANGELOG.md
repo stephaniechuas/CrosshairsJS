@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Zero-config build plugin: `mfe` and `ownerTeam` come from `crosshairs.manifest.json` when left out, `buildId` from the CI commit or `git rev-parse`. One line per build says what it found.
+- A remote's bundle registers its own stamp and manifest before the remote's code runs, and the plugin copies the manifest next to `remoteEntry.js` (`registerManifest`, `emitManifest`, both on).
+- The host lists only its own manifest in `boot()`. A remote manifest passed there still works, with one console warning, and the remote's own copy replaces it when the remote runs.
+- `crosshairsFederationPlugin()` names each remote from the federation name its bundle declares, so `mfeNames` is optional. On an Rsbuild host the plugin is added for you (`federationPlugin`), and `rsbuild dev` serves the dev sink (`devSink`).
 - `manifest --check` counts `globals.reads`, `globals.writes` and `globals.requestedPermissions` for window globals, and validates each manifest first, as the runtime does.
 - Registering the same manifest again returns `true` and changes nothing. The runtime counts the repeats in `registries.contracts.repeated`, and `doctor` shows them as an info line.
 

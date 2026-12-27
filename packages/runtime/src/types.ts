@@ -43,7 +43,7 @@ export interface FnMeta {
 }
 
 /** Per-module registration emitted by the 0.5.0 build plugin (the attribution registry's build-time seed). */
-export interface StampInfo { mfe: string; ownerTeam?: string; buildId?: string; sv?: number; pv?: string }
+export interface StampInfo { mfe: string; ownerTeam?: string; buildId?: string; sv?: number; pv?: string; /** Module Federation name of the build (from the build plugin's manifest registration). */ federationName?: string }
 
 export interface AttributionEntry {
   mfe: string;

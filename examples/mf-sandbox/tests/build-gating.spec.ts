@@ -78,3 +78,26 @@ test.describe('ENABLE_CROSSHAIRS=false strips instrumentation', () => {
     }
   });
 });
+
+test.describe('zero-config: the build plugin ships and registers each remote manifest', () => {
+  const builds: Record<string, string> = { 'remote-react': 'rr-2026.12.20', 'remote-wishlist': 'wl-2026.12.20', 'remote-angular': 'ra-2026.12.20' };
+
+  test('feat-0206:happy feat-0206:integration each remote ships crosshairs.manifest.json with its build id next to remoteEntry.js; the source file has none', () => {
+    for (const [app, buildId] of Object.entries(builds)) {
+      const shipped = JSON.parse(readFileSync(join(root, 'dist-on', app, 'crosshairs.manifest.json'), 'utf8'));
+      const source = JSON.parse(readFileSync(join(root, app, 'crosshairs.manifest.json'), 'utf8'));
+      expect(shipped).toEqual({ ...Object.fromEntries(Object.entries(source).filter(([k]) => k !== '$schema')), buildId });
+      expect(source.buildId).toBeUndefined();
+      expect(existsSync(join(root, 'dist-on', app, 'remoteEntry.js'))).toBe(true);
+    }
+    expect(existsSync(join(root, 'dist-on', 'host', 'crosshairs.manifest.json'))).toBe(false);
+  });
+
+  test('feat-0022:integration each remote bundle registers its own manifest; the host bundle and every disabled bundle carry no registration', () => {
+    // The virtual module's own code: the entry it hands to the collector, keyed by the host symbol.
+    const marker = /\["registerManifest",[a-z]\]|"registerManifest",\{/;
+    for (const app of Object.keys(builds)) expect(bundleText('dist-on', app), app).toMatch(marker);
+    expect(bundleText('dist-on', 'host')).not.toMatch(marker);
+    for (const app of apps) expect(bundleText('dist-off', app)).not.toMatch(marker);
+  });
+});

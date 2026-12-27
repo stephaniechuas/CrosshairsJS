@@ -14,10 +14,23 @@ export interface CrosshairsFederationOptions {
 }
 
 const g: any = typeof window !== 'undefined' ? window : globalThis;
-const cx = (): Crosshairs | null => g.__CROSSHAIRS__ ?? null;
+// The running collector only: before boot (or in a tab where it never starts) window.__CROSSHAIRS__ can be the
+// pre-boot queue array that remote bundles push their manifests into, which has none of these methods.
+const cx = (): Crosshairs | null => {
+  try {
+    const c = g[Symbol.for('crosshairs.host.v1')] ?? g.__CROSSHAIRS__;
+    return c && !Array.isArray(c) && typeof c.attachRemote === 'function' ? c : null;
+  } catch { return null; }
+};
 
 export function crosshairsFederationPlugin(opts: CrosshairsFederationOptions = {}) {
-  const mfeOf = (name: string) => opts.mfeNames?.[name] ?? name;
+  // Remote name -> MFE id: an explicit mfeNames entry, else what the remote's own bundle declared with its build
+  // stamp (known once its first module ran), else the remote name itself.
+  const mfeOf = (name: string) => {
+    const m = opts.mfeNames?.[name];
+    if (m) return m;
+    try { return (cx() as any)?.remoteMfe?.(name) ?? name; } catch { return name; }
+  };
   return {
     name: 'crosshairs-federation',
     beforeInitContainer(args: any) {

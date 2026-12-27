@@ -11,6 +11,8 @@ export interface TransformOptions {
   relPath: string;
   /** Wrap callbacks handed to setTimeout/setInterval/queueMicrotask/requestAnimationFrame. */
   wrapScheduling?: boolean;
+  /** Module every instrumented module imports for its side effect (the build plugin's manifest registration). */
+  manifestModule?: string;
 }
 
 type Node = any;
@@ -188,6 +190,8 @@ export function transformSource(code: string, opts: TransformOptions): { code: s
     `const __cxW = (f${any}, m${any}) => { const w = (globalThis as any).__CROSSHAIRS_WRAP__; if (w) { try { return w(f, m); } catch (e) {} } try { Object.defineProperty(f, Symbol.for('crosshairs.fnMeta'), { value: m, configurable: true }); } catch (e) {} return f; };\n` +
     `const __cxM = (C${any}, ms${any}) => { try { const w = (globalThis as any).__CROSSHAIRS_WRAP_METHODS__; if (w) w(C, ms); } catch (e) {} };\n` +
     `const __cxB = (f${any}) => { const b = (globalThis as any).__CROSSHAIRS_BIND__; return b ? b(f) : f; };\n`;
-  s.prepend(isTs ? prelude : prelude.replace(/\(globalThis as any\)/g, 'globalThis'));
+  // Only ES modules get the import: one in a CommonJS file would turn it into an ES module and break module.exports.
+  const esm = ast.program.body.some((n: Node) => /^(Import|Export)/.test(n.type));
+  s.prepend((opts.manifestModule && esm ? `import ${JSON.stringify(opts.manifestModule)};\n` : '') + (isTs ? prelude : prelude.replace(/\(globalThis as any\)/g, 'globalThis')));
   return { code: s.toString(), map: s.generateMap({ hires: true, source: opts.relPath, includeContent: true }) };
 }

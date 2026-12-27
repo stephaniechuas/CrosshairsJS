@@ -16,13 +16,10 @@ Call `boot()` from the host shell before it imports the app, before any `remoteE
 async function start() {
   if (__CROSSHAIRS_ENABLED__) {
     const { boot } = await import('@crosshairsjs/runtime');
-    const remoteManifests = await Promise.all(
-      [__SANDBOX_URLS__.remoteReact, __SANDBOX_URLS__.remoteAngular, __SANDBOX_URLS__.remoteWishlist, __SANDBOX_URLS__.remoteLegacy].map((u) =>
-        fetch(`${u}/crosshairs.manifest.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)),
-    );
     boot({
       env: __CROSSHAIRS_ENV__ === 'dev' ? 'dev' : 'sit',
-      manifests: [hostManifest, ...remoteManifests.filter(Boolean)],
+      // Only the host's own manifest: each remote's bundle registers its own when the remote runs.
+      manifests: [hostManifest],
       sinkUrl: '/__crosshairs',
       bridgeOrigins: [__SANDBOX_URLS__.frame],
       killSwitch: { url: '/crosshairs-flag.json' },

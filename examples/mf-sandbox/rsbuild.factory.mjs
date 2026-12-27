@@ -1,6 +1,5 @@
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFileSync } from 'node:fs';
 import { createRsbuild } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { pluginModuleFederation } from '@module-federation/rsbuild-plugin';
@@ -47,8 +46,8 @@ export async function buildApp({ app, mfe, ownerTeam, buildId, urlKey, kind, rea
   const env = process.env.CROSSHAIRS_ENV === 'dev' ? 'dev' : 'sit';
   console.log("env", env)
   const appDir = resolve(here, app);
-  const crosshairsManifest = crosshairs ? readFileSync(resolve(appDir, 'crosshairs.manifest.json'), 'utf8') : null;
-  const emit = [...extraJson, ...(enabled ? [['crosshairs.manifest.json', crosshairsManifest]] : [])];
+  // crosshairs.manifest.json is shipped by the build plugin (with the build id) next to remoteEntry.js.
+  const emit = extraJson;
 
   const mfOptions = {
     name: federationName,
@@ -92,7 +91,9 @@ export async function buildApp({ app, mfe, ownerTeam, buildId, urlKey, kind, rea
       plugins: [
         ...(react ? [pluginReact()] : []),
         ...(kind !== 'mf1' ? [pluginModuleFederation(mfOptions)] : []),
-        pluginCrosshairs({ mfe, ownerTeam, buildId, enabled, env, includeBodyHash: env === 'dev', reactProfiling: true, root: appDir }),
+        // Zero-config: mfe and ownerTeam come from the app's crosshairs.manifest.json. buildId stays explicit so the
+        // sandbox's builds keep fixed ids; without it the plugin takes the CI commit or git.
+        pluginCrosshairs({ ...(crosshairs ? {} : { mfe, ownerTeam }), buildId, enabled, env, includeBodyHash: env === 'dev', reactProfiling: true, root: appDir }),
       ],
     },
   });

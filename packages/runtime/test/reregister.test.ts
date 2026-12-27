@@ -96,7 +96,10 @@ describe('fix-0001 audit follow-ups', () => {
   });
 
   it('fix-0001:order a stale entry for a build not seen on the page is not a repeat', () => {
-    const cx: any = boot({ env: 'sit', enabled: true, console: false, manifests: [cart(), cart({ buildId: 'b2' })] })!;
+    // Remote manifests come from the remote's own bundle, not from boot(): build b2 runs and registers itself.
+    const cx: any = boot({ env: 'sit', enabled: true, console: false })!;
+    page().registerStamp({ mfe: 'cart', ownerTeam: cart().ownerTeam, buildId: 'b2', sv: 1, pv: '0.5.0' }, true);
+    expect(page().registerManifest(cart({ buildId: 'b2' }))).toBe(true);
     expect(page().registerManifest(cart())).toBe(false);
     expect(errors(cx).join('\n')).toMatch(/has not been seen on this page/);
   });

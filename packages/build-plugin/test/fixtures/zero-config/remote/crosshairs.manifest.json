@@ -1,0 +1,4 @@
+{
+  "ownerTeam": "team-zero-config",
+  "approved": { "write": ["storage::local::zc:*"] }
+}
