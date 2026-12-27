@@ -21,7 +21,9 @@ export { Transport, QUEUE_CAPACITY, KEEPALIVE_BUDGET, cleanSinkHeaders, type Sin
 export { DEFAULT_THRESHOLDS, evaluateDegradation, type SeamState } from './health.js';
 export { migrateArtifact, detectArtifactVersion, type MigrationResult } from './migrate.js';
 export { crosshairsGate, type GateOptions, type GateResult } from './gate.js';
+export { parseIgnore, ignoreState, levelRank, isDate, expiresAt, IgnoreFileError, IGNORE_FILE, IGNORE_SCHEMA_URL, IGNORE_LEVELS, FLEET_SCOPE, type IgnoreFile, type IgnoreEntry, type IgnoreLevel, type IgnoreState } from './ignore.js';
 export * from './version.js';
+export { parseRepository, repositoryWebUrl } from './repository.js';
 export { classifyManifest, normalizeRemote, fetchAndNormalize } from './normalizer.js';
 export { checkCrosshairsInvariants, assertCrosshairsInvariants } from './invariants.js';
 export { createBridgeClient } from './bridge-client.js';

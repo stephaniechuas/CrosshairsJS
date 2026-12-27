@@ -74,3 +74,24 @@ test.describe('gate', () => {
     await expect(crosshairsTeardown([page], 0, crosshairsTags, resolveOptions({}), info)).rejects.toThrow(/YELLOW undeclared-write on storage::local::rr:cart by remote-wishlist .*\(before logout 1\)/);
   });
 });
+
+test.describe('ignore file', () => {
+  test.use({ crosshairs: { gate: 'report' } });
+  test('feat-0410:integration in Chromium, crosshairs.ignoreFile allows the noted finding and the gate passes; without it the gate fails', async ({ page, crosshairsTags }, testInfo) => {
+    const { writeFileSync } = await import('node:fs');
+    await page.goto('/');
+    await page.evaluate(() => { location.hash = '#/both'; });
+    await expect(page.getByTestId('wl-card')).toBeVisible();
+    await page.getByTestId('wl-ls-yellow').click();
+    await expect.poll(() => page.evaluate(() => (window as any).__CROSSHAIRS__.snapshot().trail.some((e: any) => e.resource === 'storage::local::rr:cart' && e.op === 'write'))).toBe(true);
+    const fp: string = await page.evaluate(() => { const all = Object.values((window as any).__CROSSHAIRS__.snapshot().governanceViolationsByResource as Record<string, any[]>).flat(); return all.find((v) => v.resource === 'storage::local::rr:cart' && v.rule === 'undeclared-write').fingerprint; });
+    const file = testInfo.outputPath('crosshairs.ignore.json');
+    writeFileSync(file, JSON.stringify({ ignoreVersion: 1, scope: 'remote-wishlist', entries: [{ fingerprint: fp, level: 'yellow', reason: 'planted by the sandbox' }] }));
+    const info = () => ({ status: 'passed', expectedStatus: 'passed', annotations: [] as Array<{ type: string; description?: string }>, attach: async () => undefined });
+    const opts = { mfe: 'remote-wishlist', tolerate: { degraded: true, droppedEvents: true, budgetExceeded: true } };
+    await expect(crosshairsTeardown([page], 0, crosshairsTags, resolveOptions(opts), info())).rejects.toThrow(/YELLOW undeclared-write on storage::local::rr:cart/);
+    const r = await crosshairsTeardown([page], 0, crosshairsTags, resolveOptions({ ...opts, gate: 'report', ignoreFile: file }), info());
+    expect(r.failures.filter((f) => f.includes(fp))).toEqual([]);
+    expect([r.pagesRead, r.failures.join('\n')]).toEqual([1, expect.not.stringContaining('ignoreFile')]);
+  });
+});

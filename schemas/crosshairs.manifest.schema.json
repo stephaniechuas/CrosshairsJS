@@ -17,6 +17,35 @@
     "buildId": {
       "type": "string"
     },
+    "repository": {
+      "description": "Where this MFE's source lives, so findings can be traced to the code that owns them. A URL (https, ssh or git@host:path), owner/repo or github:owner/repo shorthand, or { url, directory } when the MFE is a folder in a monorepo. Credentials, queries and fragments are removed.",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "directory": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The MFE's folder relative to the repository root, e.g. apps/cart."
+            }
+          }
+        }
+      ]
+    },
     "approved": {
       "type": "object",
       "additionalProperties": false,

@@ -66,6 +66,8 @@ The [Playwright fixture](../reference/playwright) runs this gate after every tes
 
 	```ts
 	crosshairsGate(snapshot, { mfe: 'remote-search', allowFingerprints: ['fp-e72c0f7bc229'] });
+	// or the same list as check --mfe and the dashboard:
+	crosshairsGate(snapshot, { mfe: 'remote-search', ignore: JSON.parse(readFileSync('crosshairs.ignore.json', 'utf8')) });
 	```
 
 3. To accept a health condition that a test causes on purpose, pass `tolerate`:

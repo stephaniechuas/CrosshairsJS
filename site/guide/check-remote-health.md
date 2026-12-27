@@ -2,6 +2,29 @@
 
 Use this guide when your team owns one remote and wants to see what it does to shared state, before the platform team or another team reports it. Run the commands from the folder that holds `.crosshairs/` after a test run, or after you [copy a SIT store](/guide/collect-from-sit-and-uat#query-the-store-from-your-machine).
 
+## See everything for your remote at once
+
+One command shows what your team has to fix, what links you to other teams, your manifest drift, approvals and health:
+
+```sh
+npx crosshairs check --mfe remote-search
+npx crosshairs dashboard --mfe remote-search   # the same, as .crosshairs/dashboard-remote-search.html
+```
+
+- **Yours to fix:** findings your remote wrote, and manifest drift. Only these set exit code 4, so `check --mfe` can run in your CI without failing on another team's bug.
+- **Cross-team red:** another team's finding that broke your remote (a confirmed causal chain), or their yellow or red card on a value you read. The fix is on their side; the dedupe key is their ticket.
+- **Cross-team amber:** a heads-up, such as another team writing the same value, with no break seen yet.
+- **Needs triage:** findings with no known writer on values you use.
+
+To stop seeing a finding you have already noted, add it to `crosshairs.ignore.json` in your repo. On the page, tick the items and press **Ignore selected**, which copies the command:
+
+```sh
+npx crosshairs ignore add fp-e72c0f7bc229 --mfe remote-search --reason "CART-12, fixed in the next release" --expires 2027-01-31
+npx crosshairs ignore list --mfe remote-search
+```
+
+A red item needs a reason. An ignored item shows again after its expiry date (the end of that day, in UTC), or when its finding gets worse. The page and `check` always show how many items are hidden; `--no-ignore` shows them all. Manifest drift can't be ignored. [Gate a build in CI](/guide/gate-a-build-in-ci) reads the same file.
+
 ## See your own findings
 
 Filter the report to findings that your remote wrote:

@@ -48,7 +48,7 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 	npx crosshairs init --mfe remote-search --team team-search
 	```
 
-	`init` writes `crosshairs.manifest.json` and prints the build plugin setup for that micro-frontend.
+	`init` writes `crosshairs.manifest.json` and prints the build plugin setup for that micro-frontend. It fills `repository` from the folder's `package.json` or the git `origin` remote. If it finds neither, it says so: add `--repository <git URL>`, or add `repository` to the manifest by hand.
 
 2. Edit `approved.read` and `approved.write` to list the shared resources that the micro-frontend reads and writes. `init` fills in a namespace from the name, such as `storage::local::search:*`.
 
@@ -56,6 +56,7 @@ Install the CLI in the workspace before you run `npx crosshairs`. Outside a work
 	{
 		"mfe": "remote-search",
 		"ownerTeam": "team-search",
+		"repository": { "url": "https://github.com/acme/storefront", "directory": "apps/search" },
 		"approved": {
 			"read": ["storage::local::search:*", "storage::local::shared:prefs"],
 			"write": ["storage::local::search:*", "css-var::--search-*"]

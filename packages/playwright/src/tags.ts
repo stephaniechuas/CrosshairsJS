@@ -19,16 +19,18 @@ export interface CrosshairsOptions extends Pick<GateOptions, 'mfe' | 'failOn' | 
   timeoutMs?: number;
   /** Largest attachment, in bytes. Larger ones are replaced by a short note. Default 1000000. */
   maxAttachmentBytes?: number;
+  /** Path of a crosshairs.ignore.json whose active entries the gate allows (same file as `check --mfe`). Read once per test. */
+  ignoreFile?: string;
 }
 export type GateMode = 'fail' | 'report' | 'off';
 export type AttachMode = 'on-failure' | 'always' | 'never';
 
 export interface ResolvedOptions {
   activate: boolean; gate: GateMode; required: boolean; attach: AttachMode; journeyFromScenario: boolean;
-  runId: string | undefined; timeoutMs: number; maxAttachmentBytes: number; gateOptions: GateOptions; warnings: string[];
+  runId: string | undefined; timeoutMs: number; maxAttachmentBytes: number; ignoreFile: string | undefined; gateOptions: GateOptions; warnings: string[];
 }
 
-const KNOWN = new Set(['activate', 'gate', 'required', 'attach', 'journeyFromScenario', 'runId', 'timeoutMs', 'maxAttachmentBytes', 'mfe', 'failOn', 'allowFingerprints', 'allowRules', 'tolerate']);
+const KNOWN = new Set(['activate', 'gate', 'required', 'attach', 'journeyFromScenario', 'runId', 'timeoutMs', 'maxAttachmentBytes', 'mfe', 'failOn', 'allowFingerprints', 'allowRules', 'tolerate', 'ignoreFile']);
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T, name: string, warnings: string[]): T => {
   if (v === undefined) return fallback;
   if (allowed.includes(v as T)) return v as T;
@@ -57,6 +59,7 @@ export function resolveOptions(o: CrosshairsOptions | undefined): ResolvedOption
     runId: typeof raw.runId === 'string' && raw.runId.trim() ? raw.runId.trim() : undefined,
     timeoutMs: num(raw.timeoutMs, 5000, 'timeoutMs', warnings),
     maxAttachmentBytes: num(raw.maxAttachmentBytes, 1_000_000, 'maxAttachmentBytes', warnings),
+    ignoreFile: typeof raw.ignoreFile === 'string' && raw.ignoreFile.trim() ? raw.ignoreFile : undefined,
     gateOptions: { mfe, failOn, allowFingerprints, allowRules, tolerate },
     warnings,
   };

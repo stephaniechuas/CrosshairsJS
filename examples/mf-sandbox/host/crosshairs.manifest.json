@@ -3,6 +3,7 @@
   "schemaVersion": "1.0.0",
   "mfe": "host",
   "ownerTeam": "team-platform",
+  "repository": { "url": "https://github.com/stephaniechuas/CrosshairsJS", "directory": "examples/mf-sandbox/host" },
   "role": "host",
   "buildId": "host-2026.12.20",
   "approved": {
