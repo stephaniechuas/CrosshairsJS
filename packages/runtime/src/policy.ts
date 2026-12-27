@@ -12,7 +12,8 @@ import type { CardTier, Env } from './types.js';
 export type PolicyMode = 'observe' | 'warn' | 'report';
 export type RuleId =
   | 'undeclared-read' | 'undeclared-write' | 'cross-mfe-clobber' | 'zombie-write' | 'css-var-collision' | 'css-class-collision'
-  | 'css-selector-bleed' | 'event-cycle' | 'event-depth-exceeded' | 'secret-write' | 'causal-chain' | 'unstamped-remote' | 'dormant-grant';
+  | 'css-selector-bleed' | 'event-cycle' | 'event-depth-exceeded' | 'secret-write' | 'causal-chain' | 'unstamped-remote' | 'dormant-grant'
+  | 'retained-handle' | 'global-delete' | 'esm-singleton-bleed' | 'esm-singleton-not-reset' | 'layout-portal-escape' | 'layout-zindex-budget';
 
 export interface RuleDefinition {
   id: RuleId;
@@ -45,6 +46,12 @@ export const RULE_CATALOG: readonly RuleDefinition[] = [
   R('causal-chain', 'red', 'A flagged cross-MFE write precedes (correlated) or caused (confirmed) a crash', 'report', 'report'),
   R('dormant-grant', 'info', 'Uses a host grant for a window global its manifest no longer declares', 'observe', 'report'),
   R('unstamped-remote', 'yellow', 'Remote loaded without build-plugin stamps (compliance)', 'warn', 'report', 'platform'),
+  R('retained-handle', 'yellow', 'Leaves a listener, timer, observer or subscription alive after unmount', 'report', 'report'),
+  R('global-delete', 'info', 'Deletes a window global without an approved declaration', 'report', 'report'),
+  R('esm-singleton-bleed', 'yellow', 'Keeps module singleton state across a route change', 'report', 'report'),
+  R('esm-singleton-not-reset', 'yellow', 'Does not reset module singleton state after unmount', 'report', 'report'),
+  R('layout-portal-escape', 'yellow', 'Renders a portal outside declared portal roots', 'report', 'report'),
+  R('layout-zindex-budget', 'yellow', 'Sets a z-index above the layout budget', 'report', 'report'),
 ];
 
 export class PolicyRegistry {

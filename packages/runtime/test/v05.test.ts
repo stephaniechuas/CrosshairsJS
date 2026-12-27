@@ -164,9 +164,15 @@ describe('policy, fingerprints and governance (§3, §6, §11)', () => {
     delete w.remote_thing; delete w.chunk_remote_thing; delete w.ngDevMode; delete w.appState;
   });
   it('feat-0017:input policy overrides are validated; unknown rules and modes are ignored', () => {
-    const p = new PolicyRegistry({ rules: { 'undeclared-read': { modes: { sit: 'observe' } }, nope: { card: 'red' } as any, 'zombie-write': { modes: { sit: 'enforce' as any } } } });
+    const p = new PolicyRegistry({ rules: { 'undeclared-read': { modes: { sit: 'observe' } }, nope: { card: 'red' } as any, 'zombie-write': { modes: { sit: 'enforce' as any } }, 'retained-handle': { modes: { dev: 'warn', sit: 'observe' } } } });
     expect(p.mode('undeclared-read', 'sit')).toBe('observe');
     expect(p.mode('zombie-write', 'sit')).toBe('report');
+    expect(p.mode('retained-handle', 'dev')).toBe('warn');
+    expect(p.mode('retained-handle', 'sit')).toBe('observe');
+    expect(p.card('retained-handle', 'red')).toBe('yellow');
+    expect(p.get('esm-singleton-bleed')).toMatchObject({ card: 'yellow', modes: { dev: 'report', sit: 'report' } });
+    expect(p.get('global-delete')).toMatchObject({ card: 'info', modes: { dev: 'report', sit: 'report' } });
+    expect(p.get('layout-zindex-budget')).toMatchObject({ card: 'yellow', modes: { dev: 'report', sit: 'report' } });
     expect(p.get('nope')).toBeUndefined();
   });
   it('feat-0011:input fingerprint ignores the function and the "$" sub-key', () => {
