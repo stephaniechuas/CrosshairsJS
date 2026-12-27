@@ -20,7 +20,7 @@ Each rule raises a card when the runtime sees the behavior. The card is Info, Ye
 | `unstamped-remote` | Yellow | `warn` | A remote that loaded without build plugin stamps. It goes to the platform team. |
 | `dormant-grant` | Info | `observe` | A remote used its host grant for a window global that its manifest no longer declares. The host's `requireDeclaration` turns the access into an undeclared read or write instead. |
 
-These rules are outside the catalog and always run in `report` mode:
+## Stage 1 rules
 
 | Rule | Card | What it flags |
 |---|---|---|
