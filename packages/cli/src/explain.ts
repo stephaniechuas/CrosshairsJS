@@ -486,6 +486,13 @@ const SKIP = /^(node_modules|\.git|dist.*|\.crosshairs|test-results|playwright-r
 /** Finds crosshairs.manifest.json files under `root` (depth 5, skipping build output), one per mfe. */
 export async function findManifests(root: string, depth = 5): Promise<CrosshairsManifest[]> {
   const out = new Map<string, CrosshairsManifest>();
+  for (const { raw } of await findManifestFiles(root, depth)) if (!out.has(raw.mfe)) out.set(raw.mfe, raw);
+  return [...out.values()].sort((a, b) => a.mfe.localeCompare(b.mfe));
+}
+
+/** Every crosshairs.manifest.json under `root` with its path, in walk order (two files for one mfe are both listed). */
+export async function findManifestFiles(root: string, depth = 5): Promise<Array<{ file: string; raw: CrosshairsManifest }>> {
+  const out: Array<{ file: string; raw: CrosshairsManifest }> = [];
   const walk = async (dir: string, d: number): Promise<void> => {
     if (d < 0) return;
     let entries: Array<{ name: string; isDirectory(): boolean; isFile(): boolean }>;
@@ -495,11 +502,11 @@ export async function findManifests(root: string, depth = 5): Promise<Crosshairs
       if (e.isFile() && e.name === 'crosshairs.manifest.json') {
         try {
           const m = JSON.parse(await readFile(join(dir, e.name), 'utf8')) as CrosshairsManifest;
-          if (m && typeof m.mfe === 'string' && !out.has(m.mfe)) out.set(m.mfe, m);
+          if (m && typeof m.mfe === 'string') out.push({ file: join(dir, e.name), raw: m });
         } catch { /* ignore unreadable manifests */ }
       } else if (e.isDirectory() && !SKIP.test(e.name)) await walk(join(dir, e.name), d - 1);
     }
   };
   await walk(root, depth);
-  return [...out.values()].sort((a, b) => a.mfe.localeCompare(b.mfe));
+  return out;
 }

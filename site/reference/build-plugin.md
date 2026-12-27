@@ -57,6 +57,7 @@ export default defineConfig({
 - Each bundle pushes one record, `{ mfe, ownerTeam, buildId, sv: 1, pv: '0.5.0' }`, into `globalThis.__CROSSHAIRS_STAMPS__` when it loads.
 - A remote's bundle carries its manifest once per entry chunk and registers it when it loads (queued in `window.__CROSSHAIRS__` before boot). A host's bundle carries none: the host passes its own manifest to `boot()`.
 - A remote's build output has `crosshairs.manifest.json`, with `buildId`, in the folder of its remote entry. A copy another step already put there is kept.
+- A request with an empty reason, which `crosshairs manifest --check --write` adds, is rejected with the reason `no justification`. It is left out of the manifest the bundle carries and the copy next to `remoteEntry.js`, and the build prints one line naming it. The build doesn't fail.
 
 The `line` is where the wrapped function starts, not the exact statement.
 

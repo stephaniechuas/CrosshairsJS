@@ -2,6 +2,7 @@ import { readFile, writeFile, readdir, stat, mkdir } from 'node:fs/promises';
 import { join, resolve, dirname, relative, sep } from 'node:path';
 import { validateManifest, parseRepository, repositoryWebUrl, CLI_SCHEMA_VERSION, type CrosshairsManifest, type ManifestRepository } from '@crosshairsjs/runtime';
 import { findManifests } from './explain.js';
+import { rejectUnjustified } from './fleet.js';
 import type { Store } from './store.js';
 
 /** `crosshairs init` and `crosshairs doctor`: onboarding without tribal knowledge. */
@@ -18,7 +19,7 @@ export function manifestTemplate(mfe: string, team: string, host = false, reposi
       read: [`storage::local::${ns}:*`, `storage::session::${ns}:*`],
       write: [`storage::local::${ns}:*`, `storage::session::${ns}:*`, `css-var::--${ns}-*`, `cache::${ns}-*::*`],
     },
-    ...(host ? { watchGlobals: [] as string[] } : {}),
+    ...(host ? { role: 'host' as const, watchGlobals: [] as string[] } : {}),
     css: { scopePrefix: `.${ns}-` },
     multiWriter: [],
   };
@@ -126,6 +127,9 @@ export async function doctor(o: { manifestsDir: string; mfe?: string; dist?: str
     const href = repositoryWebUrl(manifest.repository);
     add('repository declared', !!manifest.repository, manifest.repository ? `${manifest.repository.url}${manifest.repository.directory ? ` (${manifest.repository.directory})` : ''}${href ? '' : ', no browsable link for this URL'}` : 'no repository in crosshairs.manifest.json: add "repository": "<git URL>" (or { url, directory } in a monorepo) so findings link to the code', false);
   }
+  // Requests that manifest --write added carry an empty reason until the team writes one: the build rejects them.
+  const rejected = raw ? rejectUnjustified(raw as Record<string, unknown>).rejected : [];
+  if (manifest && rejected.length) checks.push({ check: 'requests rejected', ok: true, required: false, info: true, detail: `the build rejects ${rejected.join(', ')}, reason: no justification. Write why the MFE needs each one in crosshairs.manifest.json (approved.reasons, or the reason of its globals.requestedPermissions entry) to request it` });
   if (manifest) add('write patterns declared', (manifest.approved?.write?.length ?? 0) > 0, `${manifest.approved?.write?.length ?? 0} approved.write pattern(s)`, false);
   if (o.dist) {
     const files = await jsFiles(o.dist);
@@ -167,3 +171,4 @@ export function fmtInit(r: InitResult): string {
 export function fmtDoctor(r: DoctorResult): string {
   return [`Doctor${r.mfe ? ` for ${r.mfe}` : ''}: ${r.ok ? 'OK' : 'problems found'}`, ...r.checks.map((c) => `  ${c.info ? 'info' : c.ok ? 'ok  ' : c.required ? 'FAIL' : 'warn'} ${c.check}: ${c.detail}`)].join('\n');
 }
+

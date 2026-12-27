@@ -37,13 +37,14 @@ No command calls an LLM or sends data anywhere, except `request`, which reads fr
 
 | Command | Output |
 |---|---|
-| `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
-| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. |
+| `init --mfe M --team T [--repository URL] [--host] [--force]` | Writes `crosshairs.manifest.json` and prints the build plugin setup. With `--host`, the manifest has `role: "host"`. `repository` comes from `--repository`, the micro-frontend's `package.json`, or the git `origin` remote. |
+| `doctor [--mfe M] [--dist dir]` | Checks the manifest, the stamps in the build output, and the plugin version. An info line lists requests that the build rejects for want of a reason. Info lines say when the runtime saw the same manifest registered more than once, and, with `--dist`, which Module Federation name the bundle maps to its MFE id. Warns when the manifest has no `repository`. |
 | `check --mfe M [--ignore file] [--no-ignore] [--strict]` | What `M` has to fix (its own findings and manifest drift), cross-team red and amber, findings that need triage, approvals and health. Exit 4 only for `M`'s own yellow or red findings or drift. Reads `./crosshairs.ignore.json` unless `--ignore` names another file. |
 | `dashboard --mfe M [--out file.html] [--ignore file]` | The same as a static page, `dashboard-M.html`, with check boxes and **Ignore selected**, which copies an `ignore add` command. |
 | `ignore add <fp>... [--mfe M] [--reason text] [--expires YYYY-MM-DD] [--ignore file]` | Adds or renews entries in the ignore file (scope `M`, or `fleet` without `--mfe`). Each fingerprint must be an item the artifacts show. A red item needs `--reason`. |
 | `ignore list [--mfe M] [--ignore file]` | Each entry, and whether it is `active`, `expired`, `escalated` or `not-seen`. |
-| `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. |
+| `manifest --check [--mfe M]` | Checks the observed reads and writes against what the manifest asks for: `approved.read` and `approved.write`, and for window globals also `globals.reads`, `globals.writes` and `globals.requestedPermissions`. A request with an empty reason counts as rejected, as it is in the build, and is listed with the reason `no justification`. |
+| `manifest --check --write --mfe M` | Opt-in. Adds `M`'s undeclared reads and writes to `M`'s manifest, each with an empty reason, and prints the diff. Window globals go to `globals.requestedPermissions`. A write that another MFE declares, or that has a red or clobber finding from `M`, is listed and not written. The build rejects each new request until the team writes its reason. |
 
 ## Hosted SIT and UAT
 

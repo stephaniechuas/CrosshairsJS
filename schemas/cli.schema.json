@@ -37,6 +37,9 @@
       "$ref": "#/$defs/manifestCheck"
     },
     {
+      "$ref": "#/$defs/manifestWrite"
+    },
+    {
       "$ref": "#/$defs/ticket"
     },
     {
@@ -1471,6 +1474,13 @@
               },
               "ok": {
                 "type": "boolean"
+              },
+              "rejected": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Requests rejected with the reason \"no justification\": manifest --write added them and they still have an empty reason."
               }
             },
             "required": [
@@ -1480,6 +1490,7 @@
               "undeclaredReads",
               "undeclaredWrites",
               "unusedApprovals",
+              "rejected",
               "ok"
             ]
           }
@@ -2449,6 +2460,112 @@
         "file",
         "scope",
         "entries"
+      ]
+    },
+    "manifestWrite": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cliSchemaVersion": {
+          "const": 2
+        },
+        "kind": {
+          "const": "manifest-write"
+        },
+        "mfe": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "added": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "entry": {
+                "enum": [
+                  "approved.read",
+                  "approved.write",
+                  "globals.requestedPermissions"
+                ]
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write",
+                  "readwrite"
+                ]
+              }
+            },
+            "required": [
+              "resource",
+              "entry",
+              "access"
+            ]
+          }
+        },
+        "skipped": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "resource": {
+                "type": "string"
+              },
+              "access": {
+                "enum": [
+                  "read",
+                  "write"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "resource",
+              "access",
+              "reason"
+            ]
+          }
+        },
+        "truncatedSessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cleared": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "cliSchemaVersion",
+        "kind",
+        "mfe",
+        "file",
+        "added",
+        "skipped",
+        "rejected",
+        "cleared",
+        "truncatedSessions",
+        "ok"
       ]
     }
   }

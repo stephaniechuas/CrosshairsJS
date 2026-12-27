@@ -2,7 +2,8 @@ import { readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import { previewValue, sortKeys, exportArtifacts, CLI_SCHEMA_VERSION, RUNTIME_VERSION, type ExportFilter, type Snapshot, type Incident, type TrailEvent, type CrosshairsManifest } from '@crosshairsjs/runtime';
-import { explainIncident, explainCards, formatExplain, formatCards, findManifests } from './explain.js';
+import { explainIncident, explainCards, formatExplain, formatCards, findManifests, findManifestFiles } from './explain.js';
+import { manifestWrite, fmtManifestWrite, ManifestWriteError } from './manifest-write.js';
 import { loadArtifact, loadStore, clean, type LoadedSnapshot } from './store.js';
 import { report, compliance, coverageFor, journey, incidents, diff, map, tail, status, manifestCheck, scenario } from './fleet.js';
 import { fmtReport, fmtCompliance, fmtCoverage, fmtJourney, fmtScenario, fmtIncidents, fmtDiff, fmtMap, fmtTail, fmtStatus, fmtManifestCheck, ticketFromRow, ticketFromExplain, fmtTicket } from './format.js';
@@ -164,7 +165,10 @@ MFE teams
                                   Note findings in crosshairs.ignore.json (red needs a reason)
   ignore list [--mfe M] [--ignore file]
                                   Each entry and whether it still hides its finding
-  manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not)
+  manifest --check [--mfe M]      Do observed reads/writes match approved.read/write? (exit 4 if not, or if a request has no reason)
+  manifest --check --write --mfe M
+                                  Opt-in: add M's undeclared reads/writes to its manifest with an empty reason each,
+                                  and print the diff; exit 4 until the team writes every reason
   init --mfe M --team T [--repository URL] [--host] [--force]
                                   Scaffold crosshairs.manifest.json and print the build plugin setup
   doctor [--mfe M] [--dist dir]   Verify manifest, stamps in the build output and plugin version (exit 4 on failure)
@@ -429,9 +433,20 @@ export async function main(argv: string[], io: { out: (s: string) => void; err: 
         return EXIT.ok;
       }
       case 'manifest': {
-        if (!flags.has('check')) { io.err('usage: crosshairs manifest --check [--mfe M] [--manifests dir]'); return EXIT.usage; }
+        if (!flags.has('check') && !flags.has('write')) { io.err('usage: crosshairs manifest --check [--mfe M] [--write] [--manifests dir]'); return EXIT.usage; }
+        if (flags.has('write') && !str('mfe')) { io.err('manifest --write needs --mfe <id>: it edits one MFE\'s own manifest'); return EXIT.usage; }
         const store = await loadStore(dir);
         if (!store.sessions.length) { io.err(`No artifacts in ${dir} to check against.`); return EXIT.notFound; }
+        if (flags.has('write')) {
+          try {
+            const w = await manifestWrite(store, await findManifestFiles(resolve(str('manifests') ?? '.')), str('mfe')!);
+            print(w, fmtManifestWrite(w));
+            return w.ok ? EXIT.ok : EXIT.checkFailed;
+          } catch (e) {
+            if (e instanceof ManifestWriteError) { io.err(e.message); return e.code === 'usage' ? EXIT.usage : EXIT.notFound; }
+            throw e;
+          }
+        }
         const manifests: CrosshairsManifest[] = await findManifests(resolve(str('manifests') ?? '.'));
         const r = manifestCheck(store, manifests, str('mfe'));
         print(r, fmtManifestCheck(r));
